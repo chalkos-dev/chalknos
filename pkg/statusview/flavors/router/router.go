@@ -1,4 +1,4 @@
-// Package router writes the router layer's section of a node's status, which chalkctl status
+// Package router writes the router flavor's section of a node's status, which chalkctl status
 // prints and the console's Router tab shows.
 package router
 
@@ -13,7 +13,7 @@ import (
 	"github.com/trevex/chalkos/pkg/statusview"
 )
 
-// Write writes the router layer's status section, the default VRF's first. A part the image or the
+// Write writes the router flavor's status section, the default VRF's first. A part the image or the
 // router lacks, such as BGP or NAT64, writes no line.
 func Write(w io.Writer, r *routerv1.StatusResponse) error {
 	if !r.BgpAbsent {

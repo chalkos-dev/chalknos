@@ -26,8 +26,8 @@ type kernel struct {
 	routes map[int][]routing.TableRoute
 }
 
-// nat64Node is the router layer of a node whose kernel is k, with the output jool in a directory of
-// its own and the named namespaces in another.
+// nat64Node is the router flavor of a node whose kernel is k, with the output jool in a directory
+// of its own and the named namespaces in another.
 func nat64Node(t *testing.T, k *kernel) (*Plugin, *tooltest.Runner) {
 	t.Helper()
 	p, r := routerNode(t)

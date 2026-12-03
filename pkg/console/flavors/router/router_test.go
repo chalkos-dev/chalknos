@@ -12,11 +12,11 @@ import (
 	routerv1 "github.com/trevex/chalkos/pkg/api/router/v1"
 	"github.com/trevex/chalkos/pkg/console"
 	"github.com/trevex/chalkos/pkg/console/consoletest"
-	"github.com/trevex/chalkos/pkg/console/layers/router"
-	"github.com/trevex/chalkos/pkg/layers"
+	"github.com/trevex/chalkos/pkg/console/flavors/router"
+	"github.com/trevex/chalkos/pkg/flavor"
 )
 
-// statusOf is a router layer that reports st.
+// statusOf is a router flavor that reports st.
 type statusOf struct{ st *routerv1.StatusResponse }
 
 func (s statusOf) Status(context.Context, *routerv1.StatusRequest) (*routerv1.StatusResponse, error) {
@@ -61,7 +61,7 @@ const (
 // routerNode is an installed router with the diagnostics of DHCP and WireGuard.
 func routerNode() *consoletest.Client {
 	c := consoletest.Normal()
-	c.InfoResp.Layers = []string{layers.Router}
+	c.InfoResp.Flavor = flavor.Router
 	c.Diagnostics[consoletest.Key("dhcp-leases", nil)] = leases
 	c.Diagnostics[consoletest.Key("wireguard", nil)] = wireguard
 	return c
@@ -78,7 +78,7 @@ func start(t *testing.T, c *consoletest.Client, st *routerv1.StatusResponse) *co
 	return tm
 }
 
-// The tab shows the layer's status section, with the NAT64 sessions' counts, then the DHCP leases
+// The tab shows the flavor's status section, with the NAT64 sessions' counts, then the DHCP leases
 // and the WireGuard peers.
 func TestRouterTab(t *testing.T) {
 	tm := start(t, routerNode(), status(true))
@@ -99,7 +99,7 @@ func TestRouterTabTop(t *testing.T) {
 // An image without NAT64, DHCP or WireGuard shows none of their parts.
 func TestRouterTabWithoutFeatures(t *testing.T) {
 	c := consoletest.Normal()
-	c.InfoResp.Layers = []string{layers.Router}
+	c.InfoResp.Flavor = flavor.Router
 	tm := start(t, c, status(false))
 	consoletest.WaitFor(t, tm, "bgp:")
 	screen := consoletest.Snapshot(t, tm)
@@ -136,10 +136,10 @@ func TestRouterTabEscapesLeases(t *testing.T) {
 	}
 }
 
-// The tab shows only on images with the router layer.
-func TestRouterTabNeedsTheLayer(t *testing.T) {
+// The tab shows only on images with the router flavor.
+func TestRouterTabNeedsTheFlavor(t *testing.T) {
 	if router.New(statusOf{status(true)}).Applies(consoletest.Normal().InfoResp) {
-		t.Error("the tab applies to an image without the layer")
+		t.Error("the tab applies to an image without the flavor")
 	}
 }
 

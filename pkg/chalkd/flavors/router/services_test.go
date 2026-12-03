@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trevex/chalkos/pkg/chalkd/layer/layertest"
+	"github.com/trevex/chalkos/pkg/chalkd/flavor/flavortest"
 	"github.com/trevex/chalkos/pkg/router/services"
 	"github.com/trevex/chalkos/pkg/testwait"
 	"github.com/trevex/chalkos/pkg/tool"
@@ -517,12 +517,12 @@ func TestServicesCommand(t *testing.T) {
 		t.Fatalf("the second command is %s", services.Name())
 	}
 	for _, args := range [][]string{nil, {"bind"}, {"kea", "start"}, {"kea", "stop", "now"}} {
-		if !layertest.Refused(services, args) {
+		if !flavortest.Refused(services, args) {
 			t.Errorf("services %q is no usage error", args)
 		}
 	}
 	for _, args := range [][]string{{"kea"}, {"unbound", "stop"}, {"relay"}} {
-		if layertest.Refused(services, args) {
+		if flavortest.Refused(services, args) {
 			t.Errorf("services %q is refused", args)
 		}
 	}

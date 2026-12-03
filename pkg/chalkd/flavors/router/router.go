@@ -1,4 +1,4 @@
-// Package router is chalkd's router layer: it serves RouterService with the state of the node's
+// Package router is chalkd's router flavor: it serves RouterService with the state of the node's
 // FRR, Jool, Unbound and Kea and the kernel's routes.
 package router
 
@@ -21,9 +21,10 @@ import (
 
 	routerv1 "github.com/trevex/chalkos/pkg/api/router/v1"
 	"github.com/trevex/chalkos/pkg/api/router/v1/routerv1connect"
-	"github.com/trevex/chalkos/pkg/chalkd/layer"
+	"github.com/trevex/chalkos/pkg/chalkd/flavor"
+	"github.com/trevex/chalkos/pkg/chalkd/rpc"
+	imageflavor "github.com/trevex/chalkos/pkg/flavor"
 	frrstatus "github.com/trevex/chalkos/pkg/frr/status"
-	"github.com/trevex/chalkos/pkg/layers"
 	"github.com/trevex/chalkos/pkg/outputs"
 	"github.com/trevex/chalkos/pkg/pki"
 	routing "github.com/trevex/chalkos/pkg/router"
@@ -33,7 +34,7 @@ import (
 	"github.com/trevex/chalkos/pkg/tool/systemctl"
 )
 
-// Options set up the router layer; zero fields mean chalkd's own. The output directories hold
+// Options set up the router flavor; zero fields mean chalkd's own. The output directories hold
 // one config per VRF, as package services names them.
 type Options struct {
 	// KernelRoutes lists the kernel's routes the filter keeps, at most limit of them or all with a
@@ -110,7 +111,7 @@ func (o Options) withDefaults() Options {
 	return o
 }
 
-// Plugin is chalkd's router layer: it serves RouterService with the state of the node's FRR,
+// Plugin is chalkd's router flavor: it serves RouterService with the state of the node's FRR,
 // Jool, Unbound and Kea and the kernel's routes.
 type Plugin struct {
 	// run runs vtysh, which FRR answers on its sockets in /run/frr, nsenter and jool,
@@ -119,24 +120,24 @@ type Plugin struct {
 	Options
 }
 
-var _ layer.Plugin = (*Plugin)(nil)
+var _ flavor.Plugin = (*Plugin)(nil)
 
-// New is the router layer of the node, which runs vtysh, nsenter and jool, and unbound-control
+// New is the router flavor of the node, which runs vtysh, nsenter and jool, and unbound-control
 // through the node's runner, and asks Kea on its control sockets.
-func New(node layer.Node, o Options) *Plugin {
+func New(node flavor.Node, o Options) *Plugin {
 	return &Plugin{run: node.Runner(), Options: o.withDefaults()}
 }
 
-func (p *Plugin) Name() string { return layers.Router }
+func (p *Plugin) Name() string { return imageflavor.Router }
 
 func (p *Plugin) Register(server *connect.Server) {
 	routerv1connect.RegisterRouterServiceHandler(server, p)
 }
 
-func (p *Plugin) Permissions() map[string]layer.Permission {
-	return map[string]layer.Permission{
-		routerv1connect.RouterServiceStatusProcedure: {Modes: layer.NormalOnly, Role: pki.RoleReader, Console: layer.ConsoleAllowed},
-		routerv1connect.RouterServiceRoutesProcedure: {Modes: layer.NormalOnly, Role: pki.RoleReader},
+func (p *Plugin) Permissions() map[string]rpc.Permission {
+	return map[string]rpc.Permission{
+		routerv1connect.RouterServiceStatusProcedure: {Modes: rpc.NormalOnly, Role: pki.RoleReader, Console: rpc.ConsoleAllowed},
+		routerv1connect.RouterServiceRoutesProcedure: {Modes: rpc.NormalOnly, Role: pki.RoleReader},
 	}
 }
 
@@ -477,7 +478,7 @@ func (p *Plugin) Routes(ctx context.Context, req *routerv1.RoutesRequest) (*rout
 	// paths within the prefix the filter parsed.
 	table, vrf := req.Table, req.Vrf
 	if vrf != "" && table != "" {
-		return nil, layer.Errorf(connect.CodeInvalidArgument, "give a VRF or a table, not both: a VRF's routes are those of its table")
+		return nil, rpc.Errorf(connect.CodeInvalidArgument, "give a VRF or a table, not both: a VRF's routes are those of its table")
 	}
 	named := vrf != "" && vrf != derive.DefaultVRF
 	if named {
@@ -489,7 +490,7 @@ func (p *Plugin) Routes(ctx context.Context, req *routerv1.RoutesRequest) (*rout
 	}
 	f, err := routing.NewFilter(req.Prefix, req.Protocol, table)
 	if err != nil {
-		return nil, layer.Errorf(connect.CodeInvalidArgument, "%w", err)
+		return nil, rpc.Errorf(connect.CodeInvalidArgument, "%w", err)
 	}
 	// One more than the cap tells whether the list was cut.
 	kernel, err := p.KernelRoutes(f, maxRoutes+1)
@@ -540,11 +541,11 @@ const defaultVRFDir = "/run/chalkos/config/router.chalkos.dev/VRF"
 // vrfTable is the table of the node's VRF of the name, as its running VRF document gives it.
 func (p *Plugin) vrfTable(name string) (uint32, error) {
 	if !routing.ShortName.MatchString(name) {
-		return 0, layer.Errorf(connect.CodeInvalidArgument, "vrf %q is no VRF document's name", name)
+		return 0, rpc.Errorf(connect.CodeInvalidArgument, "vrf %q is no VRF document's name", name)
 	}
 	data, err := os.ReadFile(filepath.Join(p.VRFDir, name+".json"))
 	if errors.Is(err, fs.ErrNotExist) {
-		return 0, layer.Errorf(connect.CodeNotFound, "the node has no VRF %s", name)
+		return 0, rpc.Errorf(connect.CodeNotFound, "the node has no VRF %s", name)
 	}
 	if err != nil {
 		return 0, fmt.Errorf("read the VRF %s: %w", name, err)

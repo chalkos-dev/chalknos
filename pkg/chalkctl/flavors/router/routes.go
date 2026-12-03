@@ -10,22 +10,22 @@ import (
 
 	routerv1 "github.com/trevex/chalkos/pkg/api/router/v1"
 	"github.com/trevex/chalkos/pkg/api/router/v1/routerv1connect"
-	"github.com/trevex/chalkos/pkg/chalkctl/layer"
+	"github.com/trevex/chalkos/pkg/chalkctl/flavor"
 	"github.com/trevex/chalkos/pkg/cli"
 	"github.com/trevex/chalkos/pkg/client"
 )
 
-// Client is the client of the node's router layer over conn.
+// Client is the client of the node's router flavor over conn.
 func Client(conn *client.Conn) routerv1connect.RouterServiceClient {
 	return routerv1connect.NewRouterServiceClient(conn.RPC())
 }
 
 type routesFlags struct {
-	node                 layer.NodeFlags
+	node                 flavor.NodeFlags
 	protocol, table, vrf string
 }
 
-func nodeRoutesCommand(h layer.Host) *cobra.Command {
+func nodeRoutesCommand(h flavor.Host) *cobra.Command {
 	var f routesFlags
 	cmd := h.Command(&cobra.Command{
 		Use:         "routes <node> [<prefix>]",
@@ -33,8 +33,8 @@ func nodeRoutesCommand(h layer.Host) *cobra.Command {
 		Long:        nodeRoutesLong,
 		Example:     nodeRoutesExample,
 		Args:        cli.RangeArgs(1, 2),
-		Annotations: layer.Meta{Credentials: layer.Reader}.Annotations(),
-	}, func(h layer.Host, ctx context.Context, pos []string) error { return nodeRoutes(h, ctx, f, pos) })
+		Annotations: flavor.Meta{Credentials: flavor.Reader}.Annotations(),
+	}, func(h flavor.Host, ctx context.Context, pos []string) error { return nodeRoutes(h, ctx, f, pos) })
 	f.node.RegisterClient(cmd.Flags())
 	cmd.Flags().StringVar(&f.protocol, "protocol", "", "only the kernel's routes of this protocol, such as kernel, static, ra, dhcp or bgp")
 	cmd.Flags().StringVar(&f.table, "table", "", "the kernel's routing table: main, local, default, all or a number (default main)")
@@ -42,7 +42,7 @@ func nodeRoutesCommand(h layer.Host) *cobra.Command {
 	return cmd
 }
 
-func nodeRoutes(h layer.Host, ctx context.Context, f routesFlags, pos []string) error {
+func nodeRoutes(h flavor.Host, ctx context.Context, f routesFlags, pos []string) error {
 	req := &routerv1.RoutesRequest{Protocol: f.protocol, Table: f.table, Vrf: f.vrf}
 	if len(pos) > 1 {
 		req.Prefix = pos[1]

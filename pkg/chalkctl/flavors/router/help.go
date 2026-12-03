@@ -1,6 +1,6 @@
 package router
 
-// The long descriptions and examples of the router layer's commands, as chalkctl's help.go keeps
+// The long descriptions and examples of the router flavor's commands, as chalkctl's help.go keeps
 // the others.
 
 const nodeRoutesLong = `Shows the routes of a node of a router image: the routes in its kernel, of the main table unless
@@ -12,7 +12,7 @@ BGP's paths only for bgp. --vrf and --table exclude each other, and --vrf fails 
 image does not know VRFs. A router whose image carries no BGP shows the kernel's routes alone. It
 shows at most 10,000 kernel routes and 10,000 paths and says so on standard error when it leaves
 some out, as for a full Internet table without a prefix. A node of another image answers that
-the router layer is not in its image.`
+the router flavor is not in its image.`
 
 const nodeRoutesExample = `  # Every route of r1's main table and BGP's paths.
   chalkctl node routes r1

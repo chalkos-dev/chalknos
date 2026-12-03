@@ -1,4 +1,4 @@
-// Package router is the console's Router tab: the router layer's section of the node's status,
+// Package router is the console's Router tab: the router flavor's section of the node's status,
 // with its BGP sessions and their neighbours and the session counts of its NAT64 instances, and
 // the DHCP leases and WireGuard peers that the image's diagnostics show.
 package router
@@ -18,12 +18,12 @@ import (
 	nodev1 "github.com/trevex/chalkos/pkg/api/node/v1"
 	routerv1 "github.com/trevex/chalkos/pkg/api/router/v1"
 	"github.com/trevex/chalkos/pkg/console"
-	"github.com/trevex/chalkos/pkg/layers"
+	"github.com/trevex/chalkos/pkg/flavor"
 	"github.com/trevex/chalkos/pkg/statusview"
-	routerview "github.com/trevex/chalkos/pkg/statusview/layers/router"
+	routerview "github.com/trevex/chalkos/pkg/statusview/flavors/router"
 )
 
-// StatusClient reads the router layer's status, as the generated client of RouterService does.
+// StatusClient reads the router flavor's status, as the generated client of RouterService does.
 type StatusClient interface {
 	Status(context.Context, *routerv1.StatusRequest) (*routerv1.StatusResponse, error)
 }
@@ -36,7 +36,7 @@ type Tab struct {
 	// parts are the diagnostics' outputs of the last read, in the order the tab shows them; a
 	// diagnostic the image lacks has none.
 	parts []part
-	// normal is set while the node is installed and its image has the layer, as the layer
+	// normal is set while the node is installed and its image has the flavor, as the flavor
 	// answers in normal mode alone.
 	normal  bool
 	reading bool
@@ -67,13 +67,13 @@ const (
 
 var _ console.Tab = (*Tab)(nil)
 
-// New returns the tab, which reads the layer's status through client.
+// New returns the tab, which reads the flavor's status through client.
 func New(client StatusClient) *Tab { return &Tab{client: client} }
 
 func (t *Tab) Title() string { return "Router" }
 
 func (t *Tab) Applies(info *nodev1.InfoResponse) bool {
-	return slices.Contains(info.GetLayers(), layers.Router)
+	return info.GetFlavor() == flavor.Router
 }
 
 func (t *Tab) Init(c console.Client) tea.Cmd { t.c = c; return nil }

@@ -12,7 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/trevex/chalkos/pkg/chalkd/layer"
+	"github.com/trevex/chalkos/pkg/chalkd/flavor"
 	"github.com/trevex/chalkos/pkg/cli"
 	routing "github.com/trevex/chalkos/pkg/router"
 	"github.com/trevex/chalkos/pkg/router/derive"
@@ -20,9 +20,9 @@ import (
 	"github.com/trevex/chalkos/pkg/tool"
 )
 
-var _ layer.Commands = (*Plugin)(nil)
+var _ flavor.Commands = (*Plugin)(nil)
 
-// Commands are the router layer's subcommands of chalkd.
+// Commands are the router flavor's subcommands of chalkd.
 func (p *Plugin) Commands() []*cobra.Command {
 	return []*cobra.Command{
 		{

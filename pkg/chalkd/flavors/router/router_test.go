@@ -18,7 +18,8 @@ import (
 	"connectrpc.com/connect/v2"
 
 	routerv1 "github.com/trevex/chalkos/pkg/api/router/v1"
-	"github.com/trevex/chalkos/pkg/chalkd/layer"
+	"github.com/trevex/chalkos/pkg/chalkd/flavor"
+	"github.com/trevex/chalkos/pkg/chalkd/rpc"
 	frrstatus "github.com/trevex/chalkos/pkg/frr/status"
 	routing "github.com/trevex/chalkos/pkg/router"
 	"github.com/trevex/chalkos/pkg/router/services"
@@ -27,15 +28,15 @@ import (
 	"github.com/trevex/chalkos/pkg/tool/tooltest"
 )
 
-// runnerNode is the common chalkd as the router layer uses it: the runner of its programs.
+// runnerNode is the common chalkd as the router flavor uses it: the runner of its programs.
 type runnerNode struct {
-	layer.Node
+	flavor.Node
 	run tool.Runner
 }
 
 func (n runnerNode) Runner() tool.Runner { return n.run }
 
-// routerNode is the router layer of a node whose FRR answers vtysh as the runner's rules say,
+// routerNode is the router flavor of a node whose FRR answers vtysh as the runner's rules say,
 // whose kernel holds the routes given, and whose running config holds the VRF tenant of table
 // 100.
 func routerNode(t *testing.T, kernel ...*routing.KernelRoute) (*Plugin, *tooltest.Runner) {
@@ -65,7 +66,7 @@ func bound(t *testing.T, p *Plugin, svc services.Service, vrf, record, device st
 	touch(t, filepath.Join(p.NetDir, vrf, "ifindex"), device+"\n")
 }
 
-// routerStatus is the state of the router as the layer serves it.
+// routerStatus is the state of the router as the flavor serves it.
 func routerStatus(t *testing.T, p *Plugin) *routerv1.StatusResponse {
 	t.Helper()
 	resp, err := p.Status(context.Background(), &routerv1.StatusRequest{})
@@ -379,7 +380,7 @@ func TestRoutesOfAVRF(t *testing.T) {
 		{&routerv1.RoutesRequest{Vrf: "notable"}, connect.CodeInternal, "read the VRF notable: its document holds no table"},
 		{&routerv1.RoutesRequest{Vrf: "broken"}, connect.CodeInternal, "read the VRF broken: unexpected end of JSON input"},
 	} {
-		if _, err := routes(tc.req); layer.CodeOf(err) != tc.code || !strings.Contains(err.Error(), tc.want) {
+		if _, err := routes(tc.req); rpc.CodeOf(err) != tc.code || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%v: err = %v, want %v with %q", tc.req, err, tc.code, tc.want)
 		}
 	}
