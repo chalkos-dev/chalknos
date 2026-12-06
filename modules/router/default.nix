@@ -56,21 +56,39 @@ in
   # The examples' tests run as the node r1 and compare each output with the golden files of
   # tests/<example>/<output>, or with no file where that directory is missing, as git keeps no
   # empty one.
-  chalkos.tests = lib.mapAttrs (
-    name: t:
-    let
-      dir = ./tests + "/${lib.removePrefix "router-" name}";
-    in
-    t
+  chalkos.tests =
+    lib.mapAttrs (
+      name: t:
+      let
+        dir = ./tests + "/${lib.removePrefix "router-" name}";
+      in
+      t
+      // {
+        node = "r1";
+        outputs = lib.genAttrs outputs (
+          output:
+          let
+            golden = dir + "/${output}";
+          in
+          if builtins.pathExists golden then golden else pkgs.emptyDirectory
+        );
+      }
+    ) (chalkosLib.exampleTests "router" ../../examples)
+    # The router configs of the router-lab template and of the home lab, which the image accepts.
     // {
-      node = "r1";
-      outputs = lib.genAttrs outputs (
-        output:
-        let
-          golden = dir + "/${output}";
-        in
-        if builtins.pathExists golden then golden else pkgs.emptyDirectory
-      );
-    }
-  ) (chalkosLib.exampleTests "router" ../../examples);
+      template-router-lab = {
+        node = "router";
+        config = ../../templates/router-lab/nodes/router.yaml;
+      };
+      example-homelab = {
+        node = "router";
+        config = pkgs.writeText "homelab-router.yaml" (
+          lib.concatMapStringsSep "---\n" builtins.readFile [
+            ../../examples/homelab/router/router.yaml
+            ../../examples/homelab/router/nat64.yaml
+            ../../examples/homelab/router/secrets.yaml
+          ]
+        );
+      };
+    };
 }
