@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalknos/pkg/keaconf"
 	"github.com/chalkos-dev/chalkos/pkg/poll"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 	"github.com/chalkos-dev/chalkos/pkg/tool/systemctl"
@@ -68,6 +69,16 @@ type PerVRF struct {
 var Registry = map[string]PerVRF{
 	// unbound.service runs the default VRF's resolver.
 	"unbound": {Units: []Service{Unbound}, VRFsOnly: true},
+	// Kea refuses a config that names a link that does not exist, and stops when a reload does, so
+	// an instance starts or reloads once its config's links exist. A link that moved to another
+	// VRF is free before that VRF's server starts on it. Once the servers run, the delegated
+	// prefixes are routed again.
+	"kea": {
+		Units:     []Service{Kea4, Kea6},
+		StopFirst: true,
+		Links:     keaconf.Interfaces,
+		Then:      "chalknos-dhcp6-routes.service",
+	},
 }
 
 // instance is the instance of a service of a VRF whose config an output rendered.

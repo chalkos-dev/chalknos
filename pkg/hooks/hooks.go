@@ -46,7 +46,14 @@ type Options struct {
 	// output jool's directory, which holds <name>.json per NAT64 document; empty on an image
 	// without NAT64, whose status shows none.
 	Jool, Nsenter, NAT64Dir string
+	// KeaDir is the output kea's directory; empty on an image without DHCP, whose status shows no
+	// DHCP servers. RunDir holds the servers' control sockets below kea/; DefaultRunDir when
+	// empty.
+	KeaDir, RunDir string
 }
+
+// DefaultRunDir holds the runtime directories of the router's services.
+const DefaultRunDir = "/run"
 
 // DefaultMarker is the marker of a graceful shutdown, in /run, which a reboot clears.
 const DefaultMarker = "/run/chalknos/bgp-shutdown"
@@ -60,6 +67,7 @@ func New(o Options) *Hooks {
 		o.KernelRoutes = kernel.KernelRoutes
 	}
 	o.Marker = cmp.Or(o.Marker, DefaultMarker)
+	o.RunDir = cmp.Or(o.RunDir, DefaultRunDir)
 	return &Hooks{o: o}
 }
 
@@ -146,8 +154,9 @@ func established(peers []*status.Peer) int {
 }
 
 // Status is the router's section of a node's status: its BGP sessions, a problem while one is not
-// established, and its NAT64 instances' sessions, bindings and pools. An image without FRR or
-// NAT64, or a router without sessions or instances, shows none of them.
+// established, its NAT64 instances' sessions, bindings and pools, and its DHCP servers' leases. An
+// image without FRR, NAT64 or DHCP, or a router without sessions, instances or subnets, shows none
+// of them.
 func (h *Hooks) Status(ctx context.Context, _ hook.Call, _ hook.None) hook.Result[display.Status] {
 	s := display.Status{Blocks: []display.Block{}}
 	peers, err := h.peers(ctx)
@@ -179,6 +188,9 @@ func (h *Hooks) Status(ctx context.Context, _ hook.Call, _ hook.None) hook.Resul
 			t.Rows = append(t.Rows, row)
 		}
 		s.Blocks = append(s.Blocks, display.Block{Line: "nat64:", Table: t})
+	}
+	if b, ok := h.dhcpBlock(ctx); ok {
+		s.Blocks = append(s.Blocks, b)
 	}
 	return hook.OK(s, "")
 }

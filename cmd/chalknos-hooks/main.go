@@ -24,7 +24,8 @@ func main() {
 	jool := flag.String("jool", "", "Jool's tool; empty on an image without NAT64")
 	nsenter := flag.String("nsenter", "nsenter", "nsenter, which runs jool in a NAT64's namespace")
 	nat64Dir := flag.String("nat64-dir", "", "the output jool's directory; empty on an image without NAT64")
+	keaDir := flag.String("kea-dir", "", "the output kea's directory; empty on an image without DHCP")
 	flag.Parse()
 	hook.Serve(hooks.New(hooks.Options{Run: tool.ExecRunner{}, Vtysh: *vtysh, Systemctl: *systemctl, Marker: *marker,
-		Jool: *jool, Nsenter: *nsenter, NAT64Dir: *nat64Dir}).Handlers()...)
+		Jool: *jool, Nsenter: *nsenter, NAT64Dir: *nat64Dir, KeaDir: *keaDir}).Handlers()...)
 }

@@ -2,8 +2,7 @@
   "Dhcp4": {
     "interfaces-config": {
       "interfaces": [
-        "lan0",
-        "vlan20"
+        "lan0"
       ],
       "dhcp-socket-type": "raw",
       "service-sockets-retry-wait-time": 5000,
@@ -82,29 +81,6 @@
       }
     ],
     "subnet4": [
-      {
-        "id": 3325256704,
-        "subnet": "198.51.100.0/24",
-        "valid-lifetime": 3600,
-        "pools": [
-          {
-            "pool": "198.51.100.10 - 198.51.100.250"
-          }
-        ],
-        "option-data": [
-          {
-            "name": "routers",
-            "data": "198.51.100.1"
-          },
-          {
-            "name": "domain-name-servers",
-            "data": "198.51.100.1"
-          }
-        ],
-        "user-context": {
-          "name": "guests"
-        }
-      },
       {
         "id": 3221225984,
         "subnet": "192.0.2.0/24",

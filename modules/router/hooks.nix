@@ -17,6 +17,8 @@ let
   frr = config.chalknos.frr.enable;
   nat64 = config.chalknos.nat64.enable;
   joolDir = config.chalkos.outputs.jool.dir;
+  dhcp = config.chalknos.dhcp.enable;
+  keaDir = config.chalkos.outputs.kea.dir;
   marker = "/run/chalknos/bgp-shutdown";
   program = [
     (lib.getExe chalknos-hooks)
@@ -36,6 +38,10 @@ let
     "${pkgs.util-linux}/bin/nsenter"
     "-nat64-dir"
     joolDir
+  ]
+  ++ lib.optionals dhcp [
+    "-kea-dir"
+    keaDir
   ];
   # Netlink for the kernel's routes, and FRR's sockets on an image that runs FRR.
   sandbox =
@@ -54,7 +60,8 @@ let
   # The status asks Jool about each NAT64 instance in the instance's network namespace, which
   # nsenter enters: setns takes CAP_SYS_ADMIN and a namespace of that type, and Jool's statistics
   # CAP_NET_ADMIN. The output jool's files, below the hidden /run/chalkos, tell the instances; the
-  # path may be missing, as in maintenance mode.
+  # path may be missing, as in maintenance mode. It asks each DHCP server of the output kea's
+  # configs for its leases on its control socket in /run/kea, which admits the group kea.
   status = chalkosLib.hook {
     inherit program;
     role = "reader";
@@ -67,6 +74,10 @@ let
         ];
         RestrictNamespaces = "net";
         BindReadOnlyPaths = [ "-${joolDir}" ];
+      }
+      // lib.optionalAttrs dhcp {
+        SupplementaryGroups = sandbox.SupplementaryGroups or [ ] ++ [ "kea" ];
+        BindReadOnlyPaths = lib.optional nat64 "-${joolDir}" ++ [ "-${keaDir}" ];
       };
   };
   # The shutdown's hooks write the marker and ask systemd to reload frr.service, as root over its

@@ -39,26 +39,35 @@ func TestKeaRefusals(t *testing.T) {
 	}
 }
 
-// The default VRF's subnets render its DHCPv4 server, kea-dhcp4.json, with its control socket and
-// lease file. The server answers on the links its subnets name, and a subnet is Kea's number of its
-// first address. A subnet of another VRF's links is refused until the router runs a server per VRF.
-func TestKeaDefaultVRF(t *testing.T) {
-	office := derivetest.SubnetDoc(t, "office", `{"interfaces": ["lan1", "lan0"], "subnet": "192.0.2.0/24", "pools": [{"first": "192.0.2.100", "last": "192.0.2.199"}]}`)
-	files, err := unitFiles(t, []string{"kea", testPDHook}, derivetest.KeaDocs(t, office))
+// Each VRF's subnets render a server of their own, kea-dhcp4-<vrf>.json with its control socket
+// and lease file, apart from the default VRF's kea-dhcp4.json, so one range serves in two VRFs.
+// A server answers on the links its subnets name, and a subnet is Kea's number of its first
+// address.
+func TestKeaPerVRF(t *testing.T) {
+	files, err := unitFiles(t, []string{"kea", testPDHook}, derivetest.KeaDocs(t,
+		derivetest.SubnetDoc(t, "office", `{"interfaces": ["lan1", "lan0"], "subnet": "192.0.2.0/24", "pools": [{"first": "192.0.2.100", "last": "192.0.2.199"}]}`),
+		derivetest.SubnetDoc(t, "guests", `{"interfaces": ["vlan20"], "subnet": "192.0.2.0/24", "leaseTime": "1h"}`),
+	))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if names := slices.Sorted(maps.Keys(files)); !slices.Equal(names, []string{"kea-dhcp4.json"}) {
+	if names := slices.Sorted(maps.Keys(files)); !slices.Equal(names, []string{"kea-dhcp4-guest.json", "kea-dhcp4.json"}) {
 		t.Fatalf("files = %v", names)
 	}
-	d := decodeKea(t, files["kea-dhcp4.json"]).Dhcp4
-	if d == nil || !slices.Equal(d.InterfacesConfig.Interfaces, []string{"lan0", "lan1"}) || len(d.ControlSockets) != 1 || d.ControlSockets[0].SocketName != "/run/kea/dhcp4.sock" || d.LeaseDatabase.Name != "/var/lib/kea/dhcp4.leases" ||
-		len(d.Subnet4) != 1 || d.Subnet4[0].ID != 3221225984 || d.Subnet4[0].Subnet.Subnet != "192.0.2.0/24" || d.Subnet4[0].ValidLifetime != 43200 {
-		t.Errorf("kea-dhcp4.json = %s", files["kea-dhcp4.json"])
+	for file, want := range map[string]struct {
+		links          []string
+		socket, leases string
+		lifetime       uint64
+	}{
+		"kea-dhcp4.json":       {[]string{"lan0", "lan1"}, "/run/kea/dhcp4.sock", "/var/lib/kea/dhcp4.leases", 43200},
+		"kea-dhcp4-guest.json": {[]string{"vlan20"}, "/run/kea/dhcp4-guest.sock", "/var/lib/kea/dhcp4-guest.leases", 3600},
+	} {
+		d := decodeKea(t, files[file]).Dhcp4
+		if d == nil || !slices.Equal(d.InterfacesConfig.Interfaces, want.links) || len(d.ControlSockets) != 1 || d.ControlSockets[0].SocketName != want.socket || d.LeaseDatabase.Name != want.leases ||
+			len(d.Subnet4) != 1 || d.Subnet4[0].ID != 3221225984 || d.Subnet4[0].Subnet.Subnet != "192.0.2.0/24" || d.Subnet4[0].ValidLifetime != want.lifetime {
+			t.Errorf("%s = %s", file, files[file])
+		}
 	}
-	guests := derivetest.SubnetDoc(t, "guests", `{"interfaces": ["vlan20"], "subnet": "192.0.2.0/24", "leaseTime": "1h"}`)
-	refused(t, []string{"kea", testPDHook}, derivetest.KeaDocs(t, office, guests),
-		"DHCPSubnet/guests: spec.interfaces: its links are in VRF guest; the router's DHCP servers serve the default VRF's links alone until it runs a DHCP server per VRF")
 }
 
 // A subnet's boot files become client classes that the subnet evaluates once Kea chose it: iPXE

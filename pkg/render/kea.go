@@ -94,10 +94,10 @@ func (s servedSubnet) server() keaServer {
 	return keaServer{vrf: s.VRF, v6: s.Is6()}
 }
 
-// Kea writes the configs of Kea's DHCPv4 and DHCPv6 servers of the default VRF, whose links
-// DHCPSubnet documents serve: out/kea-dhcp4.json and out/kea-dhcp6.json. A subnet of another VRF's
-// links is refused until the router runs a server per VRF; the configs of a VRF's servers would be
-// out/kea-dhcp4-<vrf>.json and out/kea-dhcp6-<vrf>.json. Without a DHCPSubnet it writes nothing.
+// Kea writes the configs of Kea's DHCPv4 and DHCPv6 servers of each VRF whose links DHCPSubnet
+// documents serve: out/kea-dhcp4.json and out/kea-dhcp6.json for the default VRF,
+// out/kea-dhcp4-<vrf>.json and out/kea-dhcp6-<vrf>.json for a VRF. Without a DHCPSubnet it writes
+// nothing.
 // pdHook is the program Kea's run_script hook runs for an IPv6 server that delegates prefixes.
 func Kea(pdHook string, in derive.Input, out string) error {
 	if !strings.HasPrefix(pdHook, "/") {
@@ -113,9 +113,6 @@ func Kea(pdHook string, in derive.Input, out string) error {
 	}
 	byServer := map[keaServer][]servedSubnet{}
 	for _, s := range subnets {
-		if s.VRF != derive.DefaultVRF {
-			return refusals.Errorf("DHCPSubnet", s.Name, "spec.interfaces", "its links are in VRF %s; the router's DHCP servers serve the default VRF's links alone until it runs a DHCP server per VRF", s.VRF)
-		}
 		sub, err := keaSubnetOf(s)
 		if err != nil {
 			return render.Within("DHCPSubnet "+s.Name, err)

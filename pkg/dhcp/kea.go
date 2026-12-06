@@ -1,4 +1,4 @@
-package router
+package dhcp
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"strconv"
 
-	"github.com/trevex/chalkos/pkg/router/keaconf"
+	"github.com/chalkos-dev/chalknos/pkg/keaconf"
 )
 
 // keaResult is Kea's answer to a command: result 0 for success, 3 for an empty answer, such as no
@@ -35,7 +35,7 @@ func KeaAsk(ctx context.Context, socket, command string) (json.RawMessage, error
 			return nil, err
 		}
 	}
-	// The command is a constant of chalkd's; no value of a request reaches it.
+	// The command is a constant of chalknos's; no value of a request reaches it.
 	if _, err := fmt.Fprintf(conn, `{"command": %q}`, command); err != nil {
 		return nil, err
 	}
@@ -78,26 +78,6 @@ func ParseKeaSubnets(data []byte) ([]KeaSubnet, error) {
 		}
 	}
 	return out, nil
-}
-
-// ParseKeaInterfaces reads the links a config of the output kea serves, from its Dhcp4 section or
-// else its Dhcp6 one; Kea refuses to start or reload without them. A section that lists no
-// interfaces, not even an empty list, is no config of the output.
-func ParseKeaInterfaces(data []byte) ([]string, error) {
-	c, err := readKeaConfig(data)
-	if err != nil {
-		return nil, err
-	}
-	var s *keaconf.Server
-	if c.Dhcp4 != nil {
-		s = &c.Dhcp4.Server
-	} else if c.Dhcp6 != nil {
-		s = &c.Dhcp6.Server
-	}
-	if s == nil || s.InterfacesConfig.Interfaces == nil {
-		return nil, errors.New("read Kea's config: it lists no interfaces")
-	}
-	return s.InterfacesConfig.Interfaces, nil
 }
 
 // KeaLeases are a subnet's counts of Kea's statistics: the addresses it leased, reserved ones

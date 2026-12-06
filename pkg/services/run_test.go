@@ -28,8 +28,10 @@ import (
 type fakeSystemd struct {
 	mu sync.Mutex
 	r  *Host
-	// unbound is the resolvers' service, whose configs are in a directory of the test's.
+	// unbound is the resolvers' service and kea the DHCP servers', whose configs are in
+	// directories of the test's.
 	unbound PerVRF
+	kea     PerVRF
 	state   map[string][2]string
 	next    map[string][2]string
 	fail    map[string]bool
@@ -42,7 +44,9 @@ func newFakeSystemd(t *testing.T) (*fakeSystemd, *Host) {
 	h := &Host{NetDir: t.TempDir(), RunDir: t.TempDir()}
 	unbound := Registry["unbound"]
 	unbound.Dir = t.TempDir()
-	f := &fakeSystemd{r: h, unbound: unbound, state: map[string][2]string{}, next: map[string][2]string{}, fail: map[string]bool{}}
+	kea := Registry["kea"]
+	kea.Dir = t.TempDir()
+	f := &fakeSystemd{r: h, unbound: unbound, kea: kea, state: map[string][2]string{}, next: map[string][2]string{}, fail: map[string]bool{}}
 	h.Run = f
 	return f, h
 }
@@ -159,10 +163,16 @@ func (f *fakeSystemd) appear(t *testing.T, name string) {
 
 // run runs chalknos services unbound, with stop when stop, forgetting the calls of runs before.
 func (f *fakeSystemd) run(stop bool) error {
+	return f.runService(f.unbound, stop)
+}
+
+// runService runs chalknos services of s, with stop when stop, forgetting the calls of runs
+// before.
+func (f *fakeSystemd) runService(s PerVRF, stop bool) error {
 	f.mu.Lock()
 	f.calls = nil
 	f.mu.Unlock()
-	return f.r.RunServices(context.Background(), f.unbound, stop)
+	return f.r.RunServices(context.Background(), s, stop)
 }
 
 func (f *fakeSystemd) called(t *testing.T, call string) {
@@ -410,4 +420,128 @@ func TestResolverVRFsReady(t *testing.T) {
 			}
 		})
 	}
+}
+
+// writeKea4 writes the DHCPv4 config of the VRF's server of the links.
+func writeKea4(t *testing.T, f *fakeSystemd, vrf string, links ...string) {
+	t.Helper()
+	touch(t, filepath.Join(f.kea.Dir, Kea4.File(vrf)), `{"Dhcp4": {"interfaces-config": {"interfaces": ["`+strings.Join(links, `", "`)+`"]}}}`)
+}
+
+// TestServicesKea runs, reloads, restarts and stops the DHCP servers as RunServices says, and
+// starts chalknos-dhcp6-routes after them.
+func TestServicesKea(t *testing.T) {
+	testwait.Bubble(t, func(t *testing.T) {
+		f, r := newFakeSystemd(t)
+		for _, d := range []string{"lan0", "vlan20", "vlan30", "guest", "dmz-a"} {
+			f.device(t, d)
+		}
+		if err := f.runService(f.kea, false); err != nil {
+			t.Fatal(err)
+		}
+		if slices.ContainsFunc(f.calls, func(c string) bool { return strings.HasPrefix(c, "start --no-block kea") }) {
+			t.Errorf("a run without configs started a server: %q", f.calls)
+		}
+		f.called(t, "start --no-block chalknos-dhcp6-routes.service")
+		f.called(t, "list-units --all --plain --no-legend --no-pager kea-dhcp4.service kea-dhcp4@*.service kea-dhcp6.service kea-dhcp6@*.service")
+
+		writeKea4(t, f, "default", "lan0")
+		writeKea4(t, f, "guest", "vlan20")
+		writeKea4(t, f, "dmz-a", "vlan30")
+		if err := f.runService(f.kea, false); err != nil {
+			t.Fatal(err)
+		}
+		for _, vrf := range []string{"default", "guest", "dmz-a"} {
+			f.called(t, "reset-failed "+Kea4.Unit(vrf))
+			f.called(t, "start --no-block "+Kea4.Unit(vrf))
+			f.running(t, Kea4.Unit(vrf))
+		}
+		f.onDevice(t, Kea4, "guest")
+		f.onDevice(t, Kea4, "dmz-a")
+
+		if err := f.runService(f.kea, false); err != nil {
+			t.Fatal(err)
+		}
+		for _, vrf := range []string{"default", "guest", "dmz-a"} {
+			f.called(t, "reload "+Kea4.Unit(vrf))
+			f.notCalled(t, "restart --no-block "+Kea4.Unit(vrf))
+		}
+
+		// chalknos-vrf removed guest and networkd made it anew; vlan30 comes back during the run.
+		f.device(t, "guest")
+		if err := os.RemoveAll(filepath.Join(r.NetDir, "vlan30")); err != nil {
+			t.Fatal(err)
+		}
+		f.appear(t, "vlan30")
+		if err := f.runService(f.kea, false); err != nil {
+			t.Fatal(err)
+		}
+		f.called(t, "restart --no-block kea-dhcp4@guest.service")
+		f.notCalled(t, "reload kea-dhcp4@guest.service")
+		f.onDevice(t, Kea4, "guest")
+		f.called(t, `reload kea-dhcp4@dmz\x2da.service`)
+		f.called(t, "reload kea-dhcp4.service")
+
+		if err := os.Remove(filepath.Join(r.RunDir, Kea4.IndexRecord("dmz-a"))); err != nil {
+			t.Fatal(err)
+		}
+		f.device(t, "vlan31")
+		touch(t, filepath.Join(f.kea.Dir, Kea6.File("dmz-a")), `{"Dhcp6": {"interfaces-config": {"interfaces": ["vlan31"]}}}`)
+		if err := f.runService(f.kea, false); err != nil {
+			t.Fatal(err)
+		}
+		f.called(t, `restart --no-block kea-dhcp4@dmz\x2da.service`)
+		f.onDevice(t, Kea4, "dmz-a")
+		f.onDevice(t, Kea6, "dmz-a")
+		f.before(t, `start --no-block kea-dhcp6@dmz\x2da.service`, "start --no-block chalknos-dhcp6-routes.service")
+
+		// Servers without a config stop before a new server starts, as when a subnet moves from
+		// old's VRF to new's.
+		f.state["kea-dhcp4@old.service"] = [2]string{"active", "running"}
+		f.state["kea-dhcp4@stale.service"] = [2]string{"failed", "failed"}
+		f.device(t, "new")
+		f.device(t, "vlan70")
+		writeKea4(t, f, "new", "vlan70")
+		if err := f.runService(f.kea, false); err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range []string{"kea-dhcp4@old.service", "kea-dhcp4@stale.service"} {
+			f.called(t, "stop "+u)
+			f.called(t, "reset-failed "+u)
+			f.before(t, "stop "+u, "start --no-block kea-dhcp4@new.service")
+		}
+		f.running(t, "kea-dhcp4@new.service")
+
+		// The default VRF's link is gone, gone's VRF has no device, broken's config is no JSON and
+		// stuck's server keeps restarting.
+		if err := os.RemoveAll(filepath.Join(r.NetDir, "lan0")); err != nil {
+			t.Fatal(err)
+		}
+		f.device(t, "vlan40")
+		writeKea4(t, f, "gone", "vlan40")
+		f.device(t, "broken")
+		touch(t, filepath.Join(f.kea.Dir, Kea4.File("broken")), "{")
+		f.device(t, "stuck")
+		f.device(t, "vlan50")
+		writeKea4(t, f, "stuck", "vlan50")
+		f.next["kea-dhcp4@stuck.service"] = [2]string{"activating", "auto-restart"}
+		failedWith(t, f.runService(f.kea, false),
+			"run kea-dhcp4.service, whose devices lan0 do not exist",
+			"run kea-dhcp4@gone.service, whose devices gone do not exist",
+			"run kea-dhcp4@broken.service, whose config "+filepath.Join(f.kea.Dir, "kea-dhcp4-broken.json")+" cannot be read: read Kea's config: unexpected end of JSON input",
+			"start kea-dhcp4@stuck.service, which is activating (auto-restart)")
+		f.notCalled(t, "reload kea-dhcp4.service")
+		f.notCalled(t, "start --no-block kea-dhcp4@gone.service")
+		f.notCalled(t, "start --no-block kea-dhcp4@broken.service")
+		f.running(t, "kea-dhcp4.service")
+
+		if err := f.runService(f.kea, true); err != nil {
+			t.Fatal(err)
+		}
+		for _, vrf := range []string{"default", "guest", "dmz-a", "stuck"} {
+			f.called(t, "stop "+Kea4.Unit(vrf))
+		}
+		f.called(t, `stop kea-dhcp6@dmz\x2da.service`)
+		f.notCalled(t, "start --no-block chalknos-dhcp6-routes.service")
+	})
 }
