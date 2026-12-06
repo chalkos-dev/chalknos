@@ -1,21 +1,26 @@
-package main
+package render
 
 import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
-	"github.com/trevex/chalkos/pkg/router/derive"
-	"github.com/trevex/chalkos/pkg/router/derive/derivetest"
+	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalkos/pkg/tool/tooltest"
 )
 
 // A TimeServer renders an allow line per masked client range, a rate limit per client and, with localStratum, the local
 // reference in orphan mode; a node without one gets no file.
 func TestChronyServer(t *testing.T) {
 	timeServer := func(spec string) map[string][]any {
-		return map[string][]any{"TimeServer": {derivetest.RouterDoc(t, "TimeServer", "ntp", spec)}}
+		return map[string][]any{"TimeServer": {routerDoc(t, "TimeServer", "ntp", spec)}}
 	}
-	got := renderedFile(t, []string{"chrony-server"}, inputOf(t, timeServer(`{"listen": ["2001:db8:1::1", "192.0.2.1"], "allow": ["2001:db8:1::1/64", "192.0.2.0/24"], "localStratum": 10}`)), chronyServerFile)
-	want := "# The node's TimeServer, rendered by chalkos-render chrony-server.\n" +
+	got := renderedFile(t, []string{"chrony-server"}, inputOf(t, timeServer(`{"listen": ["2001:db8:1::1", "192.0.2.1"], "allow": ["2001:db8:1::1/64", "192.0.2.0/24"], "localStratum": 10}`)), ChronyServerFile)
+	want := "# The node's TimeServer, rendered by chalknos render chrony-server.\n" +
 		"allow 2001:db8:1::/64\n" +
 		"allow 192.0.2.0/24\n" +
 		"ratelimit interval 1 burst 16\n" +
@@ -23,8 +28,8 @@ func TestChronyServer(t *testing.T) {
 	if got != want {
 		t.Errorf("server.conf =\n%s\nwant\n%s", got, want)
 	}
-	got = renderedFile(t, []string{"chrony-server"}, inputOf(t, timeServer(`{"listen": ["2001:db8:1::1"], "allow": ["2001:db8:1::/64"], "localStratum": null}`)), chronyServerFile)
-	if want := "# The node's TimeServer, rendered by chalkos-render chrony-server.\nallow 2001:db8:1::/64\nratelimit interval 1 burst 16\n"; got != want {
+	got = renderedFile(t, []string{"chrony-server"}, inputOf(t, timeServer(`{"listen": ["2001:db8:1::1"], "allow": ["2001:db8:1::/64"], "localStratum": null}`)), ChronyServerFile)
+	if want := "# The node's TimeServer, rendered by chalknos render chrony-server.\nallow 2001:db8:1::/64\nratelimit interval 1 burst 16\n"; got != want {
 		t.Errorf("server.conf without localStratum =\n%s\nwant\n%s", got, want)
 	}
 	if got := renderedFiles(t, []string{"chrony-server"}, inputOf(t, map[string][]any{"TimeServer": {}})); got != "" {
@@ -37,8 +42,31 @@ func TestChronyServer(t *testing.T) {
 		refused(t, []string{"chrony-server"}, timeServer(spec), want)
 	}
 	two := timeServer(`{"listen": ["2001:db8:1::1"], "allow": ["2001:db8:1::/64"], "localStratum": null}`)
-	two["TimeServer"] = append(two["TimeServer"], derivetest.RouterDoc(t, "TimeServer", "other", `{"listen": ["2001:db8:1::1"], "allow": ["2001:db8:1::/64"], "localStratum": null}`))
+	two["TimeServer"] = append(two["TimeServer"], routerDoc(t, "TimeServer", "other", `{"listen": ["2001:db8:1::1"], "allow": ["2001:db8:1::/64"], "localStratum": null}`))
 	refused(t, []string{"chrony-server"}, two, "internal error: the input holds 2 TimeServer documents; a node has one")
+}
+
+// A time server's listen address that Network documents give only to links of a VRF is refused:
+// chrony runs in the default VRF. One the default VRF's links hold too passes, and so does one
+// that no Network gives.
+func TestChronyServerListen(t *testing.T) {
+	docs := func(listen string) map[string][]any {
+		return map[string][]any{
+			"VRF": {routerDoc(t, "VRF", "guest", `{"table": 300, "interfaces": ["eth3"]}`)},
+			"Network": {
+				doc(t, "Network", "10-eth0", `{"match": {"name": "eth0"}, "network": {"address": ["2001:db8:ffff::1/128", "2001:db8:3::9/64"]}}`),
+				doc(t, "Network", "40-guest", `{"match": {"name": "eth3"}, "network": {"address": ["2001:db8:3::1/64", "2001:db8:3::9/64"]}}`),
+			},
+			"TimeServer": {routerDoc(t, "TimeServer", "ntp", `{"listen": ["2001:db8:ffff::2", "`+listen+`"], "allow": ["2001:db8::/32"], "localStratum": null}`)},
+		}
+	}
+	for _, listen := range []string{"2001:db8:ffff::1", "2001:db8:3::9", "2001:db8:3::53"} {
+		if err := ChronyServer(inputOf(t, docs(listen)), t.TempDir()); err != nil {
+			t.Errorf("listen %s: %v", listen, err)
+		}
+	}
+	refused(t, []string{"chrony-server"}, docs("2001:db8:3::1"),
+		"TimeServer/ntp: spec.listen[1]: the address 2001:db8:3::1 of listen belongs to links of Network 40-guest in VRF guest alone, so the time server of VRF default never receives its queries; listen on an address of the VRF's links")
 }
 
 // A TimeServer opens NTP over UDP from its clients' ranges to the addresses it listens on, in the
@@ -61,7 +89,40 @@ func TestTimeServerOpenings(t *testing.T) {
 		t.Errorf("lines = %q", lines)
 	}
 	if _, err := timeServerOpenings([]derive.Named[derive.TimeServerSpec]{{Name: "ntp", Spec: derive.TimeServerSpec{Allow: ranges("2001:db8:1::/64")}}}); err == nil ||
-		err.Error() != "internal error: TimeServer ntp: listen names no address, so the firewall would accept NTP on every address of the router; chalkd checks the config against the schemas, the rules and the validators before it renders" {
+		!strings.Contains(err.Error(), "internal error: TimeServer ntp: listen names no address, so the firewall would accept NTP on every address of the router") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// The check hands chronyd a config of the output's directory as its confdir, then refuses a line
+// the renderer never writes; a directory without server.conf passes.
+func TestCheckChronyServer(t *testing.T) {
+	out := t.TempDir()
+	r := &tooltest.Runner{}
+	if err := CheckChronyServer(context.Background(), r, "/bin/chronyd", out); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Calls) != 1 || !strings.HasPrefix(r.Calls[0], "/bin/chronyd -p -f ") {
+		t.Errorf("calls = %q", r.Calls)
+	}
+	write := func(text string) {
+		if err := os.WriteFile(filepath.Join(out, ChronyServerFile), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("# The node's TimeServer.\nallow 2001:db8:1::/64\nratelimit interval 1 burst 16\nlocal stratum 10 orphan\n")
+	if err := CheckChronyServer(context.Background(), r, "/bin/chronyd", out); err != nil {
+		t.Errorf("a rendered file: %v", err)
+	}
+	for _, line := range []string{"allow all", "allow 10", "local stratum 16 orphan", "server 192.0.2.1"} {
+		write(line + "\n")
+		if err := CheckChronyServer(context.Background(), r, "/bin/chronyd", out); err == nil || err.Error() != "server.conf:1 is no allow, local or ratelimit directive of the renderer" {
+			t.Errorf("%q: err = %v", line, err)
+		}
+	}
+	failed := errors.New("exit status 1")
+	r = &tooltest.Runner{Rules: []tooltest.Rule{{Prefix: "/bin/chronyd -p", Err: failed}}}
+	if err := CheckChronyServer(context.Background(), r, "/bin/chronyd", out); !errors.Is(err, failed) {
+		t.Errorf("a failing chronyd: err = %v", err)
 	}
 }

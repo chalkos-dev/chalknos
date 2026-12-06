@@ -22,6 +22,17 @@ func (d Model) CheckListeners() error {
 	return errors.Join(errs...)
 }
 
+// CheckTimeServerListeners refuses, as CheckListeners does for a Resolver, an address of listen
+// of a TimeServer that Network documents give only to links of VRFs: chrony runs in the default
+// VRF.
+func (d Model) CheckTimeServerListeners() error {
+	var errs []error
+	for _, s := range d.TimeServers {
+		errs = append(errs, d.checkListen("TimeServer", s.Name, "the time server", DefaultVRF, s.Spec.Listen))
+	}
+	return errors.Join(errs...)
+}
+
 // checkListen refuses the first address of listen, of the service of the document kind/name in
 // the VRF vrf, that Network documents give only to links of other VRFs.
 func (d Model) checkListen(kind, name, service, vrf string, listen []netip.Addr) error {

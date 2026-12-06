@@ -1,0 +1,27 @@
+# The time server listens on an address that a Network gives a link of VRF guest alone, but chrony
+# runs in the default VRF, so it never receives its queries.
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 10-lan}
+spec:
+  match: {name: lan0}
+  network: {address: ["2001:db8:1::1/64"]}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 20-guest}
+spec:
+  match: {name: guest0}
+  network: {address: ["2001:db8:3::1/64"]}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: VRF
+metadata: {name: guest}
+spec: {table: 300, interfaces: [guest0]}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: TimeServer
+metadata: {name: ntp}
+spec:
+  listen: ["2001:db8:3::1"]
+  allow: ["2001:db8:3::/64"]

@@ -60,6 +60,7 @@ type Model struct {
 	PolicyRoutes    []Named[PolicyRouteSpec]
 	NextHops        []Named[NextHopSpec]
 	Resolvers       []Named[ResolverSpec]
+	TimeServers     []Named[TimeServerSpec]
 	NAT64           []Named[NAT64Spec]
 	// DHCPSubnets are the DHCPSubnet documents and DHCPRelays the DHCPRelay ones.
 	DHCPSubnets []Named[DHCPSubnetSpec]
@@ -129,6 +130,9 @@ func Build(in Input) (Model, error) {
 		return m, err
 	}
 	if m.DHCPRelays, err = decodeKind[DHCPRelaySpec](in, "DHCPRelay"); err != nil {
+		return m, err
+	}
+	if m.TimeServers, err = decodeKind[TimeServerSpec](in, "TimeServer"); err != nil {
 		return m, err
 	}
 	if m.networkDocs, err = networkDocs(in); err != nil {

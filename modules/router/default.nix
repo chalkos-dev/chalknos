@@ -2,7 +2,7 @@
 # node's interfaces and accepts the kinds of nos.chalkos.dev. Each part is a file or directory
 # below; sysctl.nix renders the Router's kernel settings, firewall/ the zone firewall, bgp/ BGP
 # with FRR of ../frr, vrf/ and policy-routing/ VRFs and policy routing, resolver/ the DNS
-# resolvers, nat64/ NAT64, dhcp/ the DHCP servers, and diagnostics.nix adds the router's
+# resolvers, nat64/ NAT64, dhcp/ the DHCP servers, ntp/ the time server, and diagnostics.nix adds the router's
 # diagnostics.
 {
   chalkosLib,
@@ -26,7 +26,8 @@ let
   ++ lib.optional config.chalknos.bgp.enable "frr"
   ++ lib.optional config.chalknos.resolver.enable "unbound"
   ++ lib.optional config.chalknos.nat64.enable "jool"
-  ++ lib.optional config.chalknos.dhcp.enable "kea";
+  ++ lib.optional config.chalknos.dhcp.enable "kea"
+  ++ lib.optional config.chalknos.ntp.enable "chrony-server";
 in
 {
   imports = [
@@ -38,6 +39,7 @@ in
     ./resolver
     ./nat64
     ./dhcp
+    ./ntp
     ../frr
     ./diagnostics.nix
     ./hooks.nix
