@@ -25,15 +25,15 @@
 // render renders an output from the documents on standard input into the directory $OUT; PORT is
 // chalkd's TCP port, which the firewall accepts on the management interfaces. firewall load loads
 // the rendered ruleset, or the fallback when there is none or nft refuses it. render networkd
-// renders the networkd units with the VRFs' and the policy routes' own, with the networkd schemas
-// of the directory SCHEMAS. vrf prune removes the VRFs and WireGuard devices that no .netdev of
-// the NETDEVDIRs, in networkd's order, declares. vrf record-device keeps the index of the VRF's
-// device in the unit's $RUNTIME_DIRECTORY, as a per-VRF service's ExecStartPre=. services runs the
-// instances of the per-VRF service NAME, one per VRF of the configs its output rendered into DIR,
-// and stops them all with stop. resolver vrfs-ready exits with 75 while a VRF of a resolver of
-// RESOLVERDIR lacks the table its .netdev of NETWORKDDIR gives. nat64 apply brings Jool's
-// instances, their namespaces and links and the routes to them to the output jool's files in DIR,
-// and removes them all with stop. diag nat64-sessions prints a NAT64 instance's sessions.
+// renders the networkd units with the VRFs', the WireGuards' and the policy routes' own, with the
+// networkd schemas of the directory SCHEMAS. vrf prune removes the VRFs and WireGuard devices that
+// no .netdev of the NETDEVDIRs, in networkd's order, declares. vrf record-device keeps the index of
+// the VRF's device in the unit's $RUNTIME_DIRECTORY, as a per-VRF service's ExecStartPre=. services
+// runs the instances of the per-VRF service NAME, one per VRF of the configs its output rendered
+// into DIR, and stops them all with stop. resolver vrfs-ready exits with 75 while a VRF of a
+// resolver of RESOLVERDIR lacks the table its .netdev of NETWORKDDIR gives. nat64 apply brings
+// Jool's instances, their namespaces and links and the routes to them to the output jool's files in
+// DIR, and removes them all with stop. diag nat64-sessions prints a NAT64 instance's sessions.
 //
 // render kea renders Kea's configs, whose DHCPv6 servers run PDHOOK for each delegated prefix, and
 // check kea checks them in $OUT with the programs KEA4 and KEA6. dhcp6 routes routes the prefixes

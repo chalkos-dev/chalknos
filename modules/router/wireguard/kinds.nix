@@ -1,21 +1,19 @@
-# WireGuard on router images whose chalkos.router.wireguard.enable is true: the router's WireGuard
+# WireGuard on router images whose chalknos.wireguard.enable is true: the router's WireGuard
 # interfaces and their peers, which the output networkd renders into a .netdev and a .network per
 # interface (default.nix).
 #
-# The validator router (pkg/router/derive) checks what spans documents, a default route among a
-# peer's allowed IPs, and an endpoint whose host is no host name, which the schema's pattern lets
-# through.
+# The model of pkg/derive, which the networkd renderer runs, checks what spans documents, a default
+# route among a peer's allowed IPs, and an endpoint whose host is no host name, which the schema's
+# pattern lets through.
 {
   chalkosLib,
   lib,
-  routerLib,
+  routerTypes,
 }:
 let
   inherit (lib) mkOption types;
-  inherit (chalkosLib.internal) builtin;
-  inherit (chalkosLib.internal.api) groups;
   inherit (chalkosLib.types) ref secretRef;
-  inherit (routerLib.types)
+  inherit (routerTypes)
     prefix
     vrfRef
     delivered
@@ -32,7 +30,7 @@ let
   port = "([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])";
 in
 {
-  WireGuard = builtin groups.router // {
+  WireGuard = routerTypes.group // {
     multiple = true;
     description = "A WireGuard interface of the router, named as the document: its UDP port, its addresses, its VRF and the Secret key that holds its private key. Its peers are WireGuardPeer documents.";
     rules = [
@@ -93,7 +91,7 @@ in
     };
   };
 
-  WireGuardPeer = builtin groups.router // {
+  WireGuardPeer = routerTypes.group // {
     multiple = true;
     description = "A peer of one of the router's WireGuard interfaces: its public key, the address ranges it sends from and the router routes to it, and where the router reaches it.";
     spec = {
@@ -105,7 +103,7 @@ in
       publicKey = mkOption {
         type = types.strMatching "[A-Za-z0-9+/]{42}[AEIMQUYcgkosw480]=";
         example = "xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=";
-        description = "Public key of the peer in base64, as `wg pubkey` prints it. The validator `router` refuses a key two peers of one interface have.";
+        description = "Public key of the peer in base64, as `wg pubkey` prints it. The networkd renderer refuses a key two peers of one interface have.";
       };
       allowedIPs = chalkosLib.mkOption {
         type = types.nonEmptyListOf prefix;
@@ -115,7 +113,7 @@ in
           hint = "name each range once";
         };
         example = [ "fd00:f0::2/128" ];
-        description = "Address ranges the router accepts from the peer through the tunnel and sends to it: the router routes each range to the interface in the table of the WireGuard's VRF, a site's networks behind the peer included. The ranges of two peers of one interface do not overlap, and none is a default route, ::/0 or 0.0.0.0/0, which the validator `router` checks.";
+        description = "Address ranges the router accepts from the peer through the tunnel and sends to it: the router routes each range to the interface in the table of the WireGuard's VRF, a site's networks behind the peer included. The ranges of two peers of one interface do not overlap, and none is a default route, ::/0 or 0.0.0.0/0, which the networkd renderer checks.";
       };
       endpoint = mkOption {
         type = types.nullOr (

@@ -1,12 +1,15 @@
-package main
+package render
 
 import (
+	"fmt"
 	"maps"
 	"net/netip"
+	"regexp"
 	"slices"
 
-	"github.com/trevex/chalkos/pkg/refusals"
-	"github.com/trevex/chalkos/pkg/router/derive"
+	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
+	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )
 
 // withWireGuardUnits is docs with a NetDev and a Network 00-wg-<name> per WireGuard. The NetDev
@@ -33,9 +36,9 @@ func withWireGuardUnits(d derive.Model, byKind, docs map[string]any) (map[string
 	netdevs, networks = slices.Clone(netdevs), slices.Clone(networks)
 	for _, w := range wgs {
 		what := "WireGuard " + w.Name
-		key, err := routerCredential("key", w.Spec.PrivateKey)
+		key, err := credential(w.Spec.PrivateKey)
 		if err != nil {
-			return nil, derive.Within(what, err)
+			return nil, render.Within(what, err)
 		}
 		var peers []any
 		for _, p := range w.Peers {
@@ -50,9 +53,9 @@ func withWireGuardUnits(d derive.Model, byKind, docs map[string]any) (map[string
 				peer["persistentKeepalive"] = number(*k)
 			}
 			if p.Spec.PresharedKey != nil {
-				psk, err := routerCredential("key", *p.Spec.PresharedKey)
+				psk, err := credential(*p.Spec.PresharedKey)
 				if err != nil {
-					return nil, derive.Within("WireGuardPeer "+p.Name, err)
+					return nil, render.Within("WireGuardPeer "+p.Name, err)
 				}
 				peer["presharedKey"] = psk
 			}
@@ -102,4 +105,18 @@ func routeTable(table uint32) any {
 		return "main"
 	}
 	return number(table)
+}
+
+// credentialPart is a Secret's name or key as a part of a credential's name of systemd-networkd,
+// as the WireGuard kinds' rules take them: letters, digits, dots, underscores and dashes alone.
+var credentialPart = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+// credential is the value @secret_<secret>.<key> of a .netdev's key, which networkd reads from its
+// credential of that name. A Secret's name or key of other characters is an internal error.
+func credential(r derive.SecretRef) (string, error) {
+	name, key := r.SecretRef.Name, r.SecretRef.Key
+	if !credentialPart.MatchString(name) || !credentialPart.MatchString(key) {
+		return "", render.InternalErrorf("the key's Secret %q and key %q are letters, digits, '.', '_' and '-' alone", name, key)
+	}
+	return fmt.Sprintf("@secret_%s.%s", name, key), nil
 }

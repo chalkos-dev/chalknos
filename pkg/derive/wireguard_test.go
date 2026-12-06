@@ -1,9 +1,8 @@
 package derive
 
 import (
+	"strings"
 	"testing"
-
-	"github.com/trevex/chalkos/pkg/router/derive/derivetest"
 )
 
 // wireGuardDocs are a WireGuard wg0 in the VRF vrf, with the schema's defaults, a WireGuard wg1 of
@@ -13,14 +12,14 @@ func wireGuardDocs(t *testing.T, vrf string, peers []any, more map[string][]any)
 	t.Helper()
 	docs := map[string][]any{
 		"WireGuard": {
-			derivetest.RouterDoc(t, "WireGuard", "wg0", `{"listenPort": 51820, "addresses": ["fd00:f0::1/64"], "privateKey": {"secretRef": {"name": "wg", "key": "wg0"}}, "vrf": "`+vrf+`"}`),
-			derivetest.RouterDoc(t, "WireGuard", "wg1", `{"listenPort": 51821, "addresses": ["fd00:f1::1/64"], "privateKey": {"secretRef": {"name": "wg", "key": "wg1"}}, "vrf": "default"}`),
+			routerDoc(t, "WireGuard", "wg0", `{"listenPort": 51820, "addresses": ["fd00:f0::1/64"], "privateKey": {"secretRef": {"name": "wg", "key": "wg0"}}, "vrf": "`+vrf+`"}`),
+			routerDoc(t, "WireGuard", "wg1", `{"listenPort": 51821, "addresses": ["fd00:f1::1/64"], "privateKey": {"secretRef": {"name": "wg", "key": "wg1"}}, "vrf": "default"}`),
 		},
 		"WireGuardPeer": peers,
-		"VRF":           {derivetest.RouterDoc(t, "VRF", "tenant", `{"table": 100, "interfaces": ["eth2"]}`)},
+		"VRF":           {routerDoc(t, "VRF", "tenant", `{"table": 100, "interfaces": ["eth2"]}`)},
 		"Network": {
-			derivetest.Doc(t, "Network", "10-eth0", `{"match": {"name": "eth0"}}`),
-			derivetest.Doc(t, "Network", "20-eth2", `{"match": {"name": "eth2"}}`),
+			doc(t, "Network", "10-eth0", `{"match": {"name": "eth0"}}`),
+			doc(t, "Network", "20-eth2", `{"match": {"name": "eth2"}}`),
 		},
 	}
 	for kind, d := range more {
@@ -32,7 +31,7 @@ func wireGuardDocs(t *testing.T, vrf string, peers []any, more map[string][]any)
 // wireGuardPeer is a WireGuardPeer of the interface with the public key and allowed IPs given.
 func wireGuardPeer(t *testing.T, name, iface, key, allowed string) any {
 	t.Helper()
-	return derivetest.RouterDoc(t, "WireGuardPeer", name, `{"interface": "`+iface+`", "publicKey": "`+key+`", "allowedIPs": [`+allowed+`]}`)
+	return routerDoc(t, "WireGuardPeer", name, `{"interface": "`+iface+`", "publicKey": "`+key+`", "allowedIPs": [`+allowed+`]}`)
 }
 
 // Two test keys.
@@ -41,7 +40,18 @@ const (
 	keyB = "YCfBku3dYhut+x0pFQMw7WbWU5qVks5ndJDuewg4J2I="
 )
 
-// The validator accepts distinct peers on an interface and one key and range on two interfaces,
+// checkWireGuards builds the model of docs and its WireGuard interfaces, as the networkd renderer
+// does.
+func checkWireGuards(docs map[string][]any) error {
+	d, err := Build(inputOf(docs))
+	if err != nil {
+		return err
+	}
+	_, err = d.WireGuardInterfaces()
+	return err
+}
+
+// The model accepts distinct peers on an interface and one key and range on two interfaces,
 // and refuses clashing peers, unreadable endpoints, default routes, and Networks and VRFs that
 // clash with a WireGuard's unit, link or VRF.
 func TestWireGuardChecks(t *testing.T) {
@@ -68,41 +78,46 @@ func TestWireGuardChecks(t *testing.T) {
 			wireGuardPeer(t, "b", "wg0", keyA, `"fd00:f0::3/128"`),
 		}, nil), []string{"WireGuardPeer/b: spec.publicKey: WireGuardPeer b has the public key of WireGuardPeer a on wg0"}},
 		{"a VRF's glob", wireGuardDocs(t, "default", nil, map[string][]any{
-			"VRF": {derivetest.RouterDoc(t, "VRF", "lab", `{"table": 200, "interfaces": ["wg*"]}`)},
+			"VRF": {routerDoc(t, "VRF", "lab", `{"table": 200, "interfaces": ["wg*"]}`)},
 		}), []string{
 			"WireGuard/wg0: spec.vrf: VRF lab holds wg0 by its wg*, but the WireGuard is in VRF default; give the WireGuard vrf lab, or keep its link out of VRF lab's interfaces",
 			"WireGuard/wg1: spec.vrf: VRF lab holds wg1 by its wg*, but the WireGuard is in VRF default; give the WireGuard vrf lab, or keep its link out of VRF lab's interfaces",
 		}},
 		{"a Network's VRF=", wireGuardDocs(t, "tenant", nil, map[string][]any{
-			"Network": {derivetest.Doc(t, "Network", "50-wg", `{"match": {"name": "wg*"}, "network": {"vrf": "tenant"}}`)},
+			"Network": {doc(t, "Network", "50-wg", `{"match": {"name": "wg*"}, "network": {"vrf": "tenant"}}`)},
 		}), []string{"WireGuard/wg1: spec.vrf: Network 50-wg gives VRF=tenant to the links its Name=wg* matches, wg1 among them, but the WireGuard is in VRF default; a WireGuard's link takes the VRF of the WireGuard's vrf"}},
 		{"a Network before the unit", wireGuardDocs(t, "default", nil, map[string][]any{
-			"Network": {derivetest.Doc(t, "Network", "00-all", `{"match": {"name": "wg*"}}`)},
+			"Network": {doc(t, "Network", "00-all", `{"match": {"name": "wg*"}}`)},
 		}), []string{
 			"Network/00-all: metadata.name: Network 00-all matches the link of WireGuard wg0 before 00-wg-wg0; rename it to sort after 00-wg-wg0",
 			"Network/00-all: metadata.name: Network 00-all matches the link of WireGuard wg1 before 00-wg-wg1; rename it to sort after 00-wg-wg1",
 		}},
 		{"a Network of the unit's name", wireGuardDocs(t, "default", nil, map[string][]any{
-			"Network": {derivetest.Doc(t, "Network", "00-wg-wg0", `{"match": {"name": "eth9"}}`)},
+			"Network": {doc(t, "Network", "00-wg-wg0", `{"match": {"name": "eth9"}}`)},
 		}), []string{"Network/00-wg-wg0: metadata.name: Network 00-wg-wg0 takes the name of WireGuard wg0's unit; rename the document"}},
 		{"a Network that names the link", wireGuardDocs(t, "default", nil, map[string][]any{
-			"Network": {derivetest.Doc(t, "Network", "50-wg0", `{"match": {"name": "eth9 wg0"}}`)},
+			"Network": {doc(t, "Network", "50-wg0", `{"match": {"name": "eth9 wg0"}}`)},
 		}), []string{"Network/50-wg0: spec.match: Network 50-wg0 names wg0, the interface of WireGuard wg0, whose own unit configures it; drop wg0 from the Network"}},
 		{"a VRF that names the interface", wireGuardDocs(t, "default", nil, map[string][]any{
-			"VRF": {derivetest.RouterDoc(t, "VRF", "lab", `{"table": 200, "interfaces": ["wg0"]}`)},
+			"VRF": {routerDoc(t, "VRF", "lab", `{"table": 200, "interfaces": ["wg0"]}`)},
 		}), []string{"VRF/lab: spec.interfaces[0]: VRF lab names wg0, the interface of WireGuard wg0; set the WireGuard's vrf instead"}},
 		{"a default route", wireGuardDocs(t, "default", []any{wireGuardPeer(t, "a", "wg0", keyA, `"fd00:f0::2/128", "::/0"`)}, nil),
 			[]string{"WireGuardPeer/a: spec.allowedIPs[1]: allowedIPs ::/0 is a default route, which the router does not send through a peer; name the ranges behind the peer"}},
-		{"an endpoint of no port", wireGuardDocs(t, "default", []any{derivetest.RouterDoc(t, "WireGuardPeer", "a", `{"interface": "wg0", "publicKey": "`+keyA+`", "allowedIPs": ["fd00:f0::2/128"], "endpoint": "[2001:db8::1]:0"}`)}, nil),
+		{"an endpoint of no port", wireGuardDocs(t, "default", []any{routerDoc(t, "WireGuardPeer", "a", `{"interface": "wg0", "publicKey": "`+keyA+`", "allowedIPs": ["fd00:f0::2/128"], "endpoint": "[2001:db8::1]:0"}`)}, nil),
 			[]string{`WireGuardPeer/a: spec.endpoint: endpoint "[2001:db8::1]:0" is none of [<IPv6>]:<port>, <IPv4>:<port> and <host name>:<port> with a port from 1 to 65535`}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			err := checkWireGuards(tc.docs)
 			if tc.wants == nil {
-				accepted(t, tc.docs)
+				if err != nil {
+					t.Fatal(err)
+				}
 				return
 			}
 			for _, want := range tc.wants {
-				refused(t, tc.docs, want)
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Errorf("err = %v, want %q", err, want)
+				}
 			}
 		})
 	}
@@ -111,11 +126,7 @@ func TestWireGuardChecks(t *testing.T) {
 // A WireGuard's link is a link of the model in the WireGuard's VRF: a peer on it runs there, and
 // a zone of it holds that VRF.
 func TestWireGuardLinkVRF(t *testing.T) {
-	byKind, err := readDocuments(stdin(t, wireGuardDocs(t, "tenant", nil, nil)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	d, err := Build(byKind)
+	d, err := Build(inputOf(wireGuardDocs(t, "tenant", nil, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

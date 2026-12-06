@@ -1,0 +1,58 @@
+# Peers of one WireGuard that the model refuses: one with the public key of another, one whose
+# allowed IPs overlap another's, and one that takes a default route.
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: Router
+metadata: {name: router}
+spec:
+  management: {interfaces: [eth0]}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 10-mgmt}
+spec:
+  match: {name: eth0}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: WireGuard
+metadata: {name: wg0}
+spec:
+  addresses: ["fd00:f0::1/64"]
+  privateKey: {secretRef: {name: wireguard, key: private}}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: WireGuardPeer
+metadata: {name: a}
+spec:
+  interface: wg0
+  publicKey: TNcjWUC/YZFd6+6UkoYLORnFxvy/jvqzi7gh5Tc0lRU=
+  allowedIPs: ["fd00:f0::/120"]
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: WireGuardPeer
+metadata: {name: b}
+spec:
+  interface: wg0
+  publicKey: TNcjWUC/YZFd6+6UkoYLORnFxvy/jvqzi7gh5Tc0lRU=
+  allowedIPs: ["fd00:f0::100/128"]
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: WireGuardPeer
+metadata: {name: c}
+spec:
+  interface: wg0
+  publicKey: YCfBku3dYhut+x0pFQMw7WbWU5qVks5ndJDuewg4J2I=
+  allowedIPs: ["fd00:f0::2/128"]
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: WireGuardPeer
+metadata: {name: d}
+spec:
+  interface: wg0
+  publicKey: +sR2gvS5qKqvh+jLYCQklPI9AQGcRYcDBHLBEJDZTn8=
+  allowedIPs: ["::/0"]
+---
+apiVersion: chalkos.dev/v1alpha1
+kind: Secret
+metadata: {name: wireguard}
+spec:
+  data: {private: CLoOGmcWa8rU4A0ghoT2wlOssmCtEAQF9bCNxE90BH4=}
