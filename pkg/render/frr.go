@@ -25,23 +25,28 @@ const (
 	policyPrefix     = "rp-"
 	// acceptAll is the route-map of a peer's family without a policy.
 	acceptAll = "accept-all"
-	// bfdProfile holds the BFD timers of the BGP document.
+	// bfdProfile holds the BFD timers of the default VRF's BGP document; another VRF's profile
+	// is bfdProfile-<vrf>.
 	bfdProfile = "chalknos"
 	// originatePrefix names the route-map do-<list> that sends a peer's default route while a
 	// route of the PrefixList exists.
 	originatePrefix = "do-"
-	// trackPrefix names the route-map track-default-<family> through which the instance
-	// redistributes the routes its peers' defaults track.
-	trackPrefix = "track-default-"
+	// trackPrefix names the route-map track-<vrf>-<family> through which an instance
+	// redistributes the routes its peers' defaults track, and leakPrefix the route-map
+	// leak-<vrf>-<family> of an import from a VRF that tracks routes of the family.
+	trackPrefix = "track-"
+	leakPrefix  = "leak-"
+	// trackedList is the large-community list that matches trackedCommunity.
+	trackedList = "chalknos-tracked"
 )
 
-// trackedCommunity marks the routes the instance redistributes to track them, a large community
-// of a private-use AS.
+// trackedCommunity marks the routes an instance redistributes to track them, a large community of
+// a private-use AS.
 var trackedCommunity = derive.Community{Value: "4200000000:0:1", Large: true}
 
-// FRR writes frr.conf to out: the BGP instance of the BGP document, a peer group per BGPPeer, the
+// FRR writes frr.conf to out: a BGP instance per BGP document, a peer group per BGPPeer, the
 // PrefixList, CommunityList and RoutingPolicy documents as prefix-lists, community-lists and
-// route-maps, and a BFD profile of the instance's timers. A family with defaultOriginateWhen sends
+// route-maps, and a BFD profile of each instance's timers. A family with defaultOriginateWhen sends
 // its default route while the instance holds a route of the list. A password is a placeholder,
 // @secret_<secret>.<key>@, that frr.service fills in from its credentials. Without a BGP document
 // the node runs no BGP.
@@ -66,8 +71,6 @@ func frrConfig(m derive.Model, node string) (string, error) {
 	case len(m.BGP) == 0:
 		b.WriteString("end\n")
 		return b.String(), nil
-	case len(m.BGP) > 1:
-		return "", render.InternalErrorf("the config holds %d BGP documents; a node has one", len(m.BGP))
 	}
 	c, err := newFRR(m)
 	if err != nil {
@@ -76,7 +79,9 @@ func frrConfig(m derive.Model, node string) (string, error) {
 	c.prefixLists(&b)
 	c.communityLists(&b)
 	c.routeMaps(&b)
-	c.router(&b)
+	for _, in := range c.instances {
+		c.router(&b, in)
+	}
 	c.bfd(&b)
 	b.WriteString("end\n")
 	return b.String(), nil
@@ -84,8 +89,8 @@ func frrConfig(m derive.Model, node string) (string, error) {
 
 // frr is what frr.conf is rendered from once the documents passed their checks.
 type frr struct {
-	// spec is the BGP document's.
-	spec        derive.BGPSpec
+	// instances are the BGP documents, the default VRF's first and the others by VRF.
+	instances   []*instance
 	peers       []derive.Named[derive.PeerSpec]
 	prefixes    []derive.Named[derive.PrefixListSpec]
 	communities []derive.Named[derive.CommunityListSpec]
@@ -100,8 +105,44 @@ type frr struct {
 	policyNames map[string]derive.RoutingPolicySpec
 	// neighbours are the sessions of each peer, by peer name.
 	neighbours map[string][]derive.Session
-	// tracked are the PrefixLists the peers' defaults track, by family, sorted.
-	tracked map[derive.Family][]string
+	// prependAS is the AS number the prepends of each RoutingPolicy with one repeat, by name.
+	prependAS map[string]uint32
+	// tracked are the PrefixLists the peers' defaults track, by VRF and family, sorted.
+	tracked map[string]map[derive.Family][]string
+}
+
+// An instance is a BGP document: the BGP instance of one VRF, and the peers in that VRF.
+type instance struct {
+	name, vrf string
+	spec      derive.BGPSpec
+	peers     []derive.Named[derive.PeerSpec]
+}
+
+// served is the instance of the VRF, nil when no BGP document serves it.
+func (c *frr) served(vrf string) *instance {
+	for _, in := range c.instances {
+		if in.vrf == vrf {
+			return in
+		}
+	}
+	return nil
+}
+
+// leak is what the instance imports of the family, nil for nothing.
+func (in *instance) leak(family derive.Family) *derive.LeakSpec {
+	if family == derive.IPv4 {
+		return in.spec.Import.IPv4
+	}
+	return in.spec.Import.IPv6
+}
+
+// profile is the BFD profile of the instance's timers: bfdProfile for the default VRF's, and
+// bfdProfile-<vrf> for another's.
+func (in *instance) profile() string {
+	if in.vrf == derive.DefaultVRF {
+		return bfdProfile
+	}
+	return bfdProfile + "-" + in.vrf
 }
 
 // asPathRegex is a RoutingPolicy term's asPath as the schema takes it, without the spaces at its
@@ -135,13 +176,11 @@ func peerFamily(s derive.PeerSpec, fam derive.Family) *derive.PeerFamily {
 var description = regexp.MustCompile(`^[!-?A-~]+( [!-?A-~]+)*$`)
 
 // newFRR checks what FRR's config alone sees, takes each peer's sessions from the model, which
-// Model.Sessions expands against the node's links, and notes the PrefixLists the peers track. It
-// trusts what chalkd checked before it renders, and guards with an internal error what frr.conf
-// writes unquoted, which a value could add a command to, and what would panic.
+// Model.Sessions expands against the links of its VRF, and notes the PrefixLists each VRF's peers
+// track. It trusts what chalkd checked before it renders, and guards with an internal error what
+// frr.conf writes unquoted, which a value could add a command to, and what would panic.
 func newFRR(m derive.Model) (*frr, error) {
-	g := m.BGP[0]
 	c := &frr{
-		spec:        g.Spec,
 		peers:       m.Peers,
 		prefixes:    m.Prefixes,
 		communities: m.Communities,
@@ -151,11 +190,18 @@ func newFRR(m derive.Model) (*frr, error) {
 		entries:     map[string][]string{},
 		policyNames: render.ByName(m.RoutingPolicies),
 		neighbours:  map[string][]derive.Session{},
-		tracked:     map[derive.Family][]string{},
+		prependAS:   map[string]uint32{},
+		tracked:     map[string]map[derive.Family][]string{},
 	}
-	if !c.spec.RouterID.Is4() {
-		return nil, render.InternalErrorf("BGP %s: routerID %s is no IPv4 address", g.Name, c.spec.RouterID)
+	for _, g := range m.BGP {
+		in, err := newInstance(g, m.VRFs)
+		if err != nil {
+			return nil, err
+		}
+		c.instances = append(c.instances, in)
 	}
+	// FRR takes the default VRF's instance first.
+	slices.SortStableFunc(c.instances, func(a, b *instance) int { return derive.CompareVRFs(a.vrf, b.vrf) })
 	for _, l := range m.Prefixes {
 		c.families[l.Name] = l.Spec.Family
 		c.entries[l.Name] = prefixEntries(l.Spec)
@@ -170,20 +216,26 @@ func newFRR(m derive.Model) (*frr, error) {
 			return nil, render.Within("RoutingPolicy "+p.Name, err)
 		}
 	}
-	for _, n := range c.spec.Networks {
-		if n.Policy != nil {
-			if err := c.policy(*n.Policy); err != nil {
-				return nil, render.Within(fmt.Sprintf("BGP %s: network %s", g.Name, n.Prefix), err)
-			}
+	for _, in := range c.instances {
+		if err := c.checkNetworks(in); err != nil {
+			return nil, err
+		}
+		if err := c.checkImports(in); err != nil {
+			return nil, err
 		}
 	}
-	// Who names each neighbour, so none takes a peer group's name.
+	// Who names each neighbour in any VRF, so none takes a peer group's name.
 	peerSessions, err := m.Sessions()
 	if err != nil {
 		return nil, err
 	}
 	sessions := map[string]string{}
 	for _, p := range m.Peers {
+		vrf := derive.VRFOf(p.Spec.VRF)
+		in := c.served(vrf)
+		if in == nil {
+			return nil, render.InternalErrorf("BGPPeer %s runs in the VRF %s, which no BGP document serves", p.Name, vrf)
+		}
 		if err := c.checkPeer(p); err != nil {
 			return nil, render.Within("BGPPeer "+p.Name, err)
 		}
@@ -191,9 +243,10 @@ func newFRR(m derive.Model) (*frr, error) {
 			sessions[s.Neighbour] = p.Name
 		}
 		c.neighbours[p.Name] = peerSessions[p.Name]
+		in.peers = append(in.peers, p)
 		for _, fam := range families {
 			if f := peerFamily(p.Spec, fam); f != nil && f.DefaultOriginateWhen != nil {
-				c.track(fam, *f.DefaultOriginateWhen)
+				c.track(vrf, fam, *f.DefaultOriginateWhen)
 			}
 		}
 	}
@@ -202,15 +255,150 @@ func newFRR(m derive.Model) (*frr, error) {
 			return nil, refusals.Errorf("BGPPeer", p.Name, "metadata.name", "BGPPeer %s names %s, the peer group of BGPPeer %s; rename the document or the interface", peer, frrrender.PeerGroup(p.Name), p.Name)
 		}
 	}
+	if err := c.prepends(); err != nil {
+		return nil, err
+	}
 	return c, nil
 }
 
-// track notes a PrefixList that a family of a peer tracks, once.
-func (c *frr) track(family derive.Family, list string) {
-	if !slices.Contains(c.tracked[family], list) {
-		c.tracked[family] = append(c.tracked[family], list)
-		slices.Sort(c.tracked[family])
+// newInstance takes a BGP document. frr.conf writes the VRF's name and the router ID unquoted, so
+// it guards both: the VRF is a VRF document's unless it is the default one, and the router ID is an
+// IPv4 address.
+func newInstance(g derive.Named[derive.BGPSpec], vrfs []derive.Named[derive.VRFSpec]) (*instance, error) {
+	b := g.Spec
+	in := &instance{name: g.Name, vrf: derive.VRFOf(b.VRF), spec: b}
+	what := "BGP " + g.Name
+	if in.vrf != derive.DefaultVRF {
+		if _, err := render.MustGet(render.ByName(vrfs), "VRF", in.vrf); err != nil {
+			return nil, render.Within(what, err)
+		}
 	}
+	if !b.RouterID.Is4() {
+		return nil, render.InternalErrorf("%s: routerID %s is no IPv4 address", what, b.RouterID)
+	}
+	return in, nil
+}
+
+// checkNetworks guards an instance's networks: a policy that names no RoutingPolicy, whose name
+// frr.conf writes unquoted.
+func (c *frr) checkNetworks(in *instance) error {
+	for _, n := range in.spec.Networks {
+		if n.Policy != nil {
+			if err := c.policy(*n.Policy); err != nil {
+				return render.Within(fmt.Sprintf("BGP %s: network %s", in.name, n.Prefix), err)
+			}
+		}
+	}
+	return nil
+}
+
+// checkImports guards an instance's imports, whose VRFs and policy frr.conf writes unquoted: each
+// VRF must be an instance's and the policy a RoutingPolicy's.
+func (c *frr) checkImports(in *instance) error {
+	for _, f := range []struct {
+		family string
+		leak   *derive.LeakSpec
+	}{{"ipv4", in.spec.Import.IPv4}, {"ipv6", in.spec.Import.IPv6}} {
+		if f.leak == nil {
+			continue
+		}
+		what := fmt.Sprintf("BGP %s: import.%s", in.name, f.family)
+		for _, v := range f.leak.VRFs {
+			if c.served(v) == nil {
+				return render.InternalErrorf("%s names the VRF %q, which no BGP document serves", what, v)
+			}
+		}
+		if f.leak.Policy != nil {
+			if err := c.policy(*f.leak.Policy); err != nil {
+				return render.Within(what, err)
+			}
+		}
+	}
+	return nil
+}
+
+// track notes a PrefixList that a family of a peer in the VRF tracks, once.
+func (c *frr) track(vrf string, family derive.Family, list string) {
+	if c.tracked[vrf] == nil {
+		c.tracked[vrf] = map[derive.Family][]string{}
+	}
+	if !slices.Contains(c.tracked[vrf][family], list) {
+		c.tracked[vrf][family] = append(c.tracked[vrf][family], list)
+		slices.Sort(c.tracked[vrf][family])
+	}
+}
+
+// leaksTracked reports whether the instance imports routes of the family from a VRF whose
+// instance tracks routes of that family, which the import keeps out: the kernel would install
+// them in the importing VRF's table.
+func (c *frr) leaksTracked(in *instance, family derive.Family) bool {
+	l := in.leak(family)
+	return l != nil && slices.ContainsFunc(l.VRFs, func(v string) bool { return len(c.tracked[v][family]) > 0 })
+}
+
+// trackMap and leakMap name an instance's route-maps of a family.
+func trackMap(vrf string, family derive.Family) string {
+	return trackPrefix + vrf + "-" + string(family)
+}
+func leakMap(vrf string, family derive.Family) string {
+	return leakPrefix + vrf + "-" + string(family)
+}
+
+// prepends finds the AS number each RoutingPolicy's prepend repeats: that of the BGP instances
+// whose networks, peers or imports use the policy. A route-map serves every instance, so a policy
+// with a prepend that instances of two AS numbers use is refused; one that no instance uses
+// repeats the first instance's.
+func (c *frr) prepends() error {
+	uses := map[string]map[uint32]bool{}
+	use := func(policy *string, asn uint32) {
+		if policy == nil {
+			return
+		}
+		if uses[*policy] == nil {
+			uses[*policy] = map[uint32]bool{}
+		}
+		uses[*policy][asn] = true
+	}
+	for _, in := range c.instances {
+		asn := in.spec.ASN
+		for _, n := range in.spec.Networks {
+			use(n.Policy, asn)
+		}
+		for _, fam := range families {
+			if l := in.leak(fam); l != nil {
+				use(l.Policy, asn)
+			}
+		}
+		for _, p := range in.peers {
+			for _, f := range []*derive.PeerFamily{p.Spec.Families.IPv4, p.Spec.Families.IPv6} {
+				if f != nil {
+					use(f.Import, asn)
+					use(f.Export, asn)
+				}
+			}
+		}
+	}
+	for _, p := range c.policies {
+		// first is the first term that prepends, which a refusal names.
+		first := -1
+		for i, t := range p.Spec.Terms {
+			if first < 0 && t.Then.Prepend != nil {
+				first = i
+			}
+		}
+		if first < 0 {
+			continue
+		}
+		switch asns := slices.Sorted(maps.Keys(uses[p.Name])); len(asns) {
+		case 0:
+			c.prependAS[p.Name] = c.instances[0].spec.ASN
+		case 1:
+			c.prependAS[p.Name] = asns[0]
+		default:
+			return refusals.Errorf("RoutingPolicy", p.Name, fmt.Sprintf("spec.terms[%d].then.prepend", first), "RoutingPolicy %s prepends the AS number, and BGP instances of AS %d and %d use it; give each AS a policy of its own", p.Name, asns[0], asns[1])
+		}
+	}
+	return nil
 }
 
 // checkPolicy checks a RoutingPolicy's AS paths as bgpd compiles them, which no rule can, and
@@ -338,8 +526,8 @@ func communityList(name string, seq int, value derive.Community) string {
 	return fmt.Sprintf("bgp %s standard %s seq %d permit %s\n", kind, name, seq, value)
 }
 
-// communityLists renders each CommunityList, the communities a term removes and a term's AS path
-// as FRR's lists.
+// communityLists renders each CommunityList, the communities a term removes, a term's AS path and,
+// for the imports that keep tracked routes out, the tracked community, as FRR's lists.
 func (c *frr) communityLists(b *strings.Builder) {
 	written := false
 	for _, l := range c.communities {
@@ -360,6 +548,10 @@ func (c *frr) communityLists(b *strings.Builder) {
 			}
 		}
 	}
+	if slices.ContainsFunc(c.instances, func(in *instance) bool { return c.leaksTracked(in, "ipv4") || c.leaksTracked(in, "ipv6") }) {
+		b.WriteString(communityList(trackedList, 5, trackedCommunity))
+		written = true
+	}
 	if written {
 		b.WriteString("!\n")
 	}
@@ -376,9 +568,8 @@ func termSeq(i int) int { return 10 * (i + 1) }
 
 // routeMaps renders each RoutingPolicy as a route-map: an entry per term, and its default last,
 // the route-map that accepts every route when a peer's family needs it, and those of the defaults
-// sent while a route exists. A prepend repeats the instance's AS number.
+// sent while a route exists. A prepend repeats the AS number of the instances that use it.
 func (c *frr) routeMaps(b *strings.Builder) {
-	asn := strconv.FormatUint(uint64(c.spec.ASN), 10)
 	for _, p := range c.policies {
 		for i, t := range p.Spec.Terms {
 			action := routeMapAction[t.Then.Action]
@@ -432,6 +623,7 @@ func (c *frr) routeMaps(b *strings.Builder) {
 				fmt.Fprintf(b, " set large-comm-list %s delete\n", removeList(p.Name, i))
 			}
 			if th.Prepend != nil {
+				asn := strconv.FormatUint(uint64(c.prependAS[p.Name]), 10)
 				fmt.Fprintf(b, " set as-path prepend %s\n", strings.Join(slices.Repeat([]string{asn}, *th.Prepend), " "))
 			}
 			b.WriteString("exit\n")
@@ -448,33 +640,47 @@ func (c *frr) routeMaps(b *strings.Builder) {
 }
 
 // trackingMaps renders the route-maps of the defaults sent while a route exists and reports whether
-// it rendered any. Blackhole routes count for nothing: zebra reads their kernel metric as a
-// distance and a metric of its own, so the route-maps match their type. A tracked path takes
-// distance 255, so a path a peer sends for the same prefix stays the best one, which bgpd installs
-// and announces. It takes weight 0 too: bgpd compares no distance against a network of the
+// it rendered any. Blackhole routes, the VRF tables' unreachable defaults among them, count for
+// nothing: zebra reads their kernel metric as a distance and a metric of its own, so the route-maps
+// match their type. A tracked path takes distance 255, so a path a peer sends for the same prefix
+// stays the best one, which bgpd installs, announces and leaks. It takes weight 0 too: bgpd compares no distance against a network of the
 // instance, whose weight of 32768 would keep it the best path even when its policy prepends or
 // lowers its local preference.
 func (c *frr) trackingMaps(b *strings.Builder) bool {
 	lists := map[string]bool{}
-	for _, ls := range c.tracked {
-		for _, l := range ls {
-			lists[l] = true
+	for _, byFamily := range c.tracked {
+		for _, ls := range byFamily {
+			for _, l := range ls {
+				lists[l] = true
+			}
 		}
 	}
 	for _, l := range slices.Sorted(maps.Keys(lists)) {
 		fmt.Fprintf(b, "route-map %s%s permit 10\n match %s address prefix-list %s%s\nexit\n", originatePrefix, l, ipWord(c.families[l]), prefixListPrefix, l)
 	}
-	for _, fam := range families {
-		if ls := c.tracked[fam]; len(ls) > 0 {
-			name := trackPrefix + string(fam)
-			fmt.Fprintf(b, "route-map %s deny 5\n match %s next-hop type blackhole\nexit\n", name, ipWord(fam))
-			for i, l := range ls {
-				fmt.Fprintf(b, "route-map %s permit %d\n match %s address prefix-list %s%s\n set community no-advertise additive\n set distance 255\n set large-community %s additive\n set weight 0\nexit\n",
-					name, 10*(i+1), ipWord(fam), prefixListPrefix, l, trackedCommunity)
+	written := len(lists) > 0
+	for _, in := range c.instances {
+		for _, fam := range families {
+			if ls := c.tracked[in.vrf][fam]; len(ls) > 0 {
+				name := trackMap(in.vrf, fam)
+				fmt.Fprintf(b, "route-map %s deny 5\n match %s next-hop type blackhole\nexit\n", name, ipWord(fam))
+				for i, l := range ls {
+					fmt.Fprintf(b, "route-map %s permit %d\n match %s address prefix-list %s%s\n set community no-advertise additive\n set distance 255\n set large-community %s additive\n set weight 0\nexit\n",
+						name, 10*(i+1), ipWord(fam), prefixListPrefix, l, trackedCommunity)
+				}
+			}
+			if c.leaksTracked(in, fam) {
+				name := leakMap(in.vrf, fam)
+				fmt.Fprintf(b, "route-map %s deny 5\n match large-community %s\nexit\nroute-map %s permit 10\n", name, trackedList, name)
+				if p := in.leak(fam).Policy; p != nil {
+					fmt.Fprintf(b, " call %s%s\n", policyPrefix, *p)
+				}
+				b.WriteString("exit\n")
+				written = true
 			}
 		}
 	}
-	return len(lists) > 0
+	return written
 }
 
 // needsAcceptAll reports whether a peer's family names no import or export policy.
@@ -489,19 +695,25 @@ func (c *frr) needsAcceptAll() bool {
 	return false
 }
 
-// router renders the BGP instance: its settings, a peer group per peer with its sessions or its
-// listen range, and both address families with the networks, the redistribution of the routes
-// its peers' defaults track, and each peer's policies.
-func (c *frr) router(b *strings.Builder) {
-	g := c.spec
-	fmt.Fprintf(b, "router bgp %d\n bgp router-id %s\n no bgp default ipv4-unicast\n", g.ASN, g.RouterID)
+// router renders a BGP instance: its settings, a peer group per peer of its VRF with its sessions
+// or its listen range, and both address families with the networks, the redistribution of the
+// routes its peers' defaults track, each peer's policies and the routes the instance imports from
+// other VRFs.
+func (c *frr) router(b *strings.Builder, in *instance) {
+	g := in.spec
+	if in.vrf == derive.DefaultVRF {
+		fmt.Fprintf(b, "router bgp %d\n", g.ASN)
+	} else {
+		fmt.Fprintf(b, "router bgp %d vrf %s\n", g.ASN, in.vrf)
+	}
+	fmt.Fprintf(b, " bgp router-id %s\n no bgp default ipv4-unicast\n", g.RouterID)
 	if g.Multipath.ASPathRelax {
 		b.WriteString(" bgp bestpath as-path multipath-relax\n")
 	}
 	if g.GracefulRestart {
 		b.WriteString(" bgp graceful-restart\n")
 	}
-	for _, p := range c.peers {
+	for _, p := range in.peers {
 		group := frrrender.PeerGroup(p.Name)
 		s := p.Spec
 		fmt.Fprintf(b, " neighbor %s peer-group\n neighbor %s remote-as %s\n", group, group, s.RemoteAS)
@@ -514,7 +726,7 @@ func (c *frr) router(b *strings.Builder) {
 			fmt.Fprintf(b, " neighbor %s password %s\n", group, placeholder)
 		}
 		if s.BFD {
-			fmt.Fprintf(b, " neighbor %s bfd\n neighbor %s bfd profile %s\n", group, group, bfdProfile)
+			fmt.Fprintf(b, " neighbor %s bfd\n neighbor %s bfd profile %s\n", group, group, in.profile())
 		}
 		if s.ExtendedNextHop {
 			fmt.Fprintf(b, " neighbor %s capability extended-nexthop\n", group)
@@ -545,12 +757,12 @@ func (c *frr) router(b *strings.Builder) {
 			}
 			b.WriteString(line + "\n")
 		}
-		if len(c.tracked[fam]) > 0 {
-			m := trackPrefix + string(fam)
+		if len(c.tracked[in.vrf][fam]) > 0 {
+			m := trackMap(in.vrf, fam)
 			fmt.Fprintf(b, "  redistribute kernel route-map %s\n  redistribute connected route-map %s\n", m, m)
 		}
 		fmt.Fprintf(b, "  maximum-paths %d\n  maximum-paths ibgp %d\n", g.Multipath.EBGP, g.Multipath.IBGP)
-		for _, p := range c.peers {
+		for _, p := range in.peers {
 			f := peerFamily(p.Spec, fam)
 			if f == nil {
 				continue
@@ -577,16 +789,35 @@ func (c *frr) router(b *strings.Builder) {
 				fmt.Fprintf(b, "  neighbor %s maximum-prefix %d\n", group, *f.MaxPrefix)
 			}
 		}
+		if l := in.leak(fam); l != nil {
+			switch {
+			case c.leaksTracked(in, fam):
+				fmt.Fprintf(b, "  import vrf route-map %s\n", leakMap(in.vrf, fam))
+			case l.Policy != nil:
+				fmt.Fprintf(b, "  import vrf route-map %s%s\n", policyPrefix, *l.Policy)
+			}
+			for _, v := range l.VRFs {
+				fmt.Fprintf(b, "  import vrf %s\n", v)
+			}
+		}
 		b.WriteString(" exit-address-family\n")
 	}
 	b.WriteString("exit\n!\n")
 }
 
-// bfd renders the BFD profile of the instance's timers when a peer has bfd.
+// bfd renders a BFD profile of the timers of each instance with a peer of bfd.
 func (c *frr) bfd(b *strings.Builder) {
-	if !slices.ContainsFunc(c.peers, func(p derive.Named[derive.PeerSpec]) bool { return p.Spec.BFD }) {
-		return
+	var names []string
+	var timers []frrrender.BFDTimers
+	for _, in := range c.instances {
+		if !slices.ContainsFunc(in.peers, func(p derive.Named[derive.PeerSpec]) bool { return p.Spec.BFD }) {
+			continue
+		}
+		t := in.spec.BFD
+		names = append(names, in.profile())
+		timers = append(timers, frrrender.BFDTimers{ReceiveMs: t.ReceiveMs, TransmitMs: t.TransmitMs, Multiplier: t.Multiplier})
 	}
-	t := c.spec.BFD
-	frrrender.BFDProfiles(b, []string{bfdProfile}, []frrrender.BFDTimers{{ReceiveMs: t.ReceiveMs, TransmitMs: t.TransmitMs, Multiplier: t.Multiplier}})
+	if len(names) > 0 {
+		frrrender.BFDProfiles(b, names, timers)
+	}
 }

@@ -20,6 +20,7 @@ let
     address
     family
     zoneRef
+    vrfDocRef
     matchOptions
     matchesFamily
     ofFamily
@@ -96,24 +97,37 @@ in
 {
   FirewallZone = group // {
     multiple = true;
-    description = "A zone of the router's firewall: interfaces whose connections the FirewallPolicy documents treat alike. The zone local is the router itself and has no document.";
+    description = "A zone of the router's firewall: interfaces and VRFs whose connections the FirewallPolicy documents treat alike. The zone local is the router itself and has no document.";
     rules = [
       {
         description = "No FirewallZone is named local, the router itself.";
         rule = ''!("local" in documents)'';
         message = "a FirewallZone is named local, which is the router itself: FirewallPolicy documents name it without a document, so give the zone another name";
       }
+      {
+        description = "A FirewallZone names an interface or a VRF.";
+        rule = "documents.all(n, size(documents[n].spec.interfaces) > 0 || size(documents[n].spec.vrfs) > 0)";
+        messageExpression = ''documents.filter(n, size(documents[n].spec.interfaces) == 0 && size(documents[n].spec.vrfs) == 0).map(n, "FirewallZone " + n).join(", ") + ": a FirewallZone names an interface or a VRF; give it interfaces, vrfs or both"'';
+      }
     ];
     spec = {
       # An interface or glob is in one FirewallZone, once, compared as written.
       interfaces = chalkosLib.mkOption {
-        type = types.nonEmptyListOf interface;
+        type = types.listOf interface;
         unique.hint = "give each interface one zone";
+        default = [ ];
         example = [
           "eth1"
           "vlan*"
         ];
-        description = "Interfaces of the zone, ${interfaceText}.";
+        description = "Interfaces of the zone, ${interfaceText}. A link a VRF holds may be named here without its VRF, so that one VRF's links fall into several zones; the VRF itself is then in no other zone.";
+      };
+      vrfs = chalkosLib.mkOption {
+        type = types.listOf vrfDocRef;
+        unique.hint = "give each VRF one zone";
+        default = [ ];
+        example = [ "tenant" ];
+        description = "VRF documents whose links are all in the zone, those added later included; a VRF is in one zone at most.";
       };
     };
   };

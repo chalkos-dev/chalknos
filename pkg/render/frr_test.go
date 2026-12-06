@@ -149,7 +149,7 @@ func TestFRRRefusals(t *testing.T) {
 		"an AS path that does not compile": {policy(`{"match": {"asPath": "(1"}, "then": {"action": "accept"}}`), `RoutingPolicy/p: spec.terms[0].match.asPath: asPath "(1" is no regular expression bgpd compiles`},
 		"a peer without a BGP document": {map[string]map[string]string{"BGPPeer": {"a": `{"interface": "eth1", "remoteAS": "external", "families": {"ipv6": {}}}`}},
 			"internal error: the config holds BGPPeer documents but no BGP document"},
-		"two BGP documents": {map[string]map[string]string{"BGP": {"a": bgpSpec(""), "b": bgpSpec("")}}, "internal error: the config holds 2 BGP documents; a node has one"},
+		"a BGP of a VRF without a document": {map[string]map[string]string{"BGP": {"a": `{"asn": 64512, "routerID": "192.0.2.1", "vrf": "tenant"}`}}, `internal error: BGP a: the input holds no VRF "tenant"`},
 		// Guards of values FRR would read as further commands or arguments of the config.
 		"an IPv6 router ID": {map[string]map[string]string{"BGP": {"bgp": `{"asn": 64512, "routerID": "2001:db8::1"}`}}, `internal error: BGP bgp: routerID 2001:db8::1 is no IPv4 address`},
 		"a router ID that adds a command": {map[string]map[string]string{"BGP": {"bgp": `{"asn": 64512, "routerID": "192.0.2.1\n neighbor 192.0.2.9 remote-as 64999"}`}},

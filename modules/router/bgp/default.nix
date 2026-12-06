@@ -86,7 +86,7 @@ in
           }
           {
             kind = "BGPPeer";
-            message = "the config holds BGPPeer documents but no BGP document; give the router a BGP document with its AS number";
+            message = "BGPPeer both runs in the VRF default, BGPPeer transit runs in the VRF default: a peer's VRF needs a BGP document, which gives the router its AS number there";
           }
           {
             kind = "BGPPeer";

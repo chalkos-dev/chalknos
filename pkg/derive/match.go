@@ -297,3 +297,14 @@ func matchesGlob(glob, link string) bool {
 	}
 	return glob == link
 }
+
+// deviceMatch returns the first VRF device of devices, as Model.Devices finds them, that the
+// interface or glob matches.
+func deviceMatch(glob string, devices []string) (string, bool) {
+	for _, dev := range devices {
+		if matchesGlob(glob, dev) {
+			return dev, true
+		}
+	}
+	return "", false
+}
