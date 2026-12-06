@@ -107,6 +107,7 @@ func newFirewall(d derive.Model, port int, closed bool) (*firewall, error) {
 		return nil, err
 	}
 	f.openings = append(f.openings, ntp...)
+	f.openings = append(f.openings, wireGuardOpenings(d.WireGuards)...)
 	if f.nat64, err = d.NAT64Instances(); err != nil {
 		return nil, err
 	}
@@ -868,6 +869,21 @@ func bgpOpenings(peers []derive.Named[derive.PeerSpec]) ([]opening, error) {
 		}
 	}
 	return out, nil
+}
+
+// wireGuardOpenings are the UDP ports of the WireGuards, from anywhere: a peer may send from any
+// address, as a laptop behind NAT does, and the tunnel's packets travel in the default VRF
+// whatever VRF holds the interface.
+func wireGuardOpenings(wgs []derive.Named[derive.WireGuardSpec]) []opening {
+	out := make([]opening, 0, len(wgs))
+	for _, w := range wgs {
+		out = append(out, opening{
+			comment:  "WireGuard " + w.Name,
+			protocol: "udp",
+			ports:    []derive.PortRange{derive.PortRange(strconv.FormatUint(uint64(w.Spec.ListenPort), 10))},
+		})
+	}
+	return out
 }
 
 // resolverOpenings are DNS's UDP and TCP port 53 of each Resolver, from its clients' ranges to the

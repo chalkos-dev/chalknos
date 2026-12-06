@@ -1,40 +1,100 @@
-# WireGuard on router images whose chalkos.router.wireguard.enable is true: the output networkd
-# renders a .netdev and a .network per WireGuard document beside the VRFs' units, and
+# WireGuard on router images whose chalknos.wireguard.enable is true, the default: the output
+# networkd renders a .netdev and a .network per WireGuard document beside the VRFs' units, and
 # systemd-networkd creates the interfaces. The .netdev names the private and preshared keys as
 # networkd's credentials, which chalkd loads from the Secrets the documents name, so no rendered
-# file holds a key. The diagnostic wireguard shows the interfaces as wg show prints them.
+# file holds a key. The firewall opens each WireGuard's port, and the diagnostic wireguard shows
+# the interfaces as wg show prints them.
 {
+  chalkosLib,
   config,
   lib,
   pkgs,
-  routerLib,
+  routerTypes,
   ...
 }:
 let
-  cfg = config.chalkos.router.wireguard;
-  kinds = routerLib.kinds ./kinds.nix;
+  kinds = import ./kinds.nix { inherit chalkosLib lib routerTypes; };
+  wg = pkgs.callPackage ../../../nix/packages/wireguard-wg.nix { };
 in
 {
-  options.chalkos.router = routerLib.feature "wireguard" {
-    carries = "WireGuard, whose interfaces networkd runs, with wg from wireguard-tools for its diagnostic,";
-    kinds = lib.attrNames kinds;
+  options.chalknos.wireguard.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = "Whether the image runs WireGuard interfaces, which networkd creates, with wg from wireguard-tools for their diagnostic, and accepts the kinds ${lib.concatStringsSep ", " (lib.attrNames kinds)}.";
   };
 
-  config = lib.mkIf (config.chalkos.router.enable && cfg.enable) {
+  config = lib.mkIf config.chalknos.wireguard.enable {
     chalkos.kinds = kinds;
 
-    # The router flavor renders the interfaces' units into networkd's output, whose effect reloads
-    # networkd.
+    # The networkd renderer writes the interfaces' units, whose effect reloads networkd, and the
+    # firewall opens their ports.
     chalkos.outputs.networkd.inputs = lib.attrNames kinds;
+    chalkos.outputs.router-nftables.inputs = [ "WireGuard" ];
 
     # chalkd loads the keys the WireGuard documents name as systemd-networkd's credentials, which
     # a .netdev reads as PrivateKey=@secret_<secret>.<key>.
     systemd.services.systemd-networkd = {
       chalkos.kinds = lib.attrNames kinds;
-      serviceConfig = {
-        # A reload loads the credentials again, so a rotated key reaches the interface without a
-        # restart: networkd applies a WireGuard's keys and peers anew on each reload.
-        RefreshOnReload = "credentials";
+      # A reload loads the credentials again, so a rotated key reaches the interface without a
+      # restart: networkd applies a WireGuard's keys and peers anew on each reload.
+      serviceConfig.RefreshOnReload = "credentials";
+    };
+
+    # The WireGuard kinds' rules, and the model's refusals of peers that clash.
+    chalkos.tests = {
+      wireguard-refused = {
+        node = "r1";
+        config = ./tests/refused.yaml;
+        refusals = [
+          {
+            kind = "WireGuard";
+            message = "WireGuard wg-of-the-office has a name of more than 15 characters, which is no interface's name; give it a shorter one";
+          }
+          {
+            kind = "WireGuard";
+            message = "WireGuard n64-wg: n64- starts the names of the NAT64s' links; give the WireGuard another name";
+          }
+          {
+            kind = "WireGuard";
+            message = "WireGuard wg0 takes the name of a VRF, whose device has it; give the WireGuard another name";
+          }
+          {
+            kind = "WireGuard";
+            name = "wg0";
+            path = "spec.privateKey";
+            message = "the Secret's name and key of privateKey hold letters, digits, '.', '_' and '-' alone, as the names of systemd-networkd's credentials do";
+          }
+          {
+            kind = "WireGuardPeer";
+            name = "laptop";
+            path = "spec.presharedKey";
+            message = "the Secret's name and key of presharedKey hold letters, digits, '.', '_' and '-' alone, as the names of systemd-networkd's credentials do";
+          }
+        ];
+      };
+      wireguard-peers = {
+        node = "r1";
+        config = ./tests/peers.yaml;
+        refusals = [
+          {
+            kind = "WireGuardPeer";
+            name = "b";
+            path = "spec.publicKey";
+            message = "WireGuardPeer b has the public key of WireGuardPeer a on wg0";
+          }
+          {
+            kind = "WireGuardPeer";
+            name = "c";
+            path = "spec.allowedIPs[0]";
+            message = "allowedIPs fd00:f0::2/128 overlaps fd00:f0::/120 of WireGuardPeer a on wg0; a WireGuard sends each address to one peer";
+          }
+          {
+            kind = "WireGuardPeer";
+            name = "d";
+            path = "spec.allowedIPs[0]";
+            message = "allowedIPs ::/0 is a default route, which the router does not send through a peer; name the ranges behind the peer";
+          }
+        ];
       };
     };
 
@@ -43,7 +103,7 @@ in
     chalkos.diagnostics.wireguard = {
       description = "The router's WireGuard interfaces and their peers, as wg show prints them: public keys, endpoints, allowed IPs, the latest handshakes and the bytes sent and received. It shows no private or preshared key.";
       command = [
-        (lib.getExe pkgs.chalkos.wireguard-wg)
+        (lib.getExe wg)
         "show"
         "{interface}"
       ];

@@ -63,9 +63,12 @@ type Model struct {
 	TimeServers     []Named[TimeServerSpec]
 	NAT64           []Named[NAT64Spec]
 	// DHCPSubnets are the DHCPSubnet documents and DHCPRelays the DHCPRelay ones.
-	DHCPSubnets []Named[DHCPSubnetSpec]
-	DHCPRelays  []Named[DHCPRelaySpec]
-	// Links are the interface names the Network documents' [Match] sections name, sorted.
+	DHCPSubnets    []Named[DHCPSubnetSpec]
+	DHCPRelays     []Named[DHCPRelaySpec]
+	WireGuards     []Named[WireGuardSpec]
+	WireGuardPeers []Named[WireGuardPeerSpec]
+	// Links are the interface names the Network documents' [Match] sections name and the
+	// WireGuards' links, sorted.
 	Links []string
 	// Addresses are the static addresses the Network documents give their links.
 	Addresses []NetworkAddress
@@ -135,14 +138,34 @@ func Build(in Input) (Model, error) {
 	if m.TimeServers, err = decodeKind[TimeServerSpec](in, "TimeServer"); err != nil {
 		return m, err
 	}
+	if m.WireGuards, err = decodeKind[WireGuardSpec](in, "WireGuard"); err != nil {
+		return m, err
+	}
+	if m.WireGuardPeers, err = decodeKind[WireGuardPeerSpec](in, "WireGuardPeer"); err != nil {
+		return m, err
+	}
 	if m.networkDocs, err = networkDocs(in); err != nil {
 		return m, err
 	}
 	m.Links = networkLinks(m.networkDocs)
 	m.Addresses = networkAddresses(m.networkDocs)
 	m.Networks = render.ByName(m.networkDocs)
-	m.Membership, err = vrfLinks(m.VRFs, m.Links, nil, m.networkDocs)
-	return m, err
+	wireguards := make([]string, 0, len(m.WireGuards))
+	for _, w := range m.WireGuards {
+		wireguards = append(wireguards, w.Name)
+	}
+	if m.Membership, err = vrfLinks(m.VRFs, m.Links, wireguards, m.networkDocs); err != nil {
+		return m, err
+	}
+	// Each WireGuard's link is one of the node's, which its own unit configures.
+	for _, w := range wireguards {
+		if !slices.Contains(m.Links, w) {
+			m.Links = append(m.Links, w)
+		}
+	}
+	slices.Sort(m.Links)
+	m.Membership = m.Membership.withWireGuards(m.WireGuards)
+	return m, nil
 }
 
 // decodeKind decodes the documents of kind. The schemas give each field the type of its Go field,

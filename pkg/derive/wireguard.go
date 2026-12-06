@@ -11,10 +11,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trevex/chalkos/pkg/refusals"
+	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
+	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )
 
-// The WireGuard interfaces, each a link of its own whose units router-networkd renders: a .netdev
+// The WireGuard interfaces, each a link of its own whose units the networkd renderer writes: a .netdev
 // and a .network, 00-wg-<name>, which gives the link its addresses and its VRF. The model takes
 // the link as one networkd puts in the WireGuard's VRF by that unit, for the firewall's zones and
 // BGP's sessions alike.
@@ -78,16 +79,16 @@ func (d Model) WireGuardInterfaces() ([]WireGuardInterface, error) {
 	for _, w := range d.WireGuards {
 		// The WireGuard's rules keep its name to 15 characters, an interface's.
 		if !PlainInterface.MatchString(w.Name) {
-			return nil, InternalErrorf("WireGuard %s: its name is no interface name of 15 characters", w.Name)
+			return nil, render.InternalErrorf("WireGuard %s: its name is no interface name of 15 characters", w.Name)
 		}
 		vrf, err := VRFName(w.Spec.VRF)
 		if err != nil {
-			return nil, Within("WireGuard "+w.Name, err)
+			return nil, render.Within("WireGuard "+w.Name, err)
 		}
 		own := WireGuardUnitPrefix + w.Name
-		table, err := MustGet(tables, "VRF", vrf)
+		table, err := render.MustGet(tables, "VRF", vrf)
 		if err != nil {
-			return nil, Within("WireGuard "+w.Name, err)
+			return nil, render.Within("WireGuard "+w.Name, err)
 		}
 		// The Networks refused already, which the order of the units need not refuse again.
 		named := map[string]bool{}
@@ -131,7 +132,7 @@ func (d Model) WireGuardInterfaces() ([]WireGuardInterface, error) {
 	for _, p := range d.WireGuardPeers {
 		i, ok := index[p.Spec.Interface]
 		if !ok {
-			return nil, InternalErrorf("WireGuardPeer %s: its interface %q is no WireGuard document", p.Name, p.Spec.Interface)
+			return nil, render.InternalErrorf("WireGuardPeer %s: its interface %q is no WireGuard document", p.Name, p.Spec.Interface)
 		}
 		w := &out[i]
 		if err := checkWireGuardPeer(w, p); err != nil {

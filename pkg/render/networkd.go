@@ -15,7 +15,8 @@ import (
 
 // RouterNetworkd renders the networkd documents of in to out as chalkos's own networkd output does,
 // with chalkos's renderer and the networkd schemas of the directory schemas, plus the units of the
-// VRFs, of the NAT64s' links and of policy routing: it adds them to the documents before they are rendered.
+// VRFs, of the NAT64s' links, of the WireGuards and of policy routing: it adds them to the
+// documents before they are rendered.
 func RouterNetworkd(schemas string, in derive.Input, out string) error {
 	d, err := derive.Build(in)
 	if err != nil {
@@ -32,6 +33,9 @@ func RouterNetworkd(schemas string, in derive.Input, out string) error {
 	if docs, err = withNAT64Units(d, byKind, docs); err != nil {
 		return err
 	}
+	if docs, err = withWireGuardUnits(d, byKind, docs); err != nil {
+		return err
+	}
 	if docs, err = withPolicyRoutes(d, docs); err != nil {
 		return err
 	}
@@ -43,7 +47,9 @@ func RouterNetworkd(schemas string, in derive.Input, out string) error {
 }
 
 // number is n as a JSON number, as the renderer's input holds numbers.
-func number[N uint32 | int](n N) json.Number { return json.Number(strconv.FormatUint(uint64(n), 10)) }
+func number[N uint16 | uint32 | int](n N) json.Number {
+	return json.Number(strconv.FormatUint(uint64(n), 10))
+}
 
 // withVRFUnits is byKind with each VRF's 00-vrf-<name>.netdev, of Kind=vrf and the VRF's table, and
 // 00-vrf-<name>.network, which brings the device up, leaves it out of the online state and ends the
