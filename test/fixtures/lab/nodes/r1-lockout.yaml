@@ -1,0 +1,6 @@
+# r1 answers chalkd's port on the fabric alone, which cuts chalkctl off on the uplink.
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: Router
+metadata: {name: router}
+spec:
+  management: {interfaces: [enp0s3]}

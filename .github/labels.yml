@@ -16,3 +16,11 @@
 - name: "autorelease: tagged"
   color: "ededed"
   description: A merged release pull request whose release release-please has tagged
+# The end-to-end checks of nix/e2e.nix, which CI runs on a pull request with their label: e2e runs
+# them all, and e2e:<check> one.
+- name: e2e
+  color: "5319e7"
+  description: Runs every end-to-end check
+- name: "e2e:router-pair"
+  color: "5319e7"
+  description: Runs the end-to-end check router-pair, TestRouterPair

@@ -30,7 +30,7 @@
       }
       ''
         cd ${outPath}
-        unformatted=$(gofmt -l cmd pkg)
+        unformatted=$(gofmt -l cmd pkg test)
         if [ -n "$unformatted" ]; then
           echo "error: gofmt would change these files:" >&2
           echo "$unformatted" >&2
