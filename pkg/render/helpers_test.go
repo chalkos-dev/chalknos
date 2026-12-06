@@ -80,6 +80,8 @@ func renderTo(args []string, in derive.Input, out string) error {
 		return Unbound(args[1], args[2], in, out)
 	case "jool":
 		return Jool(in, out)
+	case "kea":
+		return Kea(args[1], in, out)
 	}
 	return fmt.Errorf("no output %s", args[0])
 }

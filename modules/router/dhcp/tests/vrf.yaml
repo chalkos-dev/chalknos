@@ -1,0 +1,34 @@
+# A subnet on a link of the VRF guest, which the router's DHCP servers do not serve until it runs
+# one per VRF.
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: Router
+metadata: {name: router}
+spec:
+  management: {interfaces: [lan0]}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 10-lan0}
+spec:
+  match: {name: lan0}
+  network: {address: [192.0.2.1/24], ipv6AcceptRA: false}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 20-guest0}
+spec:
+  match: {name: guest0}
+  network: {address: [198.51.100.1/24], ipv6AcceptRA: false}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: VRF
+metadata: {name: guest}
+spec: {table: 300, interfaces: [guest0]}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: DHCPSubnet
+metadata: {name: guests}
+spec:
+  interfaces: [guest0]
+  subnet: 198.51.100.0/24
+  pools: [{first: 198.51.100.10, last: 198.51.100.250}]
