@@ -8,7 +8,7 @@
 }:
 (buildGoModule.override { inherit (chalkos) go; }) {
   pname = "chalknos";
-  version = "0";
+  version = import ../../version.nix;
   src = lib.fileset.toSource {
     root = ../..;
     fileset = lib.fileset.unions [
