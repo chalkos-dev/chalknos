@@ -88,8 +88,8 @@ func TestStatus(t *testing.T) {
 	}
 }
 
-// The facts list each session, established or not; routing denies while one is down, and asks
-// again while FRR does not answer.
+// The facts list each session of the router, established or not; routing asks again while one is
+// down, and while FRR does not answer.
 func TestFactsAndRouting(t *testing.T) {
 	r := call(t, fabric(t), "facts", nil)
 	facts := r.GetFacts().AsMap()
@@ -97,11 +97,11 @@ func TestFactsAndRouting(t *testing.T) {
 	if r.GetResult() != hookv1.RunResponse_RESULT_OK || facts["bgp"] != true || len(peers) != 4 {
 		t.Fatalf("facts = %v", r)
 	}
-	if first := peers[0].(map[string]any); first["name"] != "fabric" || first["established"] != true {
+	if first := peers[0].(map[string]any); first["node"] != "r1" || first["name"] != "fabric" || first["established"] != true {
 		t.Errorf("first peer = %v", first)
 	}
 	routing := call(t, fabric(t), "routing", nil)
-	if routing.GetResult() != hookv1.RunResponse_RESULT_DENIED || routing.GetReason().GetReason() != PeerDown ||
+	if routing.GetResult() != hookv1.RunResponse_RESULT_RETRY ||
 		!strings.Contains(routing.GetMessage(), "fabric (eth2) Idle") || !strings.Contains(routing.GetMessage(), "transit (203.0.113.254) Active") {
 		t.Errorf("routing = %v", routing)
 	}
@@ -159,5 +159,78 @@ func TestRoutes(t *testing.T) {
 	}
 	if r := call(t, New(Options{}), "routes", map[string]any{"source": "bgp", "prefix": "", "protocol": "", "table": ""}); r.GetResult() != hookv1.RunResponse_RESULT_OK || r.GetMessage() != "the image runs no BGP" {
 		t.Errorf("bgp routes without FRR = %v", r)
+	}
+}
+
+// upRouter is a router whose vtysh answers with one established session, and whose marker of a
+// graceful shutdown lives in a directory of the test.
+func upRouter(t *testing.T) (*Hooks, *tooltest.Runner, string) {
+	neighbors := `{"default": {"vrfId": 0, "vrfName": "default", "eth1": {"peerGroup": "peer-fabric", "bgpState": "Established", "bgpTimerUpMsec": 1000,
+		"addressFamilyInfo": {"ipv6Unicast": {"acceptedPrefixCounter": 3, "sentPrefixCounter": 1}}}}}`
+	run := &tooltest.Runner{Rules: []tooltest.Rule{{Prefix: "/frr/vtysh -c show bgp vrf all neighbors json", Out: neighbors}}}
+	marker := filepath.Join(t.TempDir(), "chalknos", "bgp-shutdown")
+	return New(Options{Run: run, Vtysh: "/frr/vtysh", Systemctl: "/bin/systemctl", Marker: marker}), run, marker
+}
+
+// peer-carries passes on a router whose sessions are up and which announces no shutdown of its
+// own, and denies while a session is down or it shuts down itself.
+func TestPeerCarries(t *testing.T) {
+	h, _, marker := upRouter(t)
+	args := map[string]any{"away": "r2"}
+	if r := call(t, h, "peer-carries", args); r.GetResult() != hookv1.RunResponse_RESULT_OK || r.GetMessage() != "r1 carries the routes: 1 BGP sessions established, 3 prefixes received" {
+		t.Errorf("peer-carries = %v", r)
+	}
+	if r := call(t, fabric(t), "peer-carries", args); r.GetResult() != hookv1.RunResponse_RESULT_DENIED || r.GetReason().GetReason() != PeerDown {
+		t.Errorf("peer-carries with a session down = %v", r)
+	}
+	if err := os.MkdirAll(filepath.Dir(marker), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(marker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := call(t, h, "peer-carries", args); r.GetResult() != hookv1.RunResponse_RESULT_DENIED || r.GetReason().GetReason() != ShutDown {
+		t.Errorf("peer-carries while shut down = %v", r)
+	}
+	if r := call(t, New(Options{}), "peer-carries", args); r.GetResult() != hookv1.RunResponse_RESULT_OK {
+		t.Errorf("peer-carries without FRR = %v", r)
+	}
+}
+
+// bgp-shutdown writes the marker and reloads frr.service, whose fill announces the shutdown; the
+// facts say so. bgp-restore removes it and reloads again, and changes nothing without it.
+func TestShutdownAndRestore(t *testing.T) {
+	h, run, marker := upRouter(t)
+	if r := call(t, h, "bgp-shutdown", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK {
+		t.Fatalf("bgp-shutdown = %v", r)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Errorf("the marker after bgp-shutdown: %v", err)
+	}
+	if facts := call(t, h, "facts", nil).GetFacts().AsMap(); facts["shutdown"] != true {
+		t.Errorf("facts after bgp-shutdown = %v", facts)
+	}
+	if r := call(t, h, "bgp-restore", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK || r.GetMessage() != "r1 ends its graceful shutdown" {
+		t.Errorf("bgp-restore = %v", r)
+	}
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the marker after bgp-restore: %v", err)
+	}
+	if r := call(t, h, "bgp-restore", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK || r.GetMessage() != "r1 announces no graceful shutdown" {
+		t.Errorf("bgp-restore without the marker = %v", r)
+	}
+	var reloads int
+	for _, l := range run.Calls {
+		if l == "/bin/systemctl reload frr.service" {
+			reloads++
+		}
+	}
+	if reloads != 2 {
+		t.Errorf("frr.service reloaded %d times, want 2: %q", reloads, run.Calls)
+	}
+	failing := New(Options{Run: &tooltest.Runner{Rules: []tooltest.Rule{{Prefix: "/bin/systemctl", Err: errors.New("frr.service is not loaded")}}},
+		Vtysh: "/frr/vtysh", Systemctl: "/bin/systemctl", Marker: filepath.Join(t.TempDir(), "bgp-shutdown")})
+	if r := call(t, failing, "bgp-shutdown", nil); r.GetResult() != hookv1.RunResponse_RESULT_RETRY {
+		t.Errorf("bgp-shutdown with a failing reload = %v", r)
 	}
 }

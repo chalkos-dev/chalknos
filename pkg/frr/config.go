@@ -90,6 +90,8 @@ var (
 		r(`no bgp default ipv4-unicast`),
 		r(`bgp bestpath as-path multipath-relax`),
 		r(`bgp graceful-restart`),
+		// chalknos-frr fill adds it while a reboot's hold is under way.
+		r(`bgp graceful-shutdown`),
 		r(`bgp listen range \S+ peer-group \S+`),
 		r(`neighbor (?P<n>\S+) peer-group`).defining(definesGroup),
 		r(`neighbor (?P<n>\S+) (interface )?peer-group (?P<g>\S+)`).defining(definesMember),

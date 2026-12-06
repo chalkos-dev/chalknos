@@ -1,7 +1,10 @@
 # The router's hooks and its part of the orchestration descriptor: the facts the orchestration
 # reads, the router's section of chalkctl status and the console, its routes as the operation
-# chalkctl router routes, and whether its BGP sessions are up. chalknos-hooks reads FRR through
-# vtysh, as a member of frrvty, the group of FRR's sockets, and the kernel through netlink.
+# chalkctl router routes, whether its BGP sessions are up, whether it carries the routes while
+# another router reboots, and the graceful shutdown of its sessions around its own reboot, which
+# orchestration.nix runs. chalknos-hooks reads FRR through vtysh, as a member of frrvty, the group
+# of FRR's sockets, and the kernel through netlink. bgp-shutdown and bgp-restore write the marker
+# of the shutdown in /run/chalknos, which chalknos-frr fill reads, and reload frr.service.
 {
   chalkosLib,
   config,
@@ -12,8 +15,13 @@
 let
   chalknos-hooks = pkgs.callPackage ../../nix/packages/chalknos-hooks.nix { };
   frr = config.chalknos.frr.enable;
+  marker = "/run/chalknos/bgp-shutdown";
   program = [
     (lib.getExe chalknos-hooks)
+    "-systemctl"
+    "${config.systemd.package}/bin/systemctl"
+    "-marker"
+    marker
   ]
   ++ lib.optionals frr [
     "-vtysh"
@@ -33,6 +41,14 @@ let
     inherit program sandbox;
     role = "reader";
   };
+  # The shutdown's hooks write the marker and ask systemd to reload frr.service, as root over its
+  # private socket; they take the operator role, as every write hook does by default.
+  writer = chalkosLib.hook {
+    inherit program;
+    sandbox = sandbox // {
+      ReadWritePaths = [ "/run/chalknos" ];
+    };
+  };
 in
 {
   chalkos.hooks = {
@@ -40,7 +56,11 @@ in
     status = reader;
     routes = reader;
     routing = reader;
+    peer-carries = reader;
+    bgp-shutdown = writer;
+    bgp-restore = writer;
   };
+  systemd.tmpfiles.rules = [ "d /run/chalknos 0755 root root -" ];
 
   chalkos.orchestration = {
     status.hook = config.chalkos.hooks.status;

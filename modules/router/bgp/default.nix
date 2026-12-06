@@ -26,6 +26,8 @@ in
 
     chalknos.frr = {
       enable = true;
+      # bgp-shutdown writes it before a reboot, which clears it (hooks.nix).
+      shutdownMarker = "/run/chalknos/bgp-shutdown";
       rendered = "${config.chalkos.outputs.frr.dir}/frr.conf";
       # The config of a node without a rendered one, as in maintenance mode: FRR runs no BGP.
       fallback = pkgs.runCommand "frr-fallback.conf" { } ''

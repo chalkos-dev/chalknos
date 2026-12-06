@@ -1,0 +1,23 @@
+# r1's sessions stay down after its reboot, as with a dead upstream: its boot is healthy all the
+# same, so it keeps the new image and is not rolled back, and the run ends at its ready gate,
+# holding r1, before r2's turn.
+apiVersion: sim.chalkos.dev/v1alpha1
+kind: Scenario
+name: peers-stay-down
+model: ../model.yaml
+clusters:
+  - name: edge
+    config: router.yaml
+    nodes: [{name: r1}, {name: r2}]
+images: [{name: router-2}]
+runs:
+  - {name: upgrade, cluster: edge, kind: upgrade, image: router-2}
+hooks:
+  - {hook: routing, on: r1, answers: [RETRY 5s sessions down]}
+golden: peers-stay-down.golden
+expect:
+  - rebooted: [r1]
+  - notRebooted: [r2]
+  - notCalled: {hook: bgp-shutdown, on: r2}
+  - trail: {run: upgrade, has: ["r1: rebooting into router-2", "r1: ready gate routing on r1: RETRY 5s", "run Failed: r1: waiting for router-2 to be found healthy"]}
+  - run: {name: upgrade, state: Failed}

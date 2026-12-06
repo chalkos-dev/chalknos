@@ -1,0 +1,15 @@
+wave 1: r1
+wave 2: r2
+cluster: health OK
+cluster: settle 30s: OK
+r1: installing router-2, which it pulls from registry.test/router-2
+r1: installed router-2, staged as chalkos_2.efi
+r1: beforeReboot gate peer-carries on r2: OK ""
+r1: beforeReboot action bgp-shutdown on r1: OK ""
+r1: activated router-2, which boots next as chalkos_2+3.efi
+r1: rebooting into router-2
+r1: ready gate routing on r1: RETRY 5s "sessions down"
+r1: routing on r1 answered RETRY 5s: sessions down
+r1: expected degradation: facts.peers.all(p, p.established), 10s of 15m
+r1: unreachable: deadline_exceeded: context deadline exceeded
+run Failed: r1: waiting for router-2 to be found healthy: r1: routing on r1 answered RETRY 5s: sessions down; it stays held by its flavor; run the command again to wait for it and release it

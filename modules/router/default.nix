@@ -30,6 +30,7 @@ in
     ../frr
     ./diagnostics.nix
     ./hooks.nix
+    ./orchestration.nix
   ];
 
   _module.args = { inherit chalknos routerTypes; };
