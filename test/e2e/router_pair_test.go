@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -46,6 +45,7 @@ func TestRouterPair(t *testing.T) {
 	labtest.RequireEnv(t, "CHALKLAB_CHALKLAB", "CHALKLAB_CHALKCTL", "CHALKLAB_SECRETS", "CHALKLAB_FIXTURES", "CHALKNOS_ROUTER_IMAGE_DIR")
 	dir := labtest.VMDir(t)
 	forward := fmt.Sprintf("%s:%d=%s", hostAddress, hostPort, listen(t))
+	labtest.StartNTP(t)
 	l := labtest.StartLab(t, dir, pairLab, filepath.Join(fixtures, "pair-lab.yaml"), "--guest-forward", forward)
 	p := &routerPair{Lab: l, fleet: filepath.Join(l.State, "chalkos.yaml")}
 
@@ -83,7 +83,7 @@ func listen(t *testing.T) string {
 // ctl runs chalkctl with the lab's fleet documents and the test secrets.
 func (p *routerPair) ctl(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	return labtest.Chalkctl(t, append(args, "--fleet", p.fleet, "--secrets", os.Getenv("CHALKLAB_SECRETS"))...)
+	return labtest.ChalkctlAt(t, nil, p.fleet, args...)
 }
 
 // apply delivers r1's config of the fixtures' fleet documents name, such as closed.yaml, to r1 at
@@ -91,14 +91,14 @@ func (p *routerPair) ctl(t *testing.T, args ...string) (string, error) {
 func (p *routerPair) apply(t *testing.T, name string, args ...string) (string, error) {
 	t.Helper()
 	args = append([]string{"config", "apply", "r1"}, args...)
-	return labtest.Chalkctl(t, append(args, "--fleet", filepath.Join(fixtures, name+".yaml"),
-		"--secrets", os.Getenv("CHALKLAB_SECRETS"), "--address", p.Nodes["r1"].Addr)...)
+	return labtest.ChalkctlAt(t, p.Nodes["r1"], filepath.Join(fixtures, name+".yaml"), args...)
 }
 
 // failedUnit matches a failed unit among the problems of chalkctl status.
 var failedUnit = regexp.MustCompile(`unit \S+ failed`)
 
-// ready waits until both routers answer chalkctl status without a failed unit.
+// ready waits until both routers answer chalkctl status without a failed unit, their clocks
+// synchronised to the test's NTP server.
 func (p *routerPair) ready(t *testing.T) {
 	for _, name := range []string{"r1", "r2"} {
 		labtest.WaitFor(t, 3*time.Minute, name+" without a failed unit", func() error {
@@ -106,7 +106,7 @@ func (p *routerPair) ready(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if failedUnit.MatchString(out) {
+			if failedUnit.MatchString(out) || strings.Contains(out, "clock not synchronised") {
 				return errors.New(out)
 			}
 			return nil
@@ -191,10 +191,14 @@ func (p *routerPair) trial(t *testing.T) {
 
 	// lockout.yaml accepts chalkd's port on the fabric alone: chalkctl's new connection through
 	// the uplink fails, so the trial is not confirmed, and r1 rolls the config back at the
-	// deadline.
+	// deadline. The run ends rolled back, with nothing to resume.
 	start := time.Now()
-	if out, err := p.apply(t, "lockout", "--try", "30s"); err == nil {
+	out, err = p.apply(t, "lockout", "--try", "30s")
+	switch {
+	case err == nil:
 		t.Fatalf("a trial that cuts chalkctl off was confirmed:\n%s", out)
+	case !strings.Contains(out, "r1 rolled back to config "+confirmed) || strings.Contains(out, "--resume") || strings.Contains(out, "rolling config"):
+		t.Errorf("a trial r1 rolled back ends otherwise:\n%s", out)
 	}
 	labtest.WaitFor(t, 3*time.Minute, "r1 back on config "+confirmed, func() error {
 		out, err := p.ctl(t, "status", "r1")
