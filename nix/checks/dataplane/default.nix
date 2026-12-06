@@ -1,299 +1,194 @@
-# chalkos-nat64 in network namespaces over the edge and VRF examples' NAT64s, with a stub jool that
-# keys instances by network namespace as Jool does: set-up, clean-up of stale state, refusals
-# that change nothing, a NAT64 moving VRF, the guest's traffic through the VRF example's ruleset,
-# and stop and start.
+# The VM check dataplane: the router's forwarding plane on one VM, with network namespaces as its
+# clients and server. The router image's own renderers render config.yaml, as the image's tests
+# render an example, and the VM runs what they rendered: networkd's units, with a VRF of its own,
+# the firewall's ruleset, which chalknos firewall load loads, and Jool's NAT64 instance, which
+# chalknos nat64 apply brings up with Jool's kernel module. The check shows:
+#   - forwarding through the zone firewall: the LAN reaches the WAN, the WAN not the LAN;
+#   - VRF separation: the tenant's client reaches the WAN only once routes leak between the VRF's
+#     table and the main one;
+#   - NAT64: an IPv6-only client reaches an IPv4 server at 64:ff9b::/96, masqueraded;
+#   - the status hook's NAT64 block, with chalknos-hooks run as chalkd runs a hook: a transient
+#     unit with chalkd's properties for hooks and the image's sandbox of the status hook.
 {
   pkgs,
   lib,
-  checkLib,
-  unitCheck,
-  ...
+  nixos,
 }:
 let
-  unit = checkLib.router.config.systemd.services.chalkos-nat64;
-  # The unit's commands run chalkd, which runs jool, ip, nsenter and sysctl from the unit's path.
-  inPath = command: "PATH=${lib.makeBinPath unit.path}:$PATH ${command}";
-  ExecStart = inPath unit.serviceConfig.ExecStart;
-  ExecReload = inPath unit.serviceConfig.ExecReload;
-  ExecStop = inPath unit.serviceConfig.ExecStop;
-  jool = lib.findFirst (
-    p: lib.getName p == "jool-cli"
-  ) (throw "chalkos-nat64's PATH holds no jool") unit.path;
-  dir = checkLib.router.config.chalkos.outputs.jool.dir;
-  inherit (checkLib) routerRendered routerRuleset;
-  # Answers a connection with the address and port it came from.
-  whoami = pkgs.writeShellScript "whoami" ''echo "$SOCAT_PEERADDR:$SOCAT_PEERPORT"'';
-in
-unitCheck "router-nat64"
-  (
-    checkLib.networkTools
-    ++ [
-      pkgs.iputils
-      pkgs.jq
-      pkgs.gawk
-      pkgs.gnugrep
-      pkgs.diffutils
-    ]
-  )
-  ''
-    debug() {
-      ip -d link show >&2
-      ip netns list >&2
-      ip route show table all >&2
-      cat "$STATE" >&2
-    }
-    # iproute2 keeps named network namespaces in /var/run/netns, and a node's /var/run is /run.
-    ln -s /run /var/run
-    # A node may name a table, as guest's here, which ip prints in place of its number. /etc is
-    # the build directory's etc.
-    mkdir -p etc/iproute2
-    printf '255 local\n254 main\n253 default\n300 guest-table\n' >etc/iproute2/rt_tables
-    export STATE=$PWD/jool.state
-    : >"$STATE"
-    mkdir -p stub
-    cat >stub/jool <<'STUB'
-    #!${pkgs.runtimeShell}
-    # jool's command line as chalkos-nat64 uses it, over $STATE: a line per instance of its
-    # network namespace, name and prefix. Each call sees the instances of its own namespace,
-    # and each is logged to $STATE.log.
-    ns=$(readlink /proc/self/ns/net)
-    echo "$ns $*" >>"$STATE.log"
-    drop() { awk -v ns="$ns" -v name="$1" '$1 != ns || $2 != name' "$STATE" >"$STATE.new" && mv "$STATE.new" "$STATE"; }
-    case "$1 $2" in
-    "file check") exit 0 ;;
-    "file handle")
-      name=$(jq -r .instance "$3")
-      drop "$name"
-      echo "$ns $name $(jq -r .global.pool6 "$3")" >>"$STATE"
-      exit 0
-      ;;
-    esac
-    if [ "$1" = -i ]; then
-      name=$2
-      shift 2
-      line=$(awk -v ns="$ns" -v name="$name" '$1 == ns && $2 == name' "$STATE")
-      if [ -z "$line" ]; then
-        echo "Error: The kernel module returned error 3: This namespace lacks an instance named '$name'." >&2
-        exit 3
-      fi
-      case "$*" in
-      "global display --csv")
-        echo "pool6,''${line##* }"
-        exit 0
-        ;;
-      "instance remove")
-        drop "$name"
-        exit 0
-        ;;
-      esac
-    fi
-    echo "jool stub: $*" >&2
-    exit 2
-    STUB
-    chmod +x stub/jool
-    # The unit's path puts the image's jool ahead of PATH; the check's user namespace owns a
-    # mount namespace of its own, in which the stub takes jool's place.
-    mount --bind stub/jool ${jool}/bin/jool
-    inside() {
-      local name=$1
-      shift
-      nsenter --net="/run/netns/nat64-$name" "$@"
-    }
-    # The instances' file's key of the namespace of the instance $1.
-    nsof() { echo "net:[$(stat -L -c %i "/run/netns/nat64-$1")]"; }
-    has() { awk -v ns="$1" -v name="$2" -v pool6="$3" '$1 == ns && $2 == name && $3 == pool6' "$STATE" | grep -q .; }
-    # What the unit changes; the kernel's routes of link-local addresses come and go with
-    # duplicate address detection.
-    state() {
-      ip -d link show
-      ip -4 addr show
-      ip -6 addr show scope global
-      ip -4 route show table all
-      ip -6 route show table all | grep -v "fe80::.* proto kernel"
-      ip netns list
-      sort "$STATE"
-    }
-    # Fails with the message $1 when the state differs from before.txt.
-    unchanged() {
-      state >now.txt
-      diff before.txt now.txt >&2 || fail "$1"
-    }
-
-    ip link set lo up
-    main=$(readlink /proc/self/ns/net)
-    # Routes of protocol 64 no file names, the namespace of a NAT64 that went with its link and a
-    # route through it, and the link of one whose namespace went.
-    ip -6 route add unreachable 64:ff9b::/96 proto 64
-    ip -4 route add unreachable 198.51.100.64/30 proto 64
-    ip netns add nat64-old
-    ip link add n64-old type veth peer name nat64 netns nat64-old
-    ip addr add 10.98.0.1/30 dev n64-old
-    ip link set n64-old up
-    ip -4 route add 10.99.0.0/16 via 10.98.0.2 dev n64-old proto 64
-    ip link add n64-gone type veth peer name gone
-    # The VRF example's guest: its LAN eth3 and its uplink eth4, with a peer behind each.
-    ip link add guest type vrf table 300
-    ip link set guest up
-    ip -4 route add unreachable default metric 4278198272 table 300
-    ip -6 route add unreachable default metric 4278198272 table 300
-    ip -4 route show table all | grep -q "table guest-table" || fail "ip does not name table 300"
-    netns lan wan
-    veth lan eth3 guest 2001:db8:3::1/64 -- 2001:db8:3::2/64
-    veth wan eth4 guest 203.0.113.1/24 -- 203.0.113.254/24
-    on_lan ip route add default via 2001:db8:3::1
-    ip route add default via 203.0.113.254 table 300
-    forwarding
-
-    mkdir -p ${dir}
-    install -m 644 -t ${dir} ${routerRendered "edge"}/jool/* ${routerRendered "vrf"}/jool/*
-    ${ExecReload} || fail "chalkos-nat64 failed"
-    for name in edge guest; do
-      veth=${dir}/$name.veth
-      outer=$(jq -r .outer "$veth")
-      inner=$(jq -r .inner "$veth")
-      table=$(jq -r .table "$veth")
-      [ -e "/run/netns/nat64-$name" ] || fail "no namespace nat64-$name"
-      ip -4 -o addr show dev "n64-$name" | grep -q "inet $outer " || fail "n64-$name lacks $outer"
-      inside "$name" ip -4 -o addr show dev nat64 | grep -q "inet $inner " || fail "the inner end of $name lacks $inner"
-      inside "$name" ip route show default | grep -q "via ''${outer%/*} dev nat64" || fail "the namespace of $name has no default route to $outer"
-      inside "$name" ip -6 route show default | grep -q "via fe80::1 dev nat64" || fail "the namespace of $name has no IPv6 default route"
-      ip -6 route show table "$table" proto 64 | grep -q "^64:ff9b::/96 via fe80::2 dev n64-$name" || fail "table $table does not route 64:ff9b::/96 to n64-$name"
-      has "$(nsof "$name")" "$name" 64:ff9b::/96 || fail "no instance $name in its namespace"
-      for f in ipv4/conf/all/forwarding ipv4/conf/default/forwarding ipv6/conf/all/forwarding ipv6/conf/default/forwarding; do
-        [ "$(inside "$name" cat "/proc/sys/net/$f")" = 0 ] || fail "the namespace of $name forwards: $f"
-      done
-    done
-    [ "$(ip -d -j link show n64-guest | jq -r '.[0].master')" = guest ] || fail "n64-guest is not in guest"
-    [ "$(ip -d -j link show n64-edge | jq -r '.[0].master // "none"')" = none ] || fail "n64-edge is in a VRF"
-    edge=$(jq -r .inner ${dir}/edge.veth)
-    ip -4 route show proto 64 | grep -q "^192.0.2.252/30 via ''${edge%/*} dev n64-edge" || fail "the main table does not route the edge's pool to n64-edge"
-    [ "$(ip -4 route show table all proto 64 | wc -l)" = 1 ] || fail "routes of protocol 64 beside the edge's pool: $(ip -4 route show table all proto 64)"
-    [ "$(ip -6 route show table all proto 64 | wc -l)" = 2 ] || fail "IPv6 routes of protocol 64 beside the two prefixes: $(ip -6 route show table all proto 64)"
-    if ip -6 route show table all proto 64 | grep -q unreachable; then fail "kept an unreachable route"; fi
-    if [ -e /run/netns/nat64-old ]; then fail "kept the namespace of a NAT64 that went"; fi
-    if ip link show n64-old >/dev/null 2>&1; then fail "kept the link of a NAT64 that went"; fi
-    if ip link show n64-gone >/dev/null 2>&1; then fail "kept the link of a NAT64 whose namespace went"; fi
-
-    # A namespace that forwards again is set back; nothing else changes.
-    inside guest sh -c 'echo 1 >/proc/sys/net/ipv4/conf/all/forwarding; echo 1 >/proc/sys/net/ipv6/conf/all/forwarding'
-    state >before.txt
-    ${ExecReload} || fail "a second run failed"
-    unchanged "a second run changed the links, routes or instances"
-    [ "$(inside guest cat /proc/sys/net/ipv4/conf/all/forwarding)" = 0 ] || fail "a second run left guest's namespace forwarding IPv4"
-    [ "$(inside guest cat /proc/sys/net/ipv6/conf/all/forwarding)" = 0 ] || fail "a second run left guest's namespace forwarding IPv6"
-
-    # With the VRF example's ruleset, guest's NAT64 takes its LAN's traffic to the prefix and
-    # leaves through its uplink from the uplink's address.
-    nft -f ${routerRuleset "vrf"} || fail "nft refused the VRF example's ruleset"
-    inside guest nft -f - <<'NFT'
-    table ip6 count {
-      counter reached {}
-      chain prerouting {
-        type filter hook prerouting priority raw; policy accept;
-        ip6 daddr 64:ff9b::/96 counter name reached
+  # The router image with a test of config.yaml, whose outputs the check runs.
+  tested = nixos.extendModules {
+    modules = [
+      {
+        chalkos.tests.dataplane = {
+          node = "r1";
+          config = ./config.yaml;
+        };
       }
+    ];
+  };
+  outputs = "${tested.config.system.build.chalkosTestResults}/dataplane/outputs";
+  chalknos = lib.getExe (pkgs.callPackage ../../packages/chalknos.nix { });
+  status = tested.config.chalkos.hooks.status;
+  joolDir = tested.config.chalkos.outputs.jool.dir;
+  # A hook unit's properties, as chalkd's hook runner gives them: chalkos's pkg/command.Hardened,
+  # then pkg/hook/runner.Floor, then the hook's sandbox.
+  hardened = [
+    "NoNewPrivileges=yes"
+    "ProtectSystem=strict"
+    "ProtectHome=yes"
+    "ProtectProc=invisible"
+    "ProtectKernelTunables=yes"
+    "ProtectKernelModules=yes"
+    "ProtectKernelLogs=yes"
+    "ProtectControlGroups=yes"
+    "ProtectClock=yes"
+    "ProtectHostname=yes"
+    "RestrictRealtime=yes"
+    "LockPersonality=yes"
+    "MemoryDenyWriteExecute=yes"
+    "SystemCallArchitectures=native"
+    "SystemCallFilter=@system-service"
+    "SystemCallErrorNumber=EPERM"
+    "TemporaryFileSystem=/run/chalkos:ro"
+    "InaccessiblePaths=-/run/credentials"
+    "TasksMax=256"
+    "NoExecPaths=/"
+    "ExecPaths=/nix/store"
+  ];
+  floor = [
+    "PrivateTmp=yes"
+    "CapabilityBoundingSet="
+    "AmbientCapabilities="
+    "DevicePolicy=closed"
+  ];
+  value =
+    v:
+    if lib.isBool v then
+      (if v then "yes" else "no")
+    else if lib.isList v then
+      lib.concatStringsSep " " v
+    else
+      toString v;
+  sandbox = lib.mapAttrsToList (k: v: "${k}=${value v}") status.sandbox;
+  properties = lib.concatMapStringsSep " " (p: "--property=${lib.escapeShellArg p}") (
+    hardened ++ floor ++ sandbox
+  );
+  # The hook protocol's call of the status hook, as chalkd sends it on the program's stdin.
+  call = pkgs.writeText "status-call.json" (
+    builtins.toJSON {
+      apiVersion = "hook.chalkos.dev/v1";
+      method = "METHOD_RUN";
+      callId = "dataplane";
+      self = "r1";
+      run = {
+        hook = "status";
+        args = { };
+        attempt = 1;
+      };
     }
-    NFT
-    on_lan ping -c 1 -W 1 64:ff9b::cb00:71fe >/dev/null 2>&1 || true
-    inside guest nft list counter ip6 count reached | grep -q "packets 1 " || fail "a guest's packet to the NAT64 prefix did not reach guest's namespace"
-    on_wan socat TCP-LISTEN:80,fork,reuseaddr EXEC:${whoami} &
-    serving() { on_wan ss -ltn | grep -q ':80 '; }
-    retry 600 "the uplink peer's server did not start" serving
-    inner=$(jq -r .inner ${dir}/guest.veth)
-    got=$(inside guest socat -u "TCP4:203.0.113.254:80,bind=''${inner%/*}:61500,connect-timeout=2" -) ||
-      fail "a connection from guest's namespace did not leave through guest's uplink"
-    [ "$got" = 203.0.113.1:61500 ] || fail "guest's uplink peer saw $got, not the uplink's address with the NAT64's port"
-    nft delete table inet chalkos
+  );
+  runHook = pkgs.writeShellScript "run-status-hook" ''
+    systemd-run --pipe --wait --quiet --collect ${properties} -- \
+      ${lib.escapeShellArgs status.program} <${call}
+  '';
+in
+pkgs.testers.runNixOSTest {
+  name = "chalknos-dataplane";
+  nodes.machine =
+    { config, ... }:
+    {
+      virtualisation.memorySize = 512;
+      boot.extraModulePackages = [ config.boot.kernelPackages.jool ];
+      boot.kernelModules = [
+        "jool"
+        "vrf"
+      ];
+      boot.kernel.sysctl = {
+        "net.ipv4.ip_forward" = 1;
+        "net.ipv6.conf.all.forwarding" = 1;
+      };
+      # networkd runs the rendered units alone; the test driver's own interface stays as it is.
+      systemd.network.enable = true;
+      networking.useDHCP = false;
+      networking.firewall.enable = false;
+      # The status hook's sandbox asks for FRR's group, which the router image has and this VM not.
+      users.groups.frrvty = { };
+      environment.systemPackages = [
+        pkgs.nftables
+        pkgs.iproute2
+        pkgs.jool-cli
+        pkgs.socat
+        pkgs.util-linux
+        pkgs.procps
+        pkgs.jq
+      ];
+    };
+  testScript = ''
+    import json
 
-    # A link of the router holds an address of the edge's pool, as from DHCP: the run fails
-    # before it changes anything, naming the NAT64, the entry and the link.
-    ip addr add 192.0.2.253/24 dev eth4
-    state >before.txt
-    if ${ExecReload} 2>err.log; then fail "a run succeeded with a pool that holds a link's address"; fi
-    grep -q "NAT64 edge: the pool entry 192.0.2.252/30 holds 192.0.2.253, an address of the link eth4" err.log ||
-      fail "the run did not name the NAT64, the entry and the link: $(cat err.log)"
-    unchanged "a run refused for a link's address changed the links, routes or instances"
-    ip addr del 192.0.2.253/24 dev eth4
+    machine.wait_for_unit("multi-user.target")
+    machine.wait_for_unit("systemd-networkd.service")
 
-    # The edge's and guest's VRF has another table: the run fails after waiting for it once,
-    # leaves the links out of the VRF, and keeps the edge's routes. guest's file names table
-    # 254 as the edge's does, so guest's route in table 300 goes.
-    ip link add wrong type vrf table 301
-    ip link set wrong up
-    cp ${dir}/edge.veth edge.veth
-    cp ${dir}/guest.veth guest.veth
-    jq '.vrf = "wrong"' edge.veth >${dir}/edge.veth
-    jq '.vrf = "wrong" | .table = 254' guest.veth >${dir}/guest.veth
-    state >before.txt
-    start=$(date +%s)
-    if ${ExecReload} 2>err.log; then fail "a run succeeded with a VRF that lacks its table"; fi
-    took=$(($(date +%s) - start))
-    [ "$took" -lt 50 ] || fail "two NAT64s of a VRF that lacks its table waited $took s"
-    grep -q "VRF wrong has no table 254 after 30 s" err.log || fail "the run did not name the VRF: $(cat err.log)"
-    grep -q "failed to bring up the namespace and link of edge" err.log || fail "the run did not name the edge: $(cat err.log)"
-    grep -q "failed to bring up the namespace and link of guest" err.log || fail "the run did not name guest: $(cat err.log)"
-    state >now.txt
-    grep -v "dev n64-guest table guest-table proto 64" before.txt | diff - now.txt >&2 ||
-      fail "a failed run changed the links, routes or instances"
-    cp edge.veth ${dir}/edge.veth
-    cp guest.veth ${dir}/guest.veth
-    ip link del wrong
+    def client(ns, link, address, gateway, family="-4"):
+        machine.succeed(
+            f"ip netns add {ns}",
+            f"ip link add {link} type veth peer name eth0 netns {ns}",
+            f"ip -n {ns} link set lo up",
+            f"ip -n {ns} link set eth0 up",
+            f"ip -n {ns} addr add {address} dev eth0 nodad",
+            f"ip -n {ns} {family} route add default via {gateway}",
+        )
 
-    # A device of another kind takes guest's link's name: the run leaves it and fails guest,
-    # and with the device gone makes the link anew.
-    ip link del n64-guest
-    ip link add n64-guest type dummy
-    if ${ExecReload} 2>err.log; then fail "a run succeeded beside a dummy device of guest's link's name"; fi
-    grep -q "n64-guest is a device of kind dummy" err.log || fail "the run did not name the device: $(cat err.log)"
-    [ "$(ip -d -j link show n64-guest | jq -r '.[0].linkinfo.info_kind')" = dummy ] || fail "the run removed the dummy device"
-    ip link del n64-guest
-    ${ExecReload} || fail "a run after the dummy device went failed"
-    inside guest ip link show dev nat64 >/dev/null || fail "guest's namespace lacks the link's end after the dummy device went"
+    def connects(ns, target):
+        return machine.execute(f"ip netns exec {ns} timeout 5 socat -u /dev/null TCP:{target}")[0] == 0
 
-    # guest's namespace goes while a process holds it, which keeps its link: the next run makes
-    # the link anew into the new namespace.
-    nsenter --net=/run/netns/nat64-guest sleep 600 &
-    holder=$!
-    moved() { [ "$(readlink /proc/$holder/ns/net)" != "$main" ]; }
-    retry 600 "the holder did not enter nat64-guest" moved
-    ip netns delete nat64-guest
-    ip link show n64-guest >/dev/null 2>&1 || fail "the held namespace took its link along"
-    ${ExecReload} || fail "a run after guest's namespace went failed"
-    inside guest ip link show dev nat64 >/dev/null || fail "guest's new namespace lacks the link's end"
-    inside guest ip route show default | grep -q "dev nat64" || fail "guest's new namespace has no default route"
-    has "$(nsof guest)" guest 64:ff9b::/96 || fail "no instance guest in its new namespace"
-    ip -6 route show table 300 proto 64 | grep -q "^64:ff9b::/96 via fe80::2 dev n64-guest" || fail "table 300 does not route guest's prefix after the link was made anew"
-    kill "$holder"
+    # The clients and the server, each in a namespace of its own behind a link of the router.
+    client("lan", "lan0", "192.0.2.2/24", "192.0.2.1")
+    client("wan", "wan0", "203.0.113.2/24", "203.0.113.1")
+    client("tenant", "ten0", "198.51.100.2/24", "198.51.100.1")
+    client("v6", "v6c0", "2001:db8:64::2/64", "2001:db8:64::1", "-6")
+    machine.succeed("ip netns exec wan socat -u TCP-LISTEN:8080,fork,reuseaddr /dev/null >/dev/null 2>&1 &")
+    machine.succeed("ip netns exec lan socat -u TCP-LISTEN:8080,fork,reuseaddr /dev/null >/dev/null 2>&1 &")
+    machine.wait_until_succeeds("ip netns exec wan ss -ltn | grep -q :8080")
 
-    # guest moves into the default VRF, with another prefix and a pool of one address.
-    : >"$STATE.log"
-    jq '.vrf = null | .table = 254 | .routes = ["198.51.100.9/32"]' ${dir}/guest.veth >guest.veth
-    cp guest.veth ${dir}/guest.veth
-    jq '.global.pool6 = "2001:db8:64::/96"' ${dir}/guest.json >guest.json
-    cp guest.json ${dir}/guest.json
-    ${ExecReload} || fail "moving guest failed"
-    [ "$(ip -d -j link show n64-guest | jq -r '.[0].master // "none"')" = none ] || fail "n64-guest stayed in guest"
-    [ -z "$(ip -6 route show table 300 proto 64)" ] || fail "table 300 kept a route of protocol 64"
-    ip -6 route show proto 64 | grep -q "^2001:db8:64::/96 via fe80::2 dev n64-guest" || fail "the main table does not route guest's new prefix"
-    ip -6 route show proto 64 | grep -q "^64:ff9b::/96 via fe80::2 dev n64-edge" || fail "the main table lost the edge's prefix"
-    grep -qxF "$(nsof guest) -i guest instance remove" "$STATE.log" || fail "guest's instance of the old prefix was not removed first"
-    has "$(nsof guest)" guest 2001:db8:64::/96 || fail "guest's instance kept its old prefix"
-    ip -4 route show proto 64 | grep -q "^198.51.100.9 via .* dev n64-guest" || fail "the main table does not route guest's pool of one address"
+    with subtest("the rendered units, ruleset and NAT64"):
+        machine.succeed(
+            "mkdir -p /run/systemd/network && cp ${outputs}/networkd/* /run/systemd/network/",
+            "networkctl reload",
+            "${chalknos} firewall load ${outputs}/router-nftables/ruleset.nft ${outputs}/router-nftables/ruleset.nft",
+            "mkdir -p ${joolDir} && cp ${outputs}/jool/* ${joolDir}/",
+        )
+        machine.wait_until_succeeds("ip -br addr show wan0 | grep -q 203.0.113.1")
+        machine.wait_until_succeeds("ip -br addr show v6c0 | grep -q 2001:db8:64::1")
+        machine.wait_until_succeeds("ip -d link show ten0 | grep -q 'vrf_slave'")
+        machine.succeed("PATH=${pkgs.jool-cli}/bin:$PATH ${chalknos} nat64 apply ${joolDir}")
 
-    ${ExecStop} || fail "stopping chalkos-nat64 failed"
-    if ls /run/netns/nat64-* >/dev/null 2>&1; then fail "kept a namespace after stopping"; fi
-    if ip link show n64-edge >/dev/null 2>&1 || ip link show n64-guest >/dev/null 2>&1; then fail "kept a link after stopping"; fi
-    [ -z "$(ip route show table all proto 64; ip -6 route show table all proto 64)" ] || fail "kept routes of protocol 64 after stopping"
-    # Jool drops the instances of a namespace that goes.
-    : >"$STATE"
+    with subtest("forwarding through the zone firewall"):
+        assert connects("lan", "203.0.113.2:8080"), "the LAN does not reach the WAN"
+        assert not connects("wan", "192.0.2.2:8080"), "the WAN reaches the LAN"
 
-    # Started again at once, the unit brings everything back, and stops again.
-    ${ExecStart} || fail "starting chalkos-nat64 again failed"
-    for name in edge guest; do
-      has "$(nsof "$name")" "$name" "$(jq -r .global.pool6 ${dir}/$name.json)" || fail "no instance $name after starting again"
-      inside "$name" ip link show dev nat64 >/dev/null || fail "no link of $name after starting again"
-    done
-    ip -6 route show proto 64 | grep -q "^2001:db8:64::/96 via fe80::2 dev n64-guest" || fail "no route of guest's prefix after starting again"
-    ${ExecStop} || fail "stopping chalkos-nat64 again failed"
-    [ -z "$(ip netns list; ip route show table all proto 64; ip -6 route show table all proto 64)" ] || fail "kept state after stopping again"
-  ''
+    with subtest("VRF separation"):
+        # The VRF's table ends in unreachable defaults: the tenant reaches nothing of the main table.
+        assert not connects("tenant", "203.0.113.2:8080"), "the tenant reaches the WAN without a leak"
+        machine.succeed(
+            "ip route add 203.0.113.0/24 dev wan0 table 100",
+            "ip route add 198.51.100.0/24 dev ten0",
+        )
+        assert connects("tenant", "203.0.113.2:8080"), "the tenant does not reach the WAN through the leak"
+
+    with subtest("NAT64 from an IPv6 client to an IPv4 server"):
+        machine.wait_until_succeeds("ip netns exec v6 timeout 5 socat -u /dev/null 'TCP:[64:ff9b::203.0.113.2]:8080'")
+        # Jool's sessions, as the diagnostic shows them in the instance's namespace.
+        sessions = machine.succeed("ip netns exec nat64-edge ${chalknos} diag nat64-sessions ${pkgs.jool-cli}/bin/jool edge")
+        assert "203.0.113.2" in sessions, sessions
+
+    with subtest("the status hook's NAT64 block"):
+        # FRR runs on no VM here: the BGP block is unknown, the NAT64 block holds the session above.
+        out = machine.succeed("${runHook}")
+        blocks = json.loads(out)["run"]["facts"]["blocks"]
+        nat64 = [b for b in blocks if b["line"] == "nat64:"]
+        assert nat64, out
+        rows = nat64[0]["table"]["rows"]
+        assert rows[0][0] == "edge" and int(rows[0][1]) >= 1, out
+  '';
+}
