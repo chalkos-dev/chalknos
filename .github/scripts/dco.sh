@@ -11,6 +11,7 @@ set -euo pipefail
 base=$1 head=$2
 exempt=(
   "29139614+renovate[bot]@users.noreply.github.com"
+  "365722850+chalkos-releaser[bot]@users.noreply.github.com"
 )
 
 unsigned=()

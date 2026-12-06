@@ -20,7 +20,7 @@
   rebaseWhen: 'behind-base-branch',
   // The commits of renovate-fixup.yml, made as the release App's bot, leave a branch Renovate's
   // own, so Renovate still rebases it.
-  gitIgnoredAuthors: ['359050260+chalkreleaser[bot]@users.noreply.github.com'],
+  gitIgnoredAuthors: ['365722850+chalkos-releaser[bot]@users.noreply.github.com'],
   postUpdateOptions: ['gomodTidy'],
   // An update that fixes a known vulnerability comes at any time in a pull request of its own,
   // labelled security, without waiting for the release age.
