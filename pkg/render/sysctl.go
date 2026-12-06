@@ -21,11 +21,12 @@ const SysctlFile = "90-chalknos-router.conf"
 // families, so the kernel's IPv4 filter is off on every interface, also those that appear after
 // systemd-sysctl ran.
 func RouterSysctl(in derive.Input, out string) error {
-	r, err := in.Router()
+	m, err := derive.Build(in)
 	if err != nil {
 		return err
 	}
-	hash := map[string]int{"l3": 0, "l4": 1}[r.ECMPHash]
+	r := m.Router()
+	hash := map[derive.ECMPHash]int{"l3": 0, "l4": 1}[r.ECMPHash]
 	var b strings.Builder
 	b.WriteString("# The kernel settings of the node's Router, rendered by chalknos render router-sysctl.\n")
 	fmt.Fprintf(&b, "net.ipv4.ip_forward = %d\n", boolInt(r.Forwarding.IPv4))

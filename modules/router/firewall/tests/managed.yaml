@@ -1,0 +1,13 @@
+# The router answers the node API on lan0, which a Network configures.
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: Router
+metadata: {name: router}
+spec:
+  management: {interfaces: [lan0]}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 10-lan0}
+spec:
+  match: {name: lan0}
+  network: {address: ["192.0.2.1/24"]}

@@ -1,20 +1,52 @@
-// chalknos runs the router flavor's commands on a node: `chalknos render <output>` renders an
-// output from the documents on standard input into the directory $OUT.
+// chalknos runs the router flavor's commands on a node:
+//
+//	chalknos render router-sysctl
+//	chalknos render router-nftables PORT
+//	chalknos render router-nftables-fallback PORT
+//	chalknos firewall load RULESET FALLBACK
+//
+// render renders an output from the documents on standard input into the directory $OUT; PORT is
+// chalkd's TCP port, which the firewall accepts on the management interfaces. firewall load loads
+// the rendered ruleset, or the fallback when there is none or nft refuses it.
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 
 	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalknos/pkg/firewall"
 	"github.com/chalkos-dev/chalknos/pkg/render"
+	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
 
-const usage = "usage: chalknos render router-sysctl"
+const usage = `usage:
+  chalknos render router-sysctl
+  chalknos render router-nftables PORT
+  chalknos render router-nftables-fallback PORT
+  chalknos firewall load RULESET FALLBACK`
 
-// renderers are the outputs chalknos render writes, by name.
-var renderers = map[string]func(derive.Input, string) error{
-	"router-sysctl": render.RouterSysctl,
+// renderers are the outputs chalknos render writes, by name, with their arguments.
+var renderers = map[string]func(args []string, in derive.Input, out string) error{
+	"router-sysctl": func(args []string, in derive.Input, out string) error {
+		if len(args) != 0 {
+			return fmt.Errorf("%s", usage)
+		}
+		return render.RouterSysctl(in, out)
+	},
+	"router-nftables":          nftables(false),
+	"router-nftables-fallback": nftables(true),
+}
+
+// nftables renders the ruleset, closed for the fallback, which forwards nothing.
+func nftables(closed bool) func([]string, derive.Input, string) error {
+	return func(args []string, in derive.Input, out string) error {
+		if len(args) != 1 {
+			return fmt.Errorf("%s", usage)
+		}
+		return render.RouterNftables(args[0], closed, in, out)
+	}
 }
 
 func main() {
@@ -25,12 +57,19 @@ func main() {
 }
 
 func run(args []string) error {
-	if len(args) != 2 || args[0] != "render" {
-		return fmt.Errorf("%s", usage)
+	switch {
+	case len(args) >= 2 && args[0] == "render":
+		return renderOutput(args[1], args[2:])
+	case len(args) == 4 && args[0] == "firewall" && args[1] == "load":
+		return firewall.Load(context.Background(), tool.ExecRunner{}, args[2], args[3], os.Stderr)
 	}
-	renderer, ok := renderers[args[1]]
+	return fmt.Errorf("%s", usage)
+}
+
+func renderOutput(name string, args []string) error {
+	renderer, ok := renderers[name]
 	if !ok {
-		return fmt.Errorf("no output %s; %s", args[1], usage)
+		return fmt.Errorf("no output %s\n%s", name, usage)
 	}
 	out := os.Getenv("OUT")
 	if out == "" {
@@ -40,5 +79,5 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	return renderer(in, out)
+	return renderer(args, in, out)
 }

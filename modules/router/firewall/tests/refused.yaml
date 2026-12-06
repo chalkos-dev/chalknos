@@ -1,0 +1,17 @@
+# A policy from local, the router itself, and a masquerade that names where connections arrive.
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: FirewallZone
+metadata: {name: wan}
+spec: {interfaces: [wan0]}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: FirewallPolicy
+metadata: {name: local-wan}
+spec: {from: local, to: wan}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: NATRule
+metadata: {name: masquerade}
+spec:
+  type: masquerade
+  in: {zone: wan}

@@ -1,0 +1,571 @@
+package render
+
+import (
+	"fmt"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
+)
+
+// RulesetFile is the file RouterNftables writes.
+const RulesetFile = "ruleset.nft"
+
+// RouterNftables writes the router's firewall to out/ruleset.nft: the nftables table inet
+// chalknos, which loading the file replaces in one transaction. port is chalkd's, which the input
+// chain accepts on the management interfaces. With closed, as for the image's fallback ruleset,
+// the forward chain drops what the protected rules do not accept.
+func RouterNftables(port string, closed bool, in derive.Input, out string) error {
+	p, err := strconv.ParseUint(port, 10, 16)
+	if err != nil || p == 0 {
+		return fmt.Errorf("%q is no TCP port of chalkd", port)
+	}
+	d, err := derive.Build(in)
+	if err != nil {
+		return err
+	}
+	fw, err := newFirewall(d, int(p), closed)
+	if err != nil {
+		return err
+	}
+	text, err := fw.ruleset()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(out, RulesetFile), []byte(text), 0o644)
+}
+
+// firewall is what the ruleset is rendered from.
+type firewall struct {
+	router   derive.RouterSpec
+	zones    map[string]zoneLinks
+	sets     map[string]derive.AddressSetSpec
+	setNames []string
+	policies []derive.Named[derive.PolicySpec]
+	nat      []derive.Named[derive.NATSpec]
+	port     int
+	closed   bool
+}
+
+func newFirewall(d derive.Model, port int, closed bool) (*firewall, error) {
+	f := &firewall{
+		router:   d.Router(),
+		sets:     map[string]derive.AddressSetSpec{},
+		policies: d.Policies,
+		nat:      d.NAT,
+		port:     port,
+		closed:   closed,
+	}
+	if m := f.router.Management.Interfaces; m != nil {
+		if err := checkInterfaces("Router: management.interfaces", m); err != nil {
+			return nil, err
+		}
+	}
+	zones, err := zoneLinksOf(d)
+	if err != nil {
+		return nil, err
+	}
+	f.zones = zones
+	for _, n := range d.NAT {
+		for _, place := range []*derive.NATPlace{n.Spec.In, n.Spec.Out} {
+			if place != nil && place.Interface != nil {
+				if err := checkInterfaces("NATRule "+n.Name, []string{*place.Interface}); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	for _, s := range d.Sets {
+		f.sets[s.Name] = s.Spec
+		f.setNames = append(f.setNames, s.Name)
+	}
+	// The rules refuse a policy from local, which no zone is: MustGet finds none.
+	for _, p := range d.Policies {
+		if p.Spec.To != "local" {
+			if _, err := render.MustGet(f.zones, "FirewallZone", p.Spec.To); err != nil {
+				return nil, render.Within("FirewallPolicy "+p.Name, err)
+			}
+		}
+		if _, err := render.MustGet(f.zones, "FirewallZone", p.Spec.From); err != nil {
+			return nil, render.Within("FirewallPolicy "+p.Name, err)
+		}
+	}
+	return f, nil
+}
+
+// checkInterfaces guards the interface names and globs l, which the ruleset writes in sets: what
+// names them holds one at least, and each matches InterfaceName.
+func checkInterfaces(what string, l []string) error {
+	if len(l) == 0 {
+		return render.InternalErrorf("%s names no interface", what)
+	}
+	for _, n := range l {
+		if !derive.InterfaceName.MatchString(n) {
+			return render.InternalErrorf("%s: %q is no interface name or glob", what, n)
+		}
+	}
+	return nil
+}
+
+// zoneLinks are where the hooks see a zone's connections: its interfaces.
+type zoneLinks struct {
+	// in are the interfaces the input and forward hooks see the zone's connections come from.
+	in []string
+	// links are the interfaces the connections leave through and the NAT chains match.
+	links []string
+}
+
+// entries are the matches of the zone's connections in the input and forward hooks.
+func (z zoneLinks) entries() []string {
+	if len(z.in) == 0 {
+		return nil
+	}
+	return []string{"iifname " + interfaceSet(z.in)}
+}
+
+// zoneLinksOf finds where the hooks see each zone's connections: at its interfaces.
+func zoneLinksOf(d derive.Model) (map[string]zoneLinks, error) {
+	out := map[string]zoneLinks{}
+	for _, z := range d.Zones {
+		if err := checkInterfaces("FirewallZone "+z.Name, z.Spec.Interfaces); err != nil {
+			return nil, err
+		}
+		var zl zoneLinks
+		for _, i := range z.Spec.Interfaces {
+			zl.in = appendNew(zl.in, i)
+			zl.links = appendNew(zl.links, i)
+		}
+		out[z.Name] = zl
+	}
+	return out, nil
+}
+
+// appendNew appends s to l unless l holds it.
+func appendNew(l []string, s string) []string {
+	if slices.Contains(l, s) {
+		return l
+	}
+	return append(l, s)
+}
+
+// The ICMP and ICMPv6 types the protected rules accept: errors, echo requests, and on IPv6
+// neighbour discovery, router solicitations and advertisements and multicast listener discovery.
+const (
+	icmpErrors   = "destination-unreachable, time-exceeded, parameter-problem"
+	icmpv6Errors = "destination-unreachable, packet-too-big, time-exceeded, parameter-problem"
+	icmpv6Local  = icmpv6Errors + ", echo-request, mld-listener-query, mld-listener-report, mld-listener-done, nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, mld2-listener-report"
+)
+
+// ruleset renders the table: the AddressSets, a chain per FirewallPolicy, the conntrack zones, the
+// reverse-path filter, the chain policy-routing, input, forward and the NAT chains.
+func (f *firewall) ruleset() (string, error) {
+	var b strings.Builder
+	b.WriteString("# The router's firewall, rendered by chalknos render router-nftables. Loading the file\n" +
+		"# replaces the table inet chalknos in one transaction.\n" +
+		"table inet chalknos\n" +
+		"delete table inet chalknos\n" +
+		"table inet chalknos {\n")
+	for _, name := range f.setNames {
+		s := f.sets[name]
+		fmt.Fprintf(&b, "\tset addresses-%s {\n\t\ttype %s_addr\n\t\tflags interval\n\t\tauto-merge\n\t\telements = %s\n\t}\n",
+			name, s.Family, set(prefixes(s.Prefixes)))
+	}
+	for _, p := range f.policies {
+		var lines []string
+		for i, r := range p.Spec.Rules {
+			rule, err := f.ruleLines(p.Name, i+1, r)
+			if err != nil {
+				return "", render.Within(fmt.Sprintf("FirewallPolicy %s rule %d", p.Name, i+1), err)
+			}
+			lines = append(lines, rule...)
+		}
+		writeChain(&b, "policy-"+p.Name, "", append(lines, verdictOf(p.Spec.Default)))
+	}
+	f.prerouting(&b)
+	f.input(&b)
+	f.forward(&b)
+	if err := f.translation(&b); err != nil {
+		return "", err
+	}
+	b.WriteString("}\n")
+	return b.String(), nil
+}
+
+// writeChain writes the chain name with its lines. A base chain's header gives its type, hook and
+// policy; a regular chain has the empty header.
+func writeChain(b *strings.Builder, name, header string, lines []string) {
+	b.WriteString("\tchain " + name + " {\n")
+	if header != "" {
+		b.WriteString("\t\t" + header + "\n")
+	}
+	for _, l := range lines {
+		b.WriteString("\t\t" + l + "\n")
+	}
+	b.WriteString("\t}\n")
+}
+
+// prerouting is the reverse-path filter, which NixOS's firewall applies on every other image. fib
+// passes ICMPv6 from :: to link-scope addresses: duplicate address detection's solicitations and
+// MLD reports. DHCPv4 between ports 67 and 68 passes, as its clients send from no address.
+func (f *firewall) prerouting(b *strings.Builder) {
+	var fib string
+	switch f.router.RPFilter {
+	case "off":
+		return
+	case "loose":
+		fib = "fib saddr . mark oif exists accept"
+	case "strict":
+		fib = "fib saddr . mark . iif oif exists accept"
+	}
+	lines := []string{"meta nfproto ipv4 udp sport . udp dport { 67 . 68, 68 . 67 } accept", fib}
+	writeChain(b, "prerouting", "type filter hook prerouting priority mangle + 10; policy drop;", lines)
+}
+
+// input accepts the protected traffic and chalkd's port on the management interfaces, then hands each connection from a zone to the policy to local of that zone, and drops the rest.
+func (f *firewall) input(b *strings.Builder) {
+	api := fmt.Sprintf("tcp dport %d accept", f.port)
+	if f.router.Management.Interfaces != nil {
+		api = "iifname " + interfaceSet(f.router.Management.Interfaces) + " " + api
+	}
+	lines := []string{
+		`iifname "lo" accept`,
+		"ct state established,related accept",
+		"ct state invalid drop",
+		"icmpv6 type { " + icmpv6Local + " } accept",
+		"icmp type { " + icmpErrors + ", echo-request } accept",
+		"ip6 daddr fe80::/64 udp sport 547 udp dport 546 accept",
+		api,
+	}
+	for _, p := range f.policies {
+		if p.Spec.To == "local" {
+			for _, from := range f.zones[p.Spec.From].entries() {
+				lines = append(lines, from+" jump policy-"+p.Name)
+			}
+		}
+	}
+	writeChain(b, "input", "type filter hook input priority filter; policy drop;", lines)
+}
+
+// forward accepts everything while no policy goes between two zones and the ruleset is not closed.
+// Otherwise it accepts the protected traffic and destination-translated connections, hands each connection to its zones' policy, and
+// drops the rest, also to or from an interface in no zone.
+func (f *firewall) forward(b *strings.Builder) {
+	var between []derive.Named[derive.PolicySpec]
+	for _, p := range f.policies {
+		if p.Spec.To != "local" {
+			between = append(between, p)
+		}
+	}
+	if len(between) == 0 && !f.closed {
+		writeChain(b, "forward", "type filter hook forward priority filter; policy accept;", nil)
+		return
+	}
+	lines := []string{
+		"ct state established,related accept",
+		"ct state invalid drop",
+		"icmpv6 type { " + icmpv6Errors + " } accept",
+		"icmp type { " + icmpErrors + " } accept",
+	}
+	if slices.ContainsFunc(f.nat, func(n derive.Named[derive.NATSpec]) bool { return n.Spec.Type == "dnat" }) {
+		lines = append(lines, "ct status dnat accept")
+	}
+	for _, p := range between {
+		to := f.zones[p.Spec.To].links
+		if len(to) == 0 {
+			continue
+		}
+		for _, from := range f.zones[p.Spec.From].entries() {
+			lines = append(lines, fmt.Sprintf("%s oifname %s jump policy-%s", from, interfaceSet(to), p.Name))
+		}
+	}
+	writeChain(b, "forward", "type filter hook forward priority filter; policy drop;", lines)
+}
+
+// translation renders the NATRule documents, in the order of their names: dnat in dstnat,
+// masquerade and snat in srcnat. A ruleset without NAT rules has neither chain.
+func (f *firewall) translation(b *strings.Builder) error {
+	var dst, src []string
+	for _, n := range f.nat {
+		line, err := f.natLine(n)
+		if err != nil {
+			return render.Within("NATRule "+n.Name, err)
+		}
+		if n.Spec.Type == "dnat" {
+			dst = append(dst, line)
+		} else {
+			src = append(src, line)
+		}
+	}
+	for _, c := range []struct {
+		name, hook, priority string
+		lines                []string
+	}{{"dstnat", "prerouting", "dstnat", dst}, {"srcnat", "postrouting", "srcnat", src}} {
+		if len(c.lines) == 0 {
+			continue
+		}
+		writeChain(b, c.name, "type nat hook "+c.hook+" priority "+c.priority+"; policy accept;", c.lines)
+	}
+	return nil
+}
+
+// natLine renders a NATRule. It guards a rule without its place or to, and a zone without links,
+// whose empty set nftables would not load.
+func (f *firewall) natLine(doc derive.Named[derive.NATSpec]) (string, error) {
+	n := doc.Spec
+	family := familyWords[n.Family]
+	parts := []string{"meta nfproto " + string(n.Family)}
+	place, dir := n.Out, "oifname"
+	if n.Type == "dnat" {
+		place, dir = n.In, "iifname"
+	}
+	switch {
+	case place == nil:
+		return "", render.InternalErrorf("a %s rule names no place", n.Type)
+	case place.Zone != nil:
+		z, err := render.MustGet(f.zones, "FirewallZone", *place.Zone)
+		if err != nil {
+			return "", err
+		}
+		if len(z.links) == 0 {
+			return "", render.InternalErrorf("the zone %s holds no link", *place.Zone)
+		}
+		parts = append(parts, dir+" "+interfaceSet(z.links))
+	case place.Interface != nil:
+		parts = append(parts, dir+" "+interfaceSet([]string{*place.Interface}))
+	default:
+		return "", render.InternalErrorf("a place names neither a zone nor an interface")
+	}
+	for _, side := range []struct {
+		dir    string
+		ranges []netip.Prefix
+	}{{"saddr", n.Match.Source}, {"daddr", n.Match.Destination}} {
+		if len(side.ranges) == 0 {
+			continue
+		}
+		parts = append(parts, family+" "+side.dir+" "+set(prefixes(side.ranges)))
+	}
+	if n.Match.Protocol != nil {
+		parts = append(parts, protocolMatch(*n.Match.Protocol, nil, n.Match.DestinationPorts, nil))
+	}
+	switch n.Type {
+	case "masquerade":
+		parts = append(parts, "masquerade")
+	case "snat", "dnat":
+		if n.To == nil {
+			return "", render.InternalErrorf("%s has no to", n.Type)
+		}
+		a := n.To.Address
+		to := a.String()
+		if n.To.Port != nil {
+			if a.Is6() {
+				to = "[" + to + "]"
+			}
+			to += ":" + strconv.Itoa(*n.To.Port)
+		}
+		parts = append(parts, fmt.Sprintf("%s %s to %s", n.Type, family, to))
+	}
+	return strings.Join(parts, " "), nil
+}
+
+// familyWords are nftables's words for the address families: ip and ip6.
+var familyWords = map[derive.Family]string{derive.IPv4: "ip", derive.IPv6: "ip6"}
+
+// ruleLines renders rule n of the policy: a line per family it matches, or one for both when it
+// names neither addresses nor a family. A family its addresses or sets leave no address of has no
+// line.
+func (f *firewall) ruleLines(policy string, n int, r derive.FirewallRule) ([]string, error) {
+	verdict := verdictOf(r.Action)
+	if r.Log {
+		// A log prefix holds 127 bytes at most.
+		verdict = fmt.Sprintf("log prefix %q %s", fmt.Sprintf("%.100s %d: ", policy, n), verdict)
+	}
+	matches, err := f.matchLines(r)
+	if err != nil {
+		return nil, err
+	}
+	lines := make([]string, len(matches))
+	for i, m := range matches {
+		lines[i] = joinWords(m.match, verdict)
+	}
+	return lines, nil
+}
+
+// familyMatch is the match of a rule's terms in a family, "" for both.
+type familyMatch struct {
+	family derive.Family
+	match  string
+}
+
+// matchLines are the matches of a rule's terms: one per family it matches, or one for both when
+// it names neither addresses nor a family. A family its addresses or sets leave no address of
+// has none. The rules of FirewallPolicy and PolicyRoute check that ports and ICMP types go with
+// their protocols and that a rule matches a family.
+func (f *firewall) matchLines(r derive.FirewallRule) ([]familyMatch, error) {
+	protocol := ""
+	if r.Protocol != nil {
+		protocol = protocolMatch(*r.Protocol, r.SourcePorts, r.DestinationPorts, r.ICMPTypes)
+	}
+	families := []derive.Family{derive.IPv4, derive.IPv6}
+	if r.Family != nil {
+		families = []derive.Family{*r.Family}
+	}
+	switch {
+	case r.Protocol != nil && *r.Protocol == "icmp":
+		families = slices.DeleteFunc(families, func(f derive.Family) bool { return f != derive.IPv4 })
+	case r.Protocol != nil && *r.Protocol == "icmpv6":
+		families = slices.DeleteFunc(families, func(f derive.Family) bool { return f != derive.IPv6 })
+	}
+	if len(families) == 2 && r.Source == nil && r.Destination == nil {
+		return []familyMatch{{"", protocol}}, nil
+	}
+	var matches []familyMatch
+	for _, fam := range families {
+		src, ok, err := f.addressMatch(fam, "saddr", r.Source)
+		if err != nil || !ok {
+			if err != nil {
+				return nil, render.Within("source", err)
+			}
+			continue
+		}
+		dst, ok, err := f.addressMatch(fam, "daddr", r.Destination)
+		if err != nil || !ok {
+			if err != nil {
+				return nil, render.Within("destination", err)
+			}
+			continue
+		}
+		match := joinWords(src, dst)
+		// An ICMP type match says the family by itself.
+		if match == "" && len(r.ICMPTypes) == 0 {
+			match = "meta nfproto " + string(fam)
+		}
+		matches = append(matches, familyMatch{fam, joinWords(match, protocol)})
+	}
+	return matches, nil
+}
+
+// joinWords joins the parts that are not empty with spaces.
+func joinWords(parts ...string) string {
+	var kept []string
+	for _, p := range parts {
+		if p != "" {
+			kept = append(kept, p)
+		}
+	}
+	return strings.Join(kept, " ")
+}
+
+// addressMatch is the match of the source or destination a on the side dir, saddr or daddr, in the
+// family fam: of its AddressSet, or of its ranges of that family. ok is false when a has addresses
+// but none of fam; a nil a matches every address.
+func (f *firewall) addressMatch(fam derive.Family, dir string, a *derive.Addresses) (match string, ok bool, err error) {
+	switch {
+	case a == nil:
+		return "", true, nil
+	case a.Set != nil:
+		s, err := render.MustGet(f.sets, "AddressSet", *a.Set)
+		if err != nil {
+			return "", false, err
+		}
+		if s.Family != fam {
+			return "", false, nil
+		}
+		return fmt.Sprintf("%s %s @addresses-%s", familyWords[fam], dir, *a.Set), true, nil
+	}
+	match, ok = rangeMatch(fam, dir, a.CIDRs)
+	return match, ok, nil
+}
+
+// rangeMatch is the match of the address ranges of the family fam among ranges on the side dir,
+// saddr or daddr. ok is false when ranges hold none of fam.
+func rangeMatch(fam derive.Family, dir string, ranges []netip.Prefix) (match string, ok bool) {
+	var mine []netip.Prefix
+	for _, p := range ranges {
+		if p.Addr().Is4() == (fam == derive.IPv4) {
+			mine = append(mine, p)
+		}
+	}
+	if len(mine) == 0 {
+		return "", false
+	}
+	return familyWords[fam] + " " + dir + " " + set(prefixes(mine)), true
+}
+
+// prefixes are the address ranges l masked as nftables takes them. The rules of AddressSet and
+// NATRule check that they are of the set's or rule's family.
+func prefixes(l []netip.Prefix) []string {
+	out := make([]string, len(l))
+	for i, p := range l {
+		out[i] = p.Masked().String()
+	}
+	return out
+}
+
+// protocolNumbers are the protocols nftables names by number, as it reads the others' names
+// without /etc/protocols.
+var protocolNumbers = map[derive.Protocol]string{"gre": "47", "esp": "50", "ah": "51"}
+
+// protocolMatch matches the protocol with its ports or ICMP types. The rules of FirewallPolicy,
+// PolicyRoute and NATRule check that ports go with tcp, udp or sctp, ICMP types with icmp or
+// icmpv6 and packet-too-big with icmpv6, so each protocol reads what it takes alone.
+func protocolMatch(protocol derive.Protocol, sourcePorts, destinationPorts []derive.PortRange, icmpTypes []derive.ICMPType) string {
+	switch protocol {
+	case "tcp", "udp", "sctp":
+		var parts []string
+		for _, side := range []struct {
+			dir   string
+			ports []derive.PortRange
+		}{{"sport", sourcePorts}, {"dport", destinationPorts}} {
+			if len(side.ports) > 0 {
+				parts = append(parts, string(protocol)+" "+side.dir+" "+set(texts(side.ports)))
+			}
+		}
+		if len(parts) == 0 {
+			return "meta l4proto " + string(protocol)
+		}
+		return strings.Join(parts, " ")
+	case "icmp", "icmpv6":
+		if len(icmpTypes) == 0 {
+			return "meta l4proto " + string(protocol)
+		}
+		return string(protocol) + " type " + set(texts(icmpTypes))
+	}
+	return "meta l4proto " + protocolNumbers[protocol]
+}
+
+// texts are the values of a string type as strings.
+func texts[T ~string](l []T) []string {
+	out := make([]string, len(l))
+	for i, v := range l {
+		out[i] = string(v)
+	}
+	return out
+}
+
+// verdictOf is nftables's statement of an action: reject answers with an administratively
+// prohibited error of the packet's family.
+func verdictOf(action derive.Verdict) string {
+	if action == "reject" {
+		return "reject with icmpx admin-prohibited"
+	}
+	return string(action)
+}
+
+// interfaceSet is a set of interface names and globs as nftables writes it.
+func interfaceSet(names []string) string {
+	quoted := make([]string, len(names))
+	for i, n := range names {
+		quoted[i] = strconv.Quote(n)
+	}
+	return set(quoted)
+}
+
+// set is the anonymous nftables set of the items.
+func set(items []string) string {
+	return "{ " + strings.Join(items, ", ") + " }"
+}
