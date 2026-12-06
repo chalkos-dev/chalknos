@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/chalkos-dev/chalknos/compare/v0.1.0...v0.2.0) (2026-12-06)
+
+
+### Features
+
+* hold BGP around reboots ([#15](https://github.com/chalkos-dev/chalknos/issues/15)) ([63255c6](https://github.com/chalkos-dev/chalknos/commit/63255c63f4e5c4828573ca24d3efe6dabec73ee7))
+* router status, facts and routes ([#11](https://github.com/chalkos-dev/chalknos/issues/11)) ([3354af9](https://github.com/chalkos-dev/chalknos/commit/3354af9e6d1cbfb232ed6ae9181077bf858c99e7))
+
 ## 0.1.0 (2026-12-06)
 
 
