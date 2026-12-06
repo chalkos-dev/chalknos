@@ -2,6 +2,7 @@ package derive
 
 import (
 	"cmp"
+	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
 	"net/netip"
 	"slices"
 )
@@ -31,7 +32,7 @@ func (d Model) PolicyTables() (PolicyTables, error) {
 	}
 	for _, h := range d.NextHops {
 		if h.Spec.Table == 0 {
-			return t, InternalErrorf("NextHop %s: table 0 is no table", h.Name)
+			return t, render.InternalErrorf("NextHop %s: table 0 is no table", h.Name)
 		}
 		hop := NextHop{Name: h.Name, Address: h.Spec.Address, Link: h.Spec.Interface, Table: h.Spec.Table}
 		t.NextHops[h.Name] = hop
@@ -48,7 +49,7 @@ func (t PolicyTables) Table(r PolicyRule) (uint32, error) {
 	var table uint32
 	switch to := r.To; {
 	case to.VRF != nil:
-		v, err := MustGet(t.VRFs, "VRF", *to.VRF)
+		v, err := render.MustGet(t.VRFs, "VRF", *to.VRF)
 		if err != nil {
 			return 0, err
 		}
@@ -56,16 +57,16 @@ func (t PolicyTables) Table(r PolicyRule) (uint32, error) {
 	case to.Table != nil:
 		table = *to.Table
 	case to.NextHop != nil:
-		h, err := MustGet(t.NextHops, "NextHop", *to.NextHop)
+		h, err := render.MustGet(t.NextHops, "NextHop", *to.NextHop)
 		if err != nil {
 			return 0, err
 		}
 		table = h.Table
 	default:
-		return 0, InternalErrorf("to names no target")
+		return 0, render.InternalErrorf("to names no target")
 	}
 	if table == 0 {
-		return 0, InternalErrorf("table 0 is no table")
+		return 0, render.InternalErrorf("table 0 is no table")
 	}
 	return table, nil
 }

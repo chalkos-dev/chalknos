@@ -1,4 +1,7 @@
-package router
+// Package vrf removes the VRFs and WireGuard devices that no networkd unit declares, which
+// networkd itself keeps: chalknos vrf prune runs it in chalknos-vrf.service before networkd
+// reloads.
+package vrf
 
 import (
 	"context"
@@ -10,9 +13,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trevex/chalkos/pkg/cli"
-	"github.com/trevex/chalkos/pkg/tool"
+	"github.com/chalkos-dev/chalknos/pkg/kernel"
+	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
+
+// ErrPrune is the error of Prune when a device could not be removed; it names each on stderr.
+var ErrPrune = errors.New("a device could not be removed")
 
 // netdev is what a .netdev unit declares of a VRF or WireGuard device: its kind, name and, for a
 // VRF, its table.
@@ -54,15 +60,16 @@ func readNetdev(data []byte) (netdev, bool) {
 	return d, (d.kind == "vrf" || d.kind == "wireguard") && d.name != ""
 }
 
-// pruneDevices removes each kernel VRF that no .netdev declares with its table, after flushing
+// Prune removes each kernel VRF that no .netdev declares with its table, after flushing
 // the unreachable defaults networkd put in the table, and each WireGuard device no .netdev
 // declares. networkd creates a VRF on reload but neither changes an existing VRF's table nor
 // removes a VRF whose unit went, and keeps a WireGuard device whose unit went, with its keys and
 // peers, which would keep the tunnel up. networkd takes a unit of a name from the first of
-// NetdevDirs that holds one; an empty unit or a link to /dev/null masks those of the later ones.
-func (p *Plugin) pruneDevices(ctx context.Context, stderr io.Writer) error {
+// netdevDirs that holds one; an empty unit or a link to /dev/null masks those of the later ones.
+// links lists the kernel's devices, and run runs ip.
+func Prune(ctx context.Context, run tool.Runner, links func() ([]kernel.Link, error), netdevDirs []string, stderr io.Writer) error {
 	vrfs, wireguards, seen := map[string]string{}, map[string]bool{}, map[string]bool{}
-	for _, dir := range p.NetdevDirs {
+	for _, dir := range netdevDirs {
 		files, _ := filepath.Glob(filepath.Join(dir, "*.netdev"))
 		for _, f := range files {
 			if seen[filepath.Base(f)] {
@@ -81,12 +88,12 @@ func (p *Plugin) pruneDevices(ctx context.Context, stderr io.Writer) error {
 			}
 		}
 	}
-	links, err := p.Links()
+	devices, err := links()
 	if err != nil {
 		return err
 	}
 	var failed []string
-	for _, l := range links {
+	for _, l := range devices {
 		if l.Kind != "vrf" {
 			continue
 		}
@@ -102,90 +109,25 @@ func (p *Plugin) pruneDevices(ctx context.Context, stderr io.Writer) error {
 			{"-6", "route", "flush", "table", table, "exact", "::/0", "type", "unreachable", "proto", "static"},
 			{"link", "delete", l.Name},
 		} {
-			if _, err := tool.Run(ctx, p.run, "ip", args...); err != nil {
+			if _, err := tool.Run(ctx, run, "ip", args...); err != nil {
 				failed = append(failed, l.Name)
 				break
 			}
 		}
 	}
-	for _, l := range links {
+	for _, l := range devices {
 		if l.Kind != "wireguard" || wireguards[l.Name] {
 			continue
 		}
-		if _, err := tool.Run(ctx, p.run, "ip", "link", "delete", l.Name); err != nil {
+		if _, err := tool.Run(ctx, run, "ip", "link", "delete", l.Name); err != nil {
 			failed = append(failed, l.Name)
 		}
 	}
 	for _, name := range failed {
-		fmt.Fprintf(stderr, "chalkd router prune-devices: failed to remove the device %s\n", name)
+		fmt.Fprintf(stderr, "chalknos vrf prune: failed to remove the device %s\n", name)
 	}
 	if len(failed) > 0 {
-		return cli.Status(1)
+		return ErrPrune
 	}
 	return nil
-}
-
-// recordDevice keeps the index of the device of the VRF vrf in <runtimeDir>/<service>-<vrf>.ifindex,
-// where chalkd router services and chalkd's status read it, and fails while the VRF has no
-// device, so that the VRF's instance of a per-VRF service does not start with its sockets bound
-// to none.
-func (p *Plugin) recordDevice(service, vrf, runtimeDir string) error {
-	if runtimeDir == "" {
-		return errors.New("RUNTIME_DIRECTORY is not set; run it as a unit's ExecStartPre= with a RuntimeDirectory=")
-	}
-	data, err := os.ReadFile(filepath.Join(p.NetDir, vrf, "ifindex"))
-	if err != nil {
-		return err
-	}
-	line, _, _ := strings.Cut(string(data), "\n")
-	return os.WriteFile(filepath.Join(runtimeDir, service+"-"+vrf+".ifindex"), []byte(strings.TrimSpace(line)+"\n"), 0o666)
-}
-
-// notReady is the exit status of a readiness probe that asks to be run again.
-const notReady = 75
-
-// resolverVRFsReady succeeds when the VRF of each rendered resolver of a VRF exists with the table
-// its rendered .netdev gives, and fails with status 75 while one does not.
-func (p *Plugin) resolverVRFsReady() error {
-	configs, _ := filepath.Glob(filepath.Join(p.ResolverDir, "unbound-*.conf"))
-	if len(configs) == 0 {
-		return nil
-	}
-	links, err := p.Links()
-	if err != nil {
-		return err
-	}
-	for _, c := range configs {
-		vrf := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(c), "unbound-"), ".conf")
-		f := filepath.Join(p.NetworkdDir, "00-vrf-"+vrf+".netdev")
-		data, err := os.ReadFile(f)
-		if err != nil {
-			return err
-		}
-		table := netdevTable(data)
-		if table == "" {
-			return fmt.Errorf("%s gives the VRF %s no table", f, vrf)
-		}
-		ready := false
-		for _, l := range links {
-			ready = ready || (l.Name == vrf && l.Kind == "vrf" && strconv.FormatUint(uint64(l.Table), 10) == table)
-		}
-		if !ready {
-			return cli.Status(notReady)
-		}
-	}
-	return nil
-}
-
-// netdevTable is the value of each line Table=<value> of a VRF's .netdev as chalkos-render writes
-// it, a line each.
-func netdevTable(data []byte) string {
-	var tables []string
-	for line := range strings.Lines(string(data)) {
-		if v, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "Table="); ok {
-			v, _, _ = strings.Cut(v, "=")
-			tables = append(tables, v)
-		}
-	}
-	return strings.Join(tables, "\n")
 }

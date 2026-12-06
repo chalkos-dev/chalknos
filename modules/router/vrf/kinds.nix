@@ -3,25 +3,21 @@
 # router kinds name a VRF by its document's name; the default VRF, of every link no VRF holds, has
 # no document.
 #
-# CEL's cost limit (docs/reference/extension-runtime.md) allows two nested loops over a config's lists. So
+# CEL's cost limit (chalkos's docs/reference/extension-runtime.md) allows two nested loops over a config's lists. So
 # the rules bind the members of every VRF as a flat list before they loop over them, and match the
 # Network documents' names against one regular expression of the VRFs' members. Checks across
-# documents too costly for CEL live in the validator router (pkg/router/derive) and in the output
-# router-networkd.
+# documents too costly for CEL live in the model of
+# pkg/derive and in the output networkd's renderer.
 {
   chalkosLib,
   lib,
-  routerLib,
+  routerTypes,
 }:
 let
   inherit (lib) types;
-  inherit (chalkosLib.internal) builtin;
-  inherit (chalkosLib.internal.api) groups apiVersions;
-  inherit (routerLib.types) interface interfaceText matchNames;
-  inherit (chalkosLib) cel;
+  inherit (routerTypes) interface interfaceText matchNames;
 
-  # The documents of a router kind in the delivered config, by name.
-  delivered = kind: cel.documents "config" apiVersions.router kind;
+  inherit (routerTypes) delivered;
   # The interfaces and globs of every VRF document, as written.
   members = "documents.map(n, documents[n].spec.interfaces).flatten()";
   # The alternatives of a regular expression that matches a name each of held's names and globs
@@ -41,7 +37,7 @@ let
     ''cel.bind(bgps, ${delivered "BGP"}, cel.bind(families, bgps.map(n, [bgps[n].spec["import"].ipv4, bgps[n].spec["import"].ipv6]).flatten(), cel.bind(importers, bgps.filter(n, bgps[n].spec["import"].ipv4 != null || bgps[n].spec["import"].ipv6 != null).map(n, bgps[n].spec.vrf), cel.bind(imported, families.filter(f, f != null).map(f, f.vrfs).flatten(), ${body}))))'';
 in
 {
-  VRF = builtin groups.router // {
+  VRF = routerTypes.group // {
     multiple = true;
     description = "A VRF of the router: a kernel VRF device of the document's name, its routing table and the links it holds. Other router kinds name it by its name; the default VRF, of every link no VRF holds, has no document.";
     rules = [
@@ -78,8 +74,8 @@ in
         example = 100;
         description = "Routing table of the VRF, which no other VRF uses; not 253, 254 or 255, the kernel's tables of the default VRF. A change creates the VRF anew, which ends the sessions in it.";
       };
-      # An interface or glob is in one VRF, once, compared as written; the validator router
-      # refuses globs whose links overlap.
+      # An interface or glob is in one VRF, once, compared as written; the model refuses globs
+      # whose links overlap.
       interfaces = chalkosLib.mkOption {
         type = types.listOf interface;
         unique.hint = "give each interface one VRF";

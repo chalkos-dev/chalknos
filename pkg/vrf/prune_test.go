@@ -1,4 +1,4 @@
-package router
+package vrf
 
 import (
 	"bytes"
@@ -9,10 +9,20 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trevex/chalkos/pkg/cli"
-	routing "github.com/trevex/chalkos/pkg/router"
-	"github.com/trevex/chalkos/pkg/tool/tooltest"
+	"github.com/chalkos-dev/chalknos/pkg/kernel"
+	"github.com/chalkos-dev/chalkos/pkg/tool/tooltest"
 )
+
+// touch writes data to path, with its directory.
+func touch(t *testing.T, path, data string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // The kind, name and table of a .netdev, with comments, spaces around keys and values, the last of
 // a key winning, and keys of other sections.
@@ -33,13 +43,13 @@ func TestReadNetdev(t *testing.T) {
 	}
 }
 
-// prune-devices removes the VRFs no unit declares with their tables, after their unreachable
+// Prune removes the VRFs no unit declares with their tables, after their unreachable
 // defaults, and the WireGuard devices no unit declares; a unit of an earlier directory, or one it
 // masks, wins. A failed removal fails the run after the others.
 func TestPruneDevices(t *testing.T) {
-	p, r := routerNode(t)
+	r := &tooltest.Runner{}
 	etc, rendered := t.TempDir(), t.TempDir()
-	p.NetdevDirs = []string{etc, rendered, filepath.Join(t.TempDir(), "missing")}
+	dirs := []string{etc, rendered, filepath.Join(t.TempDir(), "missing")}
 	touch(t, filepath.Join(rendered, "00-vrf-keep.netdev"), "[NetDev]\nKind=vrf\nName=keep\n[VRF]\nTable=100\n")
 	touch(t, filepath.Join(rendered, "00-vrf-moved.netdev"), "[NetDev]\nKind=vrf\nName=moved\n[VRF]\nTable=300\n")
 	touch(t, filepath.Join(rendered, "00-vrf-masked.netdev"), "[NetDev]\nKind=vrf\nName=masked\n[VRF]\nTable=600\n")
@@ -48,8 +58,8 @@ func TestPruneDevices(t *testing.T) {
 	if err := os.Symlink(os.DevNull, filepath.Join(etc, "00-vrf-masked.netdev")); err != nil {
 		t.Fatal(err)
 	}
-	p.Links = func() ([]routing.Link, error) {
-		return []routing.Link{
+	links := func() ([]kernel.Link, error) {
+		return []kernel.Link{
 			{Name: "eth0"},
 			{Name: "keep", Kind: "vrf", Table: 100},
 			{Name: "moved", Kind: "vrf", Table: 200},
@@ -63,7 +73,7 @@ func TestPruneDevices(t *testing.T) {
 	}
 	r.Rules = append(r.Rules, tooltest.Rule{Prefix: "ip -6 route flush table 400 ", Err: errors.New("exit status 2")})
 	var stderr bytes.Buffer
-	if err := p.pruneDevices(context.Background(), &stderr); err != cli.Status(1) {
+	if err := Prune(context.Background(), r, links, dirs, &stderr); !errors.Is(err, ErrPrune) {
 		t.Errorf("error %v", err)
 	}
 	want := []string{
@@ -80,64 +90,7 @@ func TestPruneDevices(t *testing.T) {
 	if !slices.Equal(r.Calls, want) {
 		t.Errorf("calls = %q, want %q", r.Calls, want)
 	}
-	if got := stderr.String(); got != "chalkd router prune-devices: failed to remove the device gone\n" {
+	if got := stderr.String(); got != "chalknos vrf prune: failed to remove the device gone\n" {
 		t.Errorf("said %q", got)
-	}
-}
-
-// record-device writes the index of the VRF's device to the unit's runtime directory, and fails
-// without a device or a runtime directory.
-func TestRecordDevice(t *testing.T) {
-	p, _ := routerNode(t)
-	touch(t, filepath.Join(p.NetDir, "access", "ifindex"), "7\n")
-	dir := t.TempDir()
-	if err := p.recordDevice("kea-dhcp4", "access", dir); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := os.ReadFile(filepath.Join(dir, "kea-dhcp4-access.ifindex")); err != nil || string(got) != "7\n" {
-		t.Errorf("record = %q, %v", got, err)
-	}
-	if err := p.recordDevice("kea-dhcp4", "gone", dir); err == nil {
-		t.Error("recorded the device of a VRF without one")
-	}
-	if err := p.recordDevice("kea-dhcp4", "access", ""); err == nil {
-		t.Error("recorded without a runtime directory")
-	}
-}
-
-// resolver-vrfs-ready holds without resolvers of VRFs and once each one's VRF has its rendered
-// table, asks to wait (75) while one does not, and fails without the VRF's unit or table.
-func TestResolverVRFsReady(t *testing.T) {
-	links := []routing.Link{{Name: "guest", Kind: "vrf", Table: 300}, {Name: "iot", Kind: "dummy"}}
-	for name, c := range map[string]struct {
-		vrf, netdev string
-		want        error
-	}{
-		"no resolver of a VRF": {"", "", nil},
-		"ready":                {"guest", "[NetDev]\nKind=vrf\nName=guest\n\n[VRF]\nTable=300\n", nil},
-		"another table":        {"guest", "[NetDev]\nKind=vrf\nName=guest\n\n[VRF]\nTable=301\n", cli.Status(notReady)},
-		"no VRF":               {"iot", "[NetDev]\nKind=vrf\nName=iot\n\n[VRF]\nTable=400\n", cli.Status(notReady)},
-		"no table":             {"guest", "[NetDev]\nKind=vrf\nName=guest\n", errors.New("")},
-		"no unit":              {"guest", "", errors.New("")},
-	} {
-		t.Run(name, func(t *testing.T) {
-			p, _ := routerNode(t)
-			p.NetworkdDir = t.TempDir()
-			p.Links = func() ([]routing.Link, error) { return links, nil }
-			touch(t, filepath.Join(p.ResolverDir, "unbound.conf"), "")
-			if c.vrf != "" {
-				touch(t, filepath.Join(p.ResolverDir, "unbound-"+c.vrf+".conf"), "")
-			}
-			if c.netdev != "" {
-				touch(t, filepath.Join(p.NetworkdDir, "00-vrf-"+c.vrf+".netdev"), c.netdev)
-			}
-			err := p.resolverVRFsReady()
-			switch {
-			case c.want == nil && err != nil, c.want != nil && err == nil:
-				t.Errorf("error %v, want %v", err, c.want)
-			case errors.Is(c.want, cli.Status(notReady)) != errors.Is(err, cli.Status(notReady)):
-				t.Errorf("error %v, want %v", err, c.want)
-			}
-		})
 	}
 }

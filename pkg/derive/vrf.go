@@ -4,12 +4,13 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
 	"maps"
 	"path"
 	"slices"
 	"strings"
 
-	"github.com/trevex/chalkos/pkg/refusals"
+	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )
 
 // The VRF of each link, as networkd puts links in VRFs: by the VRF= of the .network unit it picks
@@ -191,17 +192,17 @@ func vrfLinks(vrfs []Named[VRFSpec], links, wireguards []string, docs []Named[ma
 		// name, which is no interface name, and of table 0, so the guards keep units it cannot
 		// load out of the output.
 		if v.Name == DefaultVRF || len(v.Name) > 15 {
-			return none, InternalErrorf("%s: a VRF is named as its device, in 15 characters at most, and not %s", what, DefaultVRF)
+			return none, render.InternalErrorf("%s: a VRF is named as its device, in 15 characters at most, and not %s", what, DefaultVRF)
 		}
 		if v.Spec.Table == 0 {
-			return none, InternalErrorf("%s: table 0 is no table of a VRF", what)
+			return none, render.InternalErrorf("%s: table 0 is no table of a VRF", what)
 		}
 		if slices.Contains(links, v.Name) {
 			errs = append(errs, refusals.Errorf("VRF", v.Name, "metadata.name", "a Network document names the link %s, the VRF's device", v.Name))
 		}
 		for j, i := range v.Spec.Interfaces {
 			if !InterfaceName.MatchString(i) {
-				return none, InternalErrorf("%s: %q is no interface name or glob", what, i)
+				return none, render.InternalErrorf("%s: %q is no interface name or glob", what, i)
 			}
 			members = append(members, Member{VRF: v.Name, Glob: i, Text: i, Path: fmt.Sprintf("spec.interfaces[%d]", j)})
 		}
@@ -308,13 +309,13 @@ func networkUnits(vrfs []Named[VRFSpec], networks []Named[map[string]any]) ([]Un
 // empty value resets a key, as systemd reads it, so a key whose last value is empty is not given.
 func otherMatchKeys(spec map[string]any) bool {
 	given := map[string]bool{}
-	for _, s := range OneOrMany(spec["match"]) {
+	for _, s := range render.OneOrMany(spec["match"]) {
 		section, _ := s.(map[string]any)
 		for k, v := range section {
 			if k == "name" {
 				continue
 			}
-			for _, value := range OneOrMany(v) {
+			for _, value := range render.OneOrMany(v) {
 				if value == nil {
 					continue
 				}
@@ -538,10 +539,10 @@ func vrfList(vrfs []string) string {
 // it, as systemd reads it.
 func NetworkVRF(name string, spec map[string]any) (string, string, error) {
 	vrf, at := "", ""
-	for si, s := range OneOrMany(spec["network"]) {
+	for si, s := range render.OneOrMany(spec["network"]) {
 		section, _ := s.(map[string]any)
-		values := ItemPath("spec.network", spec["network"], si) + ".vrf"
-		for vi, v := range OneOrMany(section["vrf"]) {
+		values := render.ItemPath("spec.network", spec["network"], si) + ".vrf"
+		for vi, v := range render.OneOrMany(section["vrf"]) {
 			if v == nil {
 				continue
 			}
@@ -551,9 +552,9 @@ func NetworkVRF(name string, spec map[string]any) (string, string, error) {
 			}
 			value, ok := v.(string)
 			if !ok || !PlainInterface.MatchString(value) || vrf != "" && value != vrf {
-				return "", "", refusals.Errorf("Network", name, ItemPath(values, section["vrf"], vi), "VRF= names one VRF by its name, not %q", fmt.Sprint(v))
+				return "", "", refusals.Errorf("Network", name, render.ItemPath(values, section["vrf"], vi), "VRF= names one VRF by its name, not %q", fmt.Sprint(v))
 			}
-			vrf, at = value, ItemPath(values, section["vrf"], vi)
+			vrf, at = value, render.ItemPath(values, section["vrf"], vi)
 		}
 	}
 	return vrf, at, nil

@@ -1,38 +1,46 @@
-package main
+package render
 
 import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
-	"github.com/trevex/chalkos/pkg/refusals"
-	"github.com/trevex/chalkos/pkg/router/derive"
+	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalkos/pkg/outputs/networkd"
+	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
+	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )
 
-// renderRouterNetworkd renders the networkd documents like renderNetworkd, plus the units of VRFs,
-// NAT64 links, WireGuard interfaces and policy routes.
-func renderRouterNetworkd(schemas string, in map[string]any, out string) error {
-	byKind := documents(in)
-	d, err := derive.Build(byKind)
+// RouterNetworkd renders the networkd documents of in to out as chalkos's own networkd output does,
+// with chalkos's renderer and the networkd schemas of the directory schemas, plus the units of the
+// VRFs and of policy routing: it adds them to the documents before they are rendered.
+func RouterNetworkd(schemas string, in derive.Input, out string) error {
+	d, err := derive.Build(in)
 	if err != nil {
 		return err
+	}
+	byKind := make(map[string]any, len(in.Documents))
+	for kind, docs := range in.Documents {
+		byKind[kind] = docs
 	}
 	docs, err := withVRFUnits(d.VRFs, d.Membership.Networks, byKind)
 	if err != nil {
 		return err
 	}
-	if docs, err = withNAT64Units(d, byKind, docs); err != nil {
-		return err
-	}
-	if docs, err = withWireGuardUnits(d, byKind, docs); err != nil {
-		return err
-	}
 	if docs, err = withPolicyRoutes(d, docs); err != nil {
 		return err
 	}
-	return renderNetworkd(schemas, map[string]any{"node": in["node"], "documents": docs}, out)
+	units, err := networkd.Render(schemas, docs)
+	if err != nil {
+		return err
+	}
+	return units.Write(out)
 }
+
+// number is n as a JSON number, as the renderer's input holds numbers.
+func number[N uint32 | int](n N) json.Number { return json.Number(strconv.FormatUint(uint64(n), 10)) }
 
 // withVRFUnits is byKind with each VRF's 00-vrf-<name>.netdev, of Kind=vrf and the VRF's table, and
 // 00-vrf-<name>.network, which brings the device up, leaves it out of the online state and ends the
@@ -47,7 +55,7 @@ func withVRFUnits(vrfs []derive.Named[derive.VRFSpec], networks map[string]strin
 		docs, _ := byKind[kind].([]any)
 		for _, d := range docs {
 			doc, _ := d.(map[string]any)
-			name, err := derive.DocumentName(kind, doc)
+			name, err := render.DocumentName(kind, doc)
 			if err != nil {
 				return nil, err
 			}
@@ -64,7 +72,7 @@ func withVRFUnits(vrfs []derive.Named[derive.VRFSpec], networks map[string]strin
 	netdevs, docs = slices.Clone(netdevs), slices.Clone(docs)
 	for i, d := range docs {
 		doc, _ := d.(map[string]any)
-		name, _ := derive.DocumentName("Network", doc)
+		name, _ := render.DocumentName("Network", doc)
 		spec, _ := doc["spec"].(map[string]any)
 		own, _, _ := derive.NetworkVRF(name, spec)
 		if vrf, ok := networks[name]; ok && own != vrf {
@@ -88,53 +96,6 @@ func withVRFUnits(vrfs []derive.Named[derive.VRFSpec], networks map[string]strin
 		out = map[string]any{}
 	}
 	out["NetDev"], out["Network"] = netdevs, docs
-	return out, nil
-}
-
-// withNAT64Units is docs with a Network 00-n64-<name> per NAT64 that leaves the link n64-<name>
-// unmanaged: chalkos-nat64 configures it, and networkd would drop its addresses and routes. It
-// refuses a Network of such a unit's name or that networkd may pick for the link first, and a
-// NetDev that creates a device of the link's name.
-func withNAT64Units(d derive.Model, byKind, docs map[string]any) (map[string]any, error) {
-	if len(d.NAT64) == 0 {
-		return docs, nil
-	}
-	units, err := d.Units()
-	if err != nil {
-		return nil, err
-	}
-	networks, _ := docs["Network"].([]any)
-	networks = slices.Clone(networks)
-	for _, n := range d.NAT64 {
-		link, unit := derive.NAT64LinkPrefix+n.Name, nat64UnitPrefix+n.Name
-		// The NAT64's rules keep its name to 11 characters, so the link's name is an interface's.
-		if !derive.PlainInterface.MatchString(link) {
-			return nil, derive.InternalErrorf("NAT64 %s: its link %s is no interface name of 15 characters", n.Name, link)
-		}
-		if documentNamed(byKind, "Network", unit) {
-			return nil, refusals.Errorf("Network", unit, "metadata.name", "Network %s takes the name of NAT64 %s's unit; rename the document", unit, n.Name)
-		}
-		if name, _, at, ok := netDevCreating(byKind, func(device string) bool { return device == link }); ok {
-			return nil, refusals.Errorf("NetDev", name, at, "NetDev %s creates the device %s, the link of NAT64 %s; give the device another name", name, link, n.Name)
-		}
-		units = append(units, derive.Unit{Name: unit, Match: derive.NameMatch{Words: []derive.NameWord{{Glob: link, Text: link}}}, Device: true})
-		networks = append(networks, map[string]any{"metadata": map[string]any{"name": unit}, "spec": map[string]any{
-			"match": map[string]any{"name": link},
-			"link":  map[string]any{"unmanaged": "yes"},
-		}})
-	}
-	derive.SortUnits(units)
-	for _, n := range d.NAT64 {
-		link, own := derive.NAT64LinkPrefix+n.Name, nat64UnitPrefix+n.Name
-		if u := derive.Candidates(units, link)[0]; u.Name != own {
-			if u.Narrowed {
-				return nil, refusals.Errorf("Network", u.Name, "metadata.name", "Network %s may match the link %s of NAT64 %s before %s, should its other [Match] keys match it; rename it to sort after %s", u.Name, link, n.Name, own, own)
-			}
-			return nil, refusals.Errorf("Network", u.Name, "metadata.name", "Network %s matches the link %s of NAT64 %s before %s; rename it to sort after %s", u.Name, link, n.Name, own, own)
-		}
-	}
-	out := maps.Clone(docs)
-	out["Network"] = networks
 	return out, nil
 }
 
@@ -190,7 +151,7 @@ func withNetworkVRF(doc map[string]any, vrf string) map[string]any {
 		section = map[string]any{}
 	}
 	if old := section["vrf"]; old != nil {
-		section["vrf"] = append(slices.Clone(derive.OneOrMany(old)), vrf)
+		section["vrf"] = append(slices.Clone(render.OneOrMany(old)), vrf)
 	} else {
 		section["vrf"] = vrf
 	}
@@ -210,7 +171,7 @@ func documentNamed(byKind map[string]any, kind, name string) bool {
 	docs, _ := byKind[kind].([]any)
 	return slices.ContainsFunc(docs, func(d any) bool {
 		doc, _ := d.(map[string]any)
-		n, _ := derive.DocumentName(kind, doc)
+		n, _ := render.DocumentName(kind, doc)
 		return n == name
 	})
 }
@@ -221,13 +182,13 @@ func netDevCreating(byKind map[string]any, is func(device string) bool) (doc, de
 	netdevs, _ := byKind["NetDev"].([]any)
 	for _, d := range netdevs {
 		m, _ := d.(map[string]any)
-		name, _ := derive.DocumentName("NetDev", m)
+		name, _ := render.DocumentName("NetDev", m)
 		spec, _ := m["spec"].(map[string]any)
-		for si, s := range derive.OneOrMany(spec["netDev"]) {
+		for si, s := range render.OneOrMany(spec["netDev"]) {
 			section, _ := s.(map[string]any)
-			for ni, n := range derive.OneOrMany(section["name"]) {
+			for ni, n := range render.OneOrMany(section["name"]) {
 				if device, _ := n.(string); is(device) {
-					return name, device, derive.ItemPath(derive.ItemPath("spec.netDev", spec["netDev"], si)+".name", section["name"], ni), true
+					return name, device, render.ItemPath(render.ItemPath("spec.netDev", spec["netDev"], si)+".name", section["name"], ni), true
 				}
 			}
 		}

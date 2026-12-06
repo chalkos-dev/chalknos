@@ -4,24 +4,22 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/trevex/chalkos/pkg/router/derive/derivetest"
 )
 
 // The links of the Network documents are in the VRF whose document or whose Network's own VRF=
 // holds them; the Networks are in the VRF of the links they are first to match.
 func TestVRFLinks(t *testing.T) {
-	byKind := map[string]any{"Network": []any{
-		derivetest.Doc(t, "Network", "10-swp", `{"match": {"name": "swp1 swp2"}}`),
-		derivetest.Doc(t, "Network", "20-swp", `{"match": {"name": "swp*"}}`),
-		derivetest.Doc(t, "Network", "30-eth1", `{"match": {"name": "eth1"}, "network": {"vrf": "blue"}}`),
-		derivetest.Doc(t, "Network", "40-eth0", `{"match": {"name": "eth0"}}`),
+	byKind := map[string][]any{"Network": {
+		doc(t, "Network", "10-swp", `{"match": {"name": "swp1 swp2"}}`),
+		doc(t, "Network", "20-swp", `{"match": {"name": "swp*"}}`),
+		doc(t, "Network", "30-eth1", `{"match": {"name": "eth1"}, "network": {"vrf": "blue"}}`),
+		doc(t, "Network", "40-eth0", `{"match": {"name": "eth0"}}`),
 	}}
-	docs, err := networkDocs(byKind)
+	docs, err := networkDocs(inputOf(byKind))
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := vrfLinks([]Named[VRFSpec]{{"tenant", VRFSpec{Table: 100, Interfaces: []string{"swp*"}}}}, networkLinks(docs), nil, docs)
+	got, err := vrfLinks([]Named[VRFSpec]{{Name: "tenant", Spec: VRFSpec{Table: 100, Interfaces: []string{"swp*"}}}}, networkLinks(docs), nil, docs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,16 +37,16 @@ func TestVRFLinks(t *testing.T) {
 // keys may not match leaves open unless a Network that matches the link by Name= alone follows.
 func TestLinkVRFNarrowed(t *testing.T) {
 	mac := `, "macAddress": "02:00:00:00:00:01"`
-	byKind := map[string]any{"Network": []any{
-		derivetest.Doc(t, "Network", "10-swp", `{"match": {"name": "swp1 swp2"`+mac+`}}`),
-		derivetest.Doc(t, "Network", "20-swp2", `{"match": {"name": "swp2"}}`),
-		derivetest.Doc(t, "Network", "30-eth", `{"match": {"name": "eth0"`+mac+`}}`),
+	byKind := map[string][]any{"Network": {
+		doc(t, "Network", "10-swp", `{"match": {"name": "swp1 swp2"`+mac+`}}`),
+		doc(t, "Network", "20-swp2", `{"match": {"name": "swp2"}}`),
+		doc(t, "Network", "30-eth", `{"match": {"name": "eth0"`+mac+`}}`),
 	}}
-	docs, err := networkDocs(byKind)
+	docs, err := networkDocs(inputOf(byKind))
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := vrfLinks([]Named[VRFSpec]{{"tenant", VRFSpec{Table: 100, Interfaces: []string{"swp*"}}}}, networkLinks(docs), nil, docs)
+	m, err := vrfLinks([]Named[VRFSpec]{{Name: "tenant", Spec: VRFSpec{Table: 100, Interfaces: []string{"swp*"}}}}, networkLinks(docs), nil, docs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,8 +89,8 @@ func TestOtherMatchKeys(t *testing.T) {
 // links, a VRF device a Network matches first and a VRF named as a link. They guard, with an
 // internal error, names and tables networkd would not load and values that would add to a unit.
 func TestVRFLinkRefusals(t *testing.T) {
-	vrf := func(name, spec string) any { return derivetest.RouterDoc(t, "VRF", name, spec) }
-	net := func(name, spec string) any { return derivetest.Doc(t, "Network", name, spec) }
+	vrf := func(name, spec string) any { return routerDoc(t, "VRF", name, spec) }
+	net := func(name, spec string) any { return doc(t, "Network", name, spec) }
 	link := func(name string) any { return net("20-"+name, `{"match": {"name": "`+name+`"}}`) }
 	for name, c := range map[string]struct {
 		docs map[string][]any

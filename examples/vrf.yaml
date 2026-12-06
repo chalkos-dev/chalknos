@@ -6,11 +6,9 @@
 # through a policy, so that it routes them, but no FirewallPolicy forwards between its zone mgmt
 # and tenant. guest holds a guest LAN on eth3 and its own uplink on eth4, with the addresses of
 # eth0 and of eth1 and a default route through the uplink's gateway; its conntrack zone keeps its
-# connections apart from theirs, and it masquerades and forwards a port of its own. Its IPv6-only
-# guests reach the IPv4 internet through guest's own NAT64, which leaves from the uplink's
-# address, and ask guest's own resolver, with DNS64. The default VRF keeps the management link
-# eth0 and the node API.
-apiVersion: router.chalkos.dev/v1alpha1
+# connections apart from theirs, and it masquerades and forwards a port of its own. The default
+# VRF keeps the management link eth0 and the node API.
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
@@ -51,22 +49,22 @@ spec:
   match: {name: eth4}
   network: {address: [203.0.113.1/24], gateway: [203.0.113.254], ipv6AcceptRA: false}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: internet}
 spec: {table: 100, interfaces: [eth1]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: tenant}
 spec: {table: 200, interfaces: [eth2, "swp*"]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: guest}
 spec: {table: 300, interfaces: [eth3, eth4], conntrackZone: 1}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: bgp}
 spec:
@@ -75,7 +73,7 @@ spec:
   import:
     ipv6: {vrfs: [tenant], policy: from-tenant}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: internet}
 spec:
@@ -86,7 +84,7 @@ spec:
   import:
     ipv4: {vrfs: [tenant]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: tenant}
 spec:
@@ -97,7 +95,7 @@ spec:
   import:
     ipv4: {vrfs: [internet]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: transit}
 spec:
@@ -106,20 +104,20 @@ spec:
   remoteAS: 64496
   families: {ipv4: {export: to-transit}}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: internet}
 spec:
   family: ipv4
   entries: [{prefix: 198.51.100.0/24}]
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: to-transit}
 spec:
   terms: [{match: {prefixList: internet}, then: {action: accept}}]
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: leaves}
 spec:
@@ -130,45 +128,45 @@ spec:
   extendedNextHop: true
   families: {ipv4: {}, ipv6: {}}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: tenant}
 spec:
   family: ipv6
   entries: [{prefix: "2001:db8:100::/40", le: 64}]
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: from-tenant}
 spec:
   terms: [{match: {prefixList: tenant}, then: {action: accept}}]
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: mgmt}
 spec: {interfaces: [eth0]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: internet}
 spec: {vrfs: [internet]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: tenant}
 spec: {vrfs: [tenant]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: guest-lan}
 spec: {interfaces: [eth3]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: guest-wan}
 spec: {interfaces: [eth4]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: mgmt-local}
 spec:
@@ -176,36 +174,36 @@ spec:
   to: local
   rules: [{protocol: tcp, destinationPorts: [22], action: accept}]
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: internet-local}
 spec: {from: internet, to: local}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: tenant-internet}
 spec: {from: tenant, to: internet, default: accept}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: guest-out}
 spec: {from: guest-lan, to: guest-wan, default: accept}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: NATRule
 metadata: {name: internet-out}
 spec:
   type: masquerade
   out: {zone: internet}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: NATRule
 metadata: {name: guest-out}
 spec:
   type: masquerade
   out: {zone: guest-wan}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: NATRule
 metadata: {name: guest-web}
 spec:
@@ -213,17 +211,3 @@ spec:
   in: {zone: guest-wan}
   match: {protocol: tcp, destinationPorts: [8080]}
   to: {address: 192.0.2.10, port: 80}
----
-apiVersion: router.chalkos.dev/v1alpha1
-kind: NAT64
-metadata: {name: guest}
-spec: {vrf: guest}
----
-apiVersion: router.chalkos.dev/v1alpha1
-kind: Resolver
-metadata: {name: guest}
-spec:
-  vrf: guest
-  listen: ["2001:db8:3::1"]
-  allow: ["2001:db8:3::/64"]
-  dns64: {prefix: "64:ff9b::/96", synthesizeAll: true}

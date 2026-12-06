@@ -1,4 +1,4 @@
-package main
+package render
 
 import (
 	"cmp"
@@ -9,8 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trevex/chalkos/pkg/refusals"
-	"github.com/trevex/chalkos/pkg/router/derive"
+	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
+	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )
 
 // Policy routing: the PolicyRoute documents' rules mark the packets they match in the chain
@@ -52,7 +53,7 @@ func policyTargets(d derive.Model, t derive.PolicyTables) ([]routeTarget, error)
 		for i, r := range p.Spec.Rules {
 			table, err := t.Table(r)
 			if err != nil {
-				return nil, derive.Within(fmt.Sprintf("PolicyRoute %s rule %d", p.Name, i+1), err)
+				return nil, render.Within(fmt.Sprintf("PolicyRoute %s rule %d", p.Name, i+1), err)
 			}
 			if !tables[table] && len(tables) == 255 && pastRule < 0 {
 				past, pastRule = p.Name, i
@@ -103,11 +104,11 @@ func (f *firewall) policyLines(d derive.Model) ([]string, error) {
 			what := fmt.Sprintf("PolicyRoute %s rule %d", p.Name, i+1)
 			matches, err := f.policyMatches(r)
 			if err != nil {
-				return nil, derive.Within(what, err)
+				return nil, render.Within(what, err)
 			}
 			table, err := f.tables.Table(r)
 			if err != nil {
-				return nil, derive.Within(what, err)
+				return nil, render.Within(what, err)
 			}
 			mark := markOf(f.targets, table)
 			set := fmt.Sprintf("counter meta mark set meta mark & 0x%08x | 0x%08x return comment %q", ^uint32(policyMarkMask), mark, fmt.Sprintf("%s %d", p.Name, i+1))
@@ -129,12 +130,12 @@ func (f *firewall) policyHead(p derive.Named[derive.PolicyRouteSpec]) (string, e
 	case in == nil:
 		return "", nil
 	case in.Zone != nil:
-		z, err := derive.MustGet(f.zones, "FirewallZone", *in.Zone)
+		z, err := render.MustGet(f.zones, "FirewallZone", *in.Zone)
 		if err != nil {
-			return "", derive.Within(what, err)
+			return "", render.Within(what, err)
 		}
 		if len(z.links) == 0 {
-			return "", derive.InternalErrorf("%s: the zone %s holds no link", what, *in.Zone)
+			return "", render.InternalErrorf("%s: the zone %s holds no link", what, *in.Zone)
 		}
 		return "iifname " + interfaceSet(z.links), nil
 	default:
@@ -153,7 +154,7 @@ func (f *firewall) policyMatches(r derive.PolicyRule) ([]string, error) {
 	m := r.Match
 	fr := derive.FirewallRule{TrafficMatch: m.TrafficMatch}
 	if name := r.To.NextHop; name != nil {
-		h, err := derive.MustGet(f.tables.NextHops, "NextHop", *name)
+		h, err := render.MustGet(f.tables.NextHops, "NextHop", *name)
 		if err != nil {
 			return nil, err
 		}
@@ -218,7 +219,7 @@ func withPolicyRoutes(d derive.Model, docs map[string]any) (map[string]any, erro
 		}
 		for i, n := range networks {
 			doc, _ := n.(map[string]any)
-			if got, _ := derive.DocumentName("Network", doc); got == name {
+			if got, _ := render.DocumentName("Network", doc); got == name {
 				networks[i] = withSections(doc, key, sections)
 				return
 			}
@@ -238,7 +239,7 @@ func withPolicyRoutes(d derive.Model, docs map[string]any) (map[string]any, erro
 	}
 	lo, err := loNetwork(units)
 	if err != nil {
-		return nil, derive.Within(policyDocuments(d), err)
+		return nil, render.Within(policyDocuments(d), err)
 	}
 	if lo == "" {
 		spec := map[string]any{"match": map[string]any{"name": "lo"}}
@@ -256,7 +257,7 @@ func withPolicyRoutes(d derive.Model, docs map[string]any) (map[string]any, erro
 	for _, h := range tables.Hops {
 		link, err := soleNetwork(units, h.Link, "NextHop", h.Name, "spec.interface")
 		if err != nil {
-			return nil, derive.Within("NextHop "+h.Name, err)
+			return nil, render.Within("NextHop "+h.Name, err)
 		}
 		if link == "" {
 			return nil, refusals.Errorf("NextHop", h.Name, "spec.interface", "NextHop %s is on %s, which no Network document names; give the link one, which gets the next hop's route", h.Name, h.Link)
@@ -349,7 +350,7 @@ func withSections(doc map[string]any, key string, sections []any) map[string]any
 	}
 	var have []any
 	if v, ok := spec[key]; ok && v != nil {
-		have = slices.Clone(derive.OneOrMany(v))
+		have = slices.Clone(render.OneOrMany(v))
 	}
 	spec[key] = append(have, sections...)
 	out := maps.Clone(doc)

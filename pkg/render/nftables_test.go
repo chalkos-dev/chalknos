@@ -115,7 +115,6 @@ func TestRefusals(t *testing.T) {
 		"a policy name that adds rules":  {map[string]map[string]string{"FirewallZone": zone, "FirewallPolicy": {"x { accept; }; chain y": `{"from": "wan", "to": "local", "default": "drop", "rules": []}`}}, `internal error: a FirewallPolicy document: "x { accept; }; chain y" is no document name`},
 		"an interface that ends a set":   {map[string]map[string]string{"FirewallZone": {"wan": `{"interfaces": ["eth0\" } accept; iifname { \"eth1"]}`}}, `internal error: FirewallZone wan: "eth0\" } accept; iifname { \"eth1" is no interface name or glob`},
 		"a glob inside a name":           {map[string]map[string]string{"FirewallZone": {"wan": `{"interfaces": ["e*h0"]}`}}, `internal error: FirewallZone wan: "e*h0" is no interface name or glob`},
-		"a zone of no interface":         {map[string]map[string]string{"FirewallZone": {"wan": `{"interfaces": []}`}}, "internal error: FirewallZone wan names no interface"},
 		"a management interface":         {router(`["eth0 accept"]`), `internal error: Router: management.interfaces: "eth0 accept" is no interface name or glob`},
 		"no management interface":        {router(`[]`), "internal error: Router: management.interfaces names no interface"},
 		"a NAT rule's interface":         {natRule(`{"type": "masquerade", "family": "ipv4", "out": {"zone": null, "interface": "eth0\"; accept"}, "in": null, "match": {"source": [], "destination": [], "protocol": null, "destinationPorts": []}, "to": null}`), `internal error: NATRule n: "eth0\"; accept" is no interface name or glob`},

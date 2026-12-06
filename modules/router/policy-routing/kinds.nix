@@ -2,20 +2,18 @@
 # what they match to a VRF, a table or a next hop, and the NextHop documents, which the outputs
 # router-nftables and networkd render (default.nix).
 #
-# CEL's cost limit (docs/reference/extension-runtime.md) allows two nested loops over a config's lists. So a
+# CEL's cost limit (chalkos's docs/reference/extension-runtime.md) allows two nested loops over a config's lists. So a
 # rule over a policy route's rules sits on spec.rules, where document() looks up a rule's AddressSet
 # or NextHop at a constant cost.
 {
   chalkosLib,
   lib,
-  routerLib,
+  routerTypes,
 }:
 let
   inherit (lib) mkOption types;
-  inherit (chalkosLib.internal) builtin;
-  inherit (chalkosLib.internal.api) groups;
   inherit (chalkosLib.types) ref;
-  inherit (routerLib.types)
+  inherit (routerTypes)
     interface
     interfaceText
     interfaceName
@@ -109,7 +107,7 @@ let
   };
 in
 {
-  PolicyRoute = builtin groups.router // {
+  PolicyRoute = routerTypes.group // {
     multiple = true;
     description = "Policy routing of the router: rules that send the forwarded traffic they match, coming in on a zone's links, on interfaces or on any link, to a VRF's routing table, another table or a next hop, whatever its destination's route. The first rule that matches decides; documents apply in the order of their names.";
     rules = [
@@ -195,7 +193,7 @@ in
     };
   };
 
-  NextHop = builtin groups.router // {
+  NextHop = routerTypes.group // {
     multiple = true;
     description = "A next hop of policy routing: the router at an address on one of the node's links, and a routing table of its own that holds a default route through it and an unreachable default route after it, so that the traffic is dropped while the link is down. PolicyRoute rules name it in `to.nextHop`; the rules that name one NextHop share its table, its route and its mark.";
     spec = {

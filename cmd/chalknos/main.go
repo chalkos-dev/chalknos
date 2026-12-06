@@ -4,11 +4,16 @@
 //	chalknos render router-nftables PORT
 //	chalknos render router-nftables-fallback PORT
 //	chalknos render frr
+//	chalknos render networkd SCHEMAS
 //	chalknos firewall load RULESET FALLBACK
+//	chalknos vrf prune NETDEVDIR...
 //
 // render renders an output from the documents on standard input into the directory $OUT; PORT is
 // chalkd's TCP port, which the firewall accepts on the management interfaces. firewall load loads
-// the rendered ruleset, or the fallback when there is none or nft refuses it.
+// the rendered ruleset, or the fallback when there is none or nft refuses it. render networkd
+// renders the networkd units with the VRFs' and the policy routes' own, with the networkd schemas
+// of the directory SCHEMAS. vrf prune removes the VRFs and WireGuard devices that no .netdev of
+// the NETDEVDIRs, in networkd's order, declares.
 package main
 
 import (
@@ -19,7 +24,9 @@ import (
 
 	"github.com/chalkos-dev/chalknos/pkg/derive"
 	"github.com/chalkos-dev/chalknos/pkg/firewall"
+	"github.com/chalkos-dev/chalknos/pkg/kernel"
 	"github.com/chalkos-dev/chalknos/pkg/render"
+	"github.com/chalkos-dev/chalknos/pkg/vrf"
 	"github.com/chalkos-dev/chalkos/pkg/refusals"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
@@ -29,7 +36,9 @@ const usage = `usage:
   chalknos render router-nftables PORT
   chalknos render router-nftables-fallback PORT
   chalknos render frr
-  chalknos firewall load RULESET FALLBACK`
+  chalknos render networkd SCHEMAS
+  chalknos firewall load RULESET FALLBACK
+  chalknos vrf prune NETDEVDIR...`
 
 // renderers are the outputs chalknos render writes, by name, with their arguments.
 var renderers = map[string]func(args []string, in derive.Input, out string) error{
@@ -47,6 +56,12 @@ var renderers = map[string]func(args []string, in derive.Input, out string) erro
 		return render.FRR(in, out)
 	},
 	"router-nftables-fallback": nftables(true),
+	"networkd": func(args []string, in derive.Input, out string) error {
+		if len(args) != 1 {
+			return fmt.Errorf("%s", usage)
+		}
+		return render.RouterNetworkd(args[0], in, out)
+	},
 }
 
 // nftables renders the ruleset, closed for the fallback, which forwards nothing.
@@ -96,6 +111,8 @@ func run(args []string) error {
 		return renderOutput(args[1], args[2:])
 	case len(args) == 4 && args[0] == "firewall" && args[1] == "load":
 		return firewall.Load(context.Background(), tool.ExecRunner{}, args[2], args[3], os.Stderr)
+	case len(args) >= 3 && args[0] == "vrf" && args[1] == "prune":
+		return vrf.Prune(context.Background(), tool.ExecRunner{}, kernel.Links, args[2:], os.Stderr)
 	}
 	return fmt.Errorf("%s", usage)
 }

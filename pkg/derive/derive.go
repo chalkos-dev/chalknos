@@ -5,8 +5,10 @@ package derive
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"reflect"
 	"regexp"
+	"slices"
 
 	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
 	"github.com/chalkos-dev/chalkos/pkg/refusals"
@@ -27,7 +29,10 @@ type Input struct {
 // Read decodes a renderer's input from r.
 func Read(r io.Reader) (Input, error) {
 	var in Input
-	if err := json.NewDecoder(r).Decode(&in); err != nil {
+	// Numbers stay exact, as chalkos's networkd renderer takes them.
+	dec := json.NewDecoder(r)
+	dec.UseNumber()
+	if err := dec.Decode(&in); err != nil {
 		return Input{}, render.InternalErrorf("the input: %w", err)
 	}
 	return in, nil
@@ -51,8 +56,15 @@ type Model struct {
 	// Communities are the CommunityList documents and RoutingPolicies the RoutingPolicy ones.
 	Communities     []Named[CommunityListSpec]
 	RoutingPolicies []Named[RoutingPolicySpec]
+	VRFs            []Named[VRFSpec]
+	PolicyRoutes    []Named[PolicyRouteSpec]
+	NextHops        []Named[NextHopSpec]
 	// Links are the interface names the Network documents' [Match] sections name, sorted.
 	Links []string
+	// Membership is the VRF of the links of Links and of the Network documents.
+	Membership Membership
+	// networkDocs are the Network documents in the input's order, which Units reads.
+	networkDocs []Named[map[string]any]
 }
 
 // Build decodes the router kinds' documents of in, and reads the links of its Network documents.
@@ -89,12 +101,21 @@ func Build(in Input) (Model, error) {
 	if m.RoutingPolicies, err = decodeKind[RoutingPolicySpec](in, "RoutingPolicy"); err != nil {
 		return m, err
 	}
-	networks, err := networkDocs(in)
-	if err != nil {
+	if m.VRFs, err = decodeKind[VRFSpec](in, "VRF"); err != nil {
 		return m, err
 	}
-	m.Links = networkLinks(networks)
-	return m, nil
+	if m.PolicyRoutes, err = decodeKind[PolicyRouteSpec](in, "PolicyRoute"); err != nil {
+		return m, err
+	}
+	if m.NextHops, err = decodeKind[NextHopSpec](in, "NextHop"); err != nil {
+		return m, err
+	}
+	if m.networkDocs, err = networkDocs(in); err != nil {
+		return m, err
+	}
+	m.Links = networkLinks(m.networkDocs)
+	m.Membership, err = vrfLinks(m.VRFs, m.Links, nil, m.networkDocs)
+	return m, err
 }
 
 // decodeKind decodes the documents of kind. The schemas give each field the type of its Go field,
@@ -145,6 +166,39 @@ func DefaultRouter() RouterSpec {
 	r.Forwarding.IPv4, r.Forwarding.IPv6 = true, true
 	r.RPFilter, r.ECMPHash = "loose", "l4"
 	return r
+}
+
+// VRFOf is the VRF a document's vrf names: its name, which is default for the default VRF, or the
+// default VRF's when the input leaves it out.
+func VRFOf(v *string) string {
+	if v == nil {
+		return DefaultVRF
+	}
+	return *v
+}
+
+// VRFName is the VRF a document's vrf names, as VRFOf reads it, for an output that writes it in
+// a file's or a socket's name or unquoted in its config. It guards, with an internal error, a
+// name that is no interface's: a VRF document's name holds the characters Build takes alone.
+func VRFName(v *string) (string, error) {
+	vrf := VRFOf(v)
+	if !PlainInterface.MatchString(vrf) {
+		return "", render.InternalErrorf("the VRF %q is no VRF's name", vrf)
+	}
+	return vrf, nil
+}
+
+// Devices are the VRFs' devices, sorted: those of the VRF documents and of the Networks' own
+// VRF=.
+func (m Model) Devices() []string {
+	devices := map[string]bool{}
+	for _, v := range m.VRFs {
+		devices[v.Name] = true
+	}
+	for _, mem := range m.Membership.Members {
+		devices[mem.VRF] = true
+	}
+	return slices.Sorted(maps.Keys(devices))
 }
 
 // InterfaceName is an interface's name, or a glob of names: a prefix and `*`, the one wildcard

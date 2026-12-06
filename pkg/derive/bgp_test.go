@@ -66,7 +66,7 @@ func TestSessionRefusals(t *testing.T) {
 		want string
 	}{
 		"two peers of one session": {map[string]map[string]string{"BGPPeer": {"a": peer(`"interface": "eth1"`), "b": peer(`"interface": "eth1"`)}},
-			"both name eth1; give each session one peer"},
+			"both name eth1 in the VRF default; give each session one peer"},
 		"listen ranges that overlap": {map[string]map[string]string{"BGPPeer": {"a": peer(`"listen": {"range": "2001:db8:1::/64"}`), "b": peer(`"listen": {"range": "2001:db8:1::/48"}`)}},
 			"spec.listen.range: the listen range"},
 		"a link that reads as an address": {map[string]map[string]string{"BGPPeer": {"a": peer(`"interfaces": ["*"]`)}, "Network": {"n": `{"match": {"name": "192.0.2.10"}}`}},
