@@ -11,6 +11,9 @@
 //	chalknos vrf record-device SERVICE VRF
 //	chalknos services NAME DIR [stop]
 //	chalknos resolver vrfs-ready RESOLVERDIR NETWORKDDIR
+//	chalknos render jool
+//	chalknos nat64 apply DIR [stop]
+//	chalknos diag nat64-sessions JOOL INSTANCE
 //
 // render renders an output from the documents on standard input into the directory $OUT; PORT is
 // chalkd's TCP port, which the firewall accepts on the management interfaces. firewall load loads
@@ -21,7 +24,9 @@
 // device in the unit's $RUNTIME_DIRECTORY, as a per-VRF service's ExecStartPre=. services runs the
 // instances of the per-VRF service NAME, one per VRF of the configs its output rendered into DIR,
 // and stops them all with stop. resolver vrfs-ready exits with 75 while a VRF of a resolver of
-// RESOLVERDIR lacks the table its .netdev of NETWORKDDIR gives.
+// RESOLVERDIR lacks the table its .netdev of NETWORKDDIR gives. nat64 apply brings Jool's
+// instances, their namespaces and links and the routes to them to the output jool's files in DIR,
+// and removes them all with stop. diag nat64-sessions prints a NAT64 instance's sessions.
 package main
 
 import (
@@ -34,6 +39,7 @@ import (
 	"github.com/chalkos-dev/chalknos/pkg/derive"
 	"github.com/chalkos-dev/chalknos/pkg/firewall"
 	"github.com/chalkos-dev/chalknos/pkg/kernel"
+	"github.com/chalkos-dev/chalknos/pkg/nat64"
 	"github.com/chalkos-dev/chalknos/pkg/render"
 	"github.com/chalkos-dev/chalknos/pkg/services"
 	"github.com/chalkos-dev/chalknos/pkg/vrf"
@@ -52,7 +58,10 @@ const usage = `usage:
   chalknos vrf prune NETDEVDIR...
   chalknos vrf record-device SERVICE VRF
   chalknos services NAME DIR [stop]
-  chalknos resolver vrfs-ready RESOLVERDIR NETWORKDDIR`
+  chalknos resolver vrfs-ready RESOLVERDIR NETWORKDDIR
+  chalknos render jool
+  chalknos nat64 apply DIR [stop]
+  chalknos diag nat64-sessions JOOL INSTANCE`
 
 // renderers are the outputs chalknos render writes, by name, with their arguments.
 var renderers = map[string]func(args []string, in derive.Input, out string) error{
@@ -75,6 +84,12 @@ var renderers = map[string]func(args []string, in derive.Input, out string) erro
 			return fmt.Errorf("%s", usage)
 		}
 		return render.Unbound(args[0], args[1], in, out)
+	},
+	"jool": func(args []string, in derive.Input, out string) error {
+		if len(args) != 0 {
+			return fmt.Errorf("%s", usage)
+		}
+		return render.Jool(in, out)
 	},
 	"networkd": func(args []string, in derive.Input, out string) error {
 		if len(args) != 1 {
@@ -144,6 +159,11 @@ func run(args []string) error {
 		return services.RecordDevice(netDir, args[2], args[3], os.Getenv("RUNTIME_DIRECTORY"))
 	case len(args) == 4 && args[0] == "resolver" && args[1] == "vrfs-ready":
 		return services.ResolverVRFsReady(args[2], args[3], kernel.Links)
+	case (len(args) == 3 || len(args) == 4 && args[3] == "stop") && args[0] == "nat64" && args[1] == "apply":
+		h := &nat64.Host{Run: tool.ExecRunner{}, Dir: args[2], NetnsDir: "/run/netns", Links: kernel.Links, IPv4Addrs: kernel.IPv4Addrs, ProtocolRoutes: kernel.ProtocolRoutes}
+		return h.Apply(context.Background(), len(args) == 4, os.Stderr)
+	case len(args) == 4 && args[0] == "diag" && args[1] == "nat64-sessions":
+		return nat64.Sessions(context.Background(), tool.ExecRunner{}, args[2], args[3], os.Stdout)
 	case (len(args) == 3 || len(args) == 4 && args[3] == "stop") && args[0] == "services":
 		s, ok := services.Registry[args[1]]
 		if !ok {

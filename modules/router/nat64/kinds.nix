@@ -1,23 +1,22 @@
-# NAT64 on router images whose chalkos.router.nat64.enable is true: the router's stateful NAT64
+# NAT64 on router images whose chalknos.nat64.enable is true: the router's stateful NAT64
 # instances, each in a network namespace of its own joined to its VRF, which the output jool
 # renders for Jool (default.nix).
 #
-# CEL's cost limit (docs/reference/extension-runtime.md) allows two nested loops over a config's lists. So
-# the rule over two entries of one pool loops over the pool's ranges flattened, and the rules over
-# the Network documents' static addresses bind their sections and their values as flat lists. Checks
-# across documents too costly for CEL live in the validator router (pkg/router/derive).
+# CEL's cost limit (chalkos's docs/reference/extension-runtime.md) allows two nested loops over a
+# config's lists. So the rule over two entries of one pool loops over the pool's ranges flattened,
+# and the rules over the Network documents' static addresses bind their sections and their values
+# as flat lists. Checks across documents too costly for CEL live in the model of pkg/derive, which
+# the renderers run.
 {
   chalkosLib,
   lib,
-  routerLib,
+  routerTypes,
 }:
 let
   inherit (lib) mkOption types;
-  inherit (chalkosLib.internal) builtin;
-  inherit (chalkosLib.internal.api) groups apiVersions;
   inherit (chalkosLib) cel;
   inherit (chalkosLib.types) portRange;
-  inherit (routerLib.types)
+  inherit (routerTypes)
     prefix
     vrfRef
     nat64Prefix
@@ -60,7 +59,7 @@ let
       values = key: list: "${list}.map(s, has(s.${key}) ? ${cel.oneOrMany "s.${key}"} : []).flatten()";
     in
     ''cel.bind(nets, ${
-      cel.documents "config" apiVersions.networkd "Network"
+      cel.documents "config" "networkd.chalkos.dev/v1alpha1" "Network"
     }, cel.bind(net, ${sections "network"}, cel.bind(addr, ${sections "address"}, cel.bind(dhcp, ${sections "dhcpServer"}, cel.bind(values, dyn(${values "address" "net"} + ${values "address" "addr"} + ${values "serverAddress" "dhcp"}), cel.bind(statics, values.filter(v, type(v) == string && v.trim().matches("${ipv4Text}")).map(v, v.trim().split("/")[0]), ${body}))))))'';
   # The prefixes of every NAT64 document's pool.
   poolPrefixes = "documents.map(n, documents[n].spec.pool4.map(a, a.prefix)).flatten()";
@@ -104,7 +103,7 @@ let
 
 in
 {
-  NAT64 = builtin groups.router // {
+  NAT64 = routerTypes.group // {
     multiple = true;
     description = "A stateful NAT64 of the router, an instance of Jool in a network namespace of its own that a link joins to its VRF: it translates IPv6 connections to addresses of its prefix into IPv4 connections to the address each embeds, from the addresses of its pool.";
     rules = [
@@ -134,14 +133,14 @@ in
       prefix = chalkosLib.mkOption {
         type = prefix;
         default = "64:ff9b::/96";
-        description = "IPv6 range whose addresses the NAT64 translates, each embedding an IPv4 address as RFC 6052 says: 32, 40, 48, 56, 64 or 96 bits, by default the well-known prefix. The router routes it to the NAT64's link in the NAT64's VRF, a route that BGP announces when `BGP.spec.networks` of that VRF names the prefix. The prefixes of the NAT64s of one VRF do not overlap, which the validator `router` checks.";
+        description = "IPv6 range whose addresses the NAT64 translates, each embedding an IPv4 address as RFC 6052 says: 32, 40, 48, 56, 64 or 96 bits, by default the well-known prefix. The router routes it to the NAT64's link in the NAT64's VRF, a route that BGP announces when `BGP.spec.networks` of that VRF names the prefix. The prefixes of the NAT64s of one VRF do not overlap, which the renderers check.";
         rules = [ (nat64Prefix "self") ];
       };
       pool4 = chalkosLib.mkOption {
         type = types.listOf poolEntry;
         default = [ ];
         example = [ { prefix = "192.0.2.10/32"; } ];
-        description = "IPv4 addresses, with their ports, that the translated connections leave from: addresses routed to the router, not addresses of its links, which the router answers itself. The rules refuse an address that a `Network` document gives a link. An address a link takes from DHCP passes them, and `chalkos-nat64.service` then fails without changing an instance; leave pool4 empty instead. Empty takes the address of the link a connection leaves through, with the ports 61001 to 65535, which the router masquerades. The pools of two NAT64s share no address, which the validator `router` checks. The firewall's NAT rules leave the translated connections alone.";
+        description = "IPv4 addresses, with their ports, that the translated connections leave from: addresses routed to the router, not addresses of its links, which the router answers itself. The rules refuse an address that a `Network` document gives a link. An address a link takes from DHCP passes them, and `chalknos-nat64.service` then fails without changing an instance; leave pool4 empty instead. Empty takes the address of the link a connection leaves through, with the ports 61001 to 65535, which the router masquerades. The pools of two NAT64s share no address, which the renderers check. The firewall's NAT rules leave the translated connections alone.";
         rules = [
           {
             description = "A pool's entries are IPv4 ranges of 65536 addresses at most.";

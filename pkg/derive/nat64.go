@@ -4,11 +4,12 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
 	"hash/fnv"
 	"net/netip"
 	"slices"
 
-	"github.com/trevex/chalkos/pkg/refusals"
+	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )
 
 // NAT64LinkPrefix starts the name of a NAT64's link in its VRF, n64-<name>.
@@ -39,9 +40,6 @@ const (
 	ephemeralFirst = 32768
 	ephemeralLast  = 60999
 )
-
-// nat64Lengths are the lengths RFC 6052 gives NAT64 prefixes, which Jool and Unbound take.
-var nat64Lengths = []int{32, 40, 48, 56, 64, 96}
 
 // PoolProtocols are the protocols of a pool entry, in the order Jool's entries take them.
 var PoolProtocols = []string{"tcp", "udp", "icmp"}
@@ -85,9 +83,9 @@ func (d Model) NAT64Instances() ([]NAT64Instance, error) {
 	taken := map[int]string{}
 	for i := range out {
 		n := &out[i]
-		table, err := MustGet(tables, "VRF", n.VRF)
+		table, err := render.MustGet(tables, "VRF", n.VRF)
 		if err != nil {
-			return nil, Within("NAT64 "+n.Name, err)
+			return nil, render.Within("NAT64 "+n.Name, err)
 		}
 		slot := nat64Slot(n.Name)
 		n.Table = table
@@ -141,11 +139,11 @@ func nat64Pools(docs []Named[NAT64Spec]) ([]NAT64Instance, error) {
 		// chalkos-nat64 creates the link n64-<name>, whose name the kernel refuses past 15
 		// characters. decodeKind has refused every character an interface's name lacks.
 		if link := NAT64LinkPrefix + n.Name; !PlainInterface.MatchString(link) {
-			return nil, InternalErrorf("%s: its link %s is longer than an interface name's 15 characters", what, link)
+			return nil, render.InternalErrorf("%s: its link %s is longer than an interface name's 15 characters", what, link)
 		}
 		p, err := NAT64Prefix(n.Spec.Prefix)
 		if err != nil {
-			return nil, Within(what, err)
+			return nil, render.Within(what, err)
 		}
 		vrf := VRFOf(n.Spec.VRF)
 		for _, o := range out {
@@ -158,7 +156,7 @@ func nat64Pools(docs []Named[NAT64Spec]) ([]NAT64Instance, error) {
 			at := fmt.Sprintf("%s: pool entry %d", what, i+1)
 			prefix, first, last, err := poolEntryRange(e)
 			if err != nil {
-				return nil, Within(at, err)
+				return nil, render.Within(at, err)
 			}
 			for _, o := range pools {
 				if o.Spec.Overlaps(prefix) {
@@ -174,12 +172,12 @@ func nat64Pools(docs []Named[NAT64Spec]) ([]NAT64Instance, error) {
 				}
 			}
 			if len(r.Protocols) == 0 {
-				return nil, InternalErrorf("%s names no protocol Jool takes", at)
+				return nil, render.InternalErrorf("%s names no protocol Jool takes", at)
 			}
 			inst.Pool4 = append(inst.Pool4, r)
 		}
 		for _, r := range inst.Pool4 {
-			pools = append(pools, Named[netip.Prefix]{n.Name, r.Prefix})
+			pools = append(pools, Named[netip.Prefix]{Name: n.Name, Spec: r.Prefix})
 		}
 		out = append(out, inst)
 	}
@@ -196,21 +194,11 @@ func nat64Pools(docs []Named[NAT64Spec]) ([]NAT64Instance, error) {
 func poolEntryRange(e PoolEntry) (netip.Prefix, int, int, error) {
 	p := e.Prefix
 	if !p.Addr().Is4() || p.Bits() < 16 {
-		return netip.Prefix{}, 0, 0, InternalErrorf("%s is no IPv4 range of 16 bits or more", p)
+		return netip.Prefix{}, 0, 0, render.InternalErrorf("%s is no IPv4 range of 16 bits or more", p)
 	}
 	first, last := e.Ports.bounds()
 	if last >= ephemeralFirst && first <= ephemeralLast {
-		return netip.Prefix{}, 0, 0, InternalErrorf("the ports %s take the kernel's ephemeral ports, %d to %d, which Jool refuses", e.Ports, ephemeralFirst, ephemeralLast)
+		return netip.Prefix{}, 0, 0, render.InternalErrorf("the ports %s take the kernel's ephemeral ports, %d to %d, which Jool refuses", e.Ports, ephemeralFirst, ephemeralLast)
 	}
 	return p.Masked(), first, last, nil
-}
-
-// NAT64Prefix is the NAT64 or DNS64 prefix p, masked. It guards what Jool's module or Unbound
-// refuses: no IPv6 range, a length other than RFC 6052's, and bits 64 to 71 set. The rules refuse
-// those first.
-func NAT64Prefix(p netip.Prefix) (netip.Prefix, error) {
-	if !p.Addr().Is6() || !slices.Contains(nat64Lengths, p.Bits()) || p.Masked().Addr().As16()[8] != 0 {
-		return netip.Prefix{}, InternalErrorf("the prefix %s is no IPv6 range of 32, 40, 48, 56, 64 or 96 bits whose bits 64 to 71 are zero", p)
-	}
-	return p.Masked(), nil
 }

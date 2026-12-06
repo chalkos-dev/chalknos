@@ -15,7 +15,7 @@ import (
 
 // RouterNetworkd renders the networkd documents of in to out as chalkos's own networkd output does,
 // with chalkos's renderer and the networkd schemas of the directory schemas, plus the units of the
-// VRFs and of policy routing: it adds them to the documents before they are rendered.
+// VRFs, of the NAT64s' links and of policy routing: it adds them to the documents before they are rendered.
 func RouterNetworkd(schemas string, in derive.Input, out string) error {
 	d, err := derive.Build(in)
 	if err != nil {
@@ -27,6 +27,9 @@ func RouterNetworkd(schemas string, in derive.Input, out string) error {
 	}
 	docs, err := withVRFUnits(d.VRFs, d.Membership.Networks, byKind)
 	if err != nil {
+		return err
+	}
+	if docs, err = withNAT64Units(d, byKind, docs); err != nil {
 		return err
 	}
 	if docs, err = withPolicyRoutes(d, docs); err != nil {
@@ -96,6 +99,53 @@ func withVRFUnits(vrfs []derive.Named[derive.VRFSpec], networks map[string]strin
 		out = map[string]any{}
 	}
 	out["NetDev"], out["Network"] = netdevs, docs
+	return out, nil
+}
+
+// withNAT64Units is docs with a Network 00-n64-<name> per NAT64 that leaves the link n64-<name>
+// unmanaged: chalkos-nat64 configures it, and networkd would drop its addresses and routes. It
+// refuses a Network of such a unit's name or that networkd may pick for the link first, and a
+// NetDev that creates a device of the link's name.
+func withNAT64Units(d derive.Model, byKind, docs map[string]any) (map[string]any, error) {
+	if len(d.NAT64) == 0 {
+		return docs, nil
+	}
+	units, err := d.Units()
+	if err != nil {
+		return nil, err
+	}
+	networks, _ := docs["Network"].([]any)
+	networks = slices.Clone(networks)
+	for _, n := range d.NAT64 {
+		link, unit := derive.NAT64LinkPrefix+n.Name, nat64UnitPrefix+n.Name
+		// The NAT64's rules keep its name to 11 characters, so the link's name is an interface's.
+		if !derive.PlainInterface.MatchString(link) {
+			return nil, render.InternalErrorf("NAT64 %s: its link %s is no interface name of 15 characters", n.Name, link)
+		}
+		if documentNamed(byKind, "Network", unit) {
+			return nil, refusals.Errorf("Network", unit, "metadata.name", "Network %s takes the name of NAT64 %s's unit; rename the document", unit, n.Name)
+		}
+		if name, _, at, ok := netDevCreating(byKind, func(device string) bool { return device == link }); ok {
+			return nil, refusals.Errorf("NetDev", name, at, "NetDev %s creates the device %s, the link of NAT64 %s; give the device another name", name, link, n.Name)
+		}
+		units = append(units, derive.Unit{Name: unit, Match: derive.NameMatch{Words: []derive.NameWord{{Glob: link, Text: link}}}, Device: true})
+		networks = append(networks, map[string]any{"metadata": map[string]any{"name": unit}, "spec": map[string]any{
+			"match": map[string]any{"name": link},
+			"link":  map[string]any{"unmanaged": "yes"},
+		}})
+	}
+	derive.SortUnits(units)
+	for _, n := range d.NAT64 {
+		link, own := derive.NAT64LinkPrefix+n.Name, nat64UnitPrefix+n.Name
+		if u := derive.Candidates(units, link)[0]; u.Name != own {
+			if u.Narrowed {
+				return nil, refusals.Errorf("Network", u.Name, "metadata.name", "Network %s may match the link %s of NAT64 %s before %s, should its other [Match] keys match it; rename it to sort after %s", u.Name, link, n.Name, own, own)
+			}
+			return nil, refusals.Errorf("Network", u.Name, "metadata.name", "Network %s matches the link %s of NAT64 %s before %s; rename it to sort after %s", u.Name, link, n.Name, own, own)
+		}
+	}
+	out := maps.Clone(docs)
+	out["Network"] = networks
 	return out, nil
 }
 

@@ -78,6 +78,8 @@ func renderTo(args []string, in derive.Input, out string) error {
 		return FRR(in, out)
 	case "unbound":
 		return Unbound(args[1], args[2], in, out)
+	case "jool":
+		return Jool(in, out)
 	}
 	return fmt.Errorf("no output %s", args[0])
 }
@@ -150,4 +152,11 @@ func plainNetworkd(t *testing.T, schemas string, docs map[string][]any) (map[str
 	}
 	units, err := networkd.Render(schemas, byKind)
 	return map[string]string(units), err
+}
+
+// renderDir renders the output of args from in into a new directory and returns it.
+func renderDir(t *testing.T, args []string, in derive.Input) (string, error) {
+	t.Helper()
+	out := t.TempDir()
+	return out, renderTo(args, in, out)
 }

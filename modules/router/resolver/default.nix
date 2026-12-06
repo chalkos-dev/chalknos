@@ -116,7 +116,8 @@ in
         "vrf"
         "networkd"
         "router-nftables"
-      ];
+      ]
+      ++ lib.optional config.chalknos.nat64.enable "jool";
       waitFor = {
         description = "VRFs used by the rendered resolvers to exist with their configured routing tables";
         # chalknos exits with 75, to wait, while the VRF of a rendered resolver lacks the table its
@@ -136,6 +137,7 @@ in
       after = [
         "chalkos-config.service"
         "chalknos-firewall.service"
+        "chalknos-nat64.service"
       ];
       # Without a rendered config, as in maintenance mode, the node runs no resolver.
       unitConfig.ConditionPathExists = rendered;
@@ -161,6 +163,7 @@ in
       after = [
         "chalkos-config.service"
         "chalknos-firewall.service"
+        "chalknos-nat64.service"
       ];
       conf = "${dir}/unbound-%I.conf";
       serviceConfig = config.systemd.services.unbound.serviceConfig // {
@@ -207,6 +210,8 @@ in
       service = "unbound";
       inherit dir;
       description = "Run the resolvers of the router's VRFs";
+      # After the NAT64s too, as unbound.service.
+      after = [ "chalknos-nat64.service" ];
       groups = [ "unbound" ];
     };
   };

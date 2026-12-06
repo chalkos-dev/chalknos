@@ -60,6 +60,7 @@ type Model struct {
 	PolicyRoutes    []Named[PolicyRouteSpec]
 	NextHops        []Named[NextHopSpec]
 	Resolvers       []Named[ResolverSpec]
+	NAT64           []Named[NAT64Spec]
 	// Links are the interface names the Network documents' [Match] sections name, sorted.
 	Links []string
 	// Addresses are the static addresses the Network documents give their links.
@@ -114,6 +115,9 @@ func Build(in Input) (Model, error) {
 		return m, err
 	}
 	if m.Resolvers, err = decodeKind[ResolverSpec](in, "Resolver"); err != nil {
+		return m, err
+	}
+	if m.NAT64, err = decodeKind[NAT64Spec](in, "NAT64"); err != nil {
 		return m, err
 	}
 	if m.networkDocs, err = networkDocs(in); err != nil {

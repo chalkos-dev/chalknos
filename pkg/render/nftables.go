@@ -52,6 +52,8 @@ type firewall struct {
 	openings []opening
 	// ctZones are the VRFs with a conntrack zone and links, by name.
 	ctZones []ctZone
+	// nat64 are the NAT64 instances, whose links the forward chain and source NAT treat apart.
+	nat64 []derive.NAT64Instance
 	// vrfDevices are the VRFs' devices, on which the strict reverse-path filter accepts
 	// neighbour discovery from link-local sources, and the filter a marked packet's second pass.
 	vrfDevices []string
@@ -100,6 +102,9 @@ func newFirewall(d derive.Model, port int, closed bool) (*firewall, error) {
 		return nil, err
 	}
 	f.openings = append(f.openings, dns...)
+	if f.nat64, err = d.NAT64Instances(); err != nil {
+		return nil, err
+	}
 	for _, v := range d.VRFs {
 		if v.Spec.ConntrackZone == nil {
 			continue
@@ -108,11 +113,17 @@ func newFirewall(d derive.Model, port int, closed bool) (*firewall, error) {
 		if err != nil {
 			return nil, err
 		}
+		// A NAT64's link carries the VRF's connections into and out of its namespace.
+		for _, n := range f.nat64 {
+			if n.VRF == v.Name {
+				links = appendNew(links, derive.NAT64LinkPrefix+n.Name)
+			}
+		}
 		if len(links) > 0 {
 			f.ctZones = append(f.ctZones, ctZone{vrf: v.Name, zone: *v.Spec.ConntrackZone, links: links})
 		}
 	}
-	// prerouting and postrouting never translate on a VRF's device.
+	// prerouting and postrouting never translate on a VRF's device or a NAT64's link.
 	for _, n := range d.NAT {
 		for _, place := range []*derive.NATPlace{n.Spec.In, n.Spec.Out} {
 			if place != nil && place.Interface != nil {
@@ -402,7 +413,8 @@ func (f *firewall) input(b *strings.Builder) {
 }
 
 // forward accepts everything while no policy goes between two zones and the ruleset is not closed.
-// Otherwise it accepts the protected traffic and destination-translated connections, hands each connection to its zones' policy, and
+// Otherwise it accepts the protected traffic, the NAT64s' translated traffic, which no policy
+// filters, and destination-translated connections, hands each connection to its zones' policy, and
 // drops the rest, also to or from an interface in no zone.
 func (f *firewall) forward(b *strings.Builder) {
 	var between []derive.Named[derive.PolicySpec]
@@ -421,6 +433,30 @@ func (f *firewall) forward(b *strings.Builder) {
 		"icmpv6 type { " + icmpv6Errors + " } accept",
 		"icmp type { " + icmpErrors + " } accept",
 	}
+	// A NAT64's link carries what Jool translated: out of it IPv6 from the prefix and IPv4 from
+	// the pool or, for an own pool, the inner address; into it IPv6 to the prefix and IPv4 to an
+	// explicit pool. An own pool's IPv4 comes back to the masqueraded connections alone. Anything
+	// else on the link goes on to the zones, which hold no NAT64's link, and is dropped.
+	for _, n := range f.nat64 {
+		link, c := strconv.Quote(derive.NAT64LinkPrefix+n.Name), strconv.Quote("NAT64 "+n.Name)
+		// The forward hook sees a packet from a VRF's link with the VRF's device as iifname.
+		from := "iifname " + link
+		if n.VRF != derive.DefaultVRF {
+			from = "meta sdifname " + link
+		}
+		prefix := n.Prefix
+		source := n.Inner.Addr().String()
+		if len(n.Pools) > 0 {
+			source = set(prefixes(n.Pools))
+		}
+		lines = append(lines,
+			fmt.Sprintf("%s ip6 saddr %s accept comment %s", from, prefix, c),
+			fmt.Sprintf("%s ip saddr %s accept comment %s", from, source, c),
+			fmt.Sprintf("oifname %s ip6 daddr %s accept comment %s", link, prefix, c))
+		if len(n.Pools) > 0 {
+			lines = append(lines, fmt.Sprintf("oifname %s ip daddr %s accept comment %s", link, set(prefixes(n.Pools)), c))
+		}
+	}
 	if slices.ContainsFunc(f.nat, func(n derive.Named[derive.NATSpec]) bool { return n.Spec.Type == "dnat" }) {
 		lines = append(lines, "ct status dnat accept")
 	}
@@ -436,8 +472,9 @@ func (f *firewall) forward(b *strings.Builder) {
 	writeChain(b, "forward", "type filter hook forward priority filter; policy drop;", lines)
 }
 
-// translation renders the NATRule documents, in the order of their names: dnat in dstnat,
-// masquerade and snat in srcnat. A ruleset without NAT rules has neither chain.
+// translation renders the NATRule documents, in the order of their names: dnat in dstnat after the
+// NAT64s' links and pools, masquerade and snat in srcnat after the NAT64s' lines. A ruleset without
+// NAT rules and without an own pool of a NAT64 has neither chain.
 func (f *firewall) translation(b *strings.Builder) error {
 	var dst, src []string
 	for _, n := range f.nat {
@@ -451,6 +488,25 @@ func (f *firewall) translation(b *strings.Builder) error {
 			src = append(src, line)
 		}
 	}
+	// No rule translates the destination of a connection out of a NAT64's link, which Jool
+	// translated already, or to its prefix or explicit pool, whose addresses belong to the NAT64
+	// whole.
+	if len(dst) > 0 {
+		var exempt []string
+		for _, n := range f.nat64 {
+			c := strconv.Quote("NAT64 " + n.Name)
+			exempt = append(exempt,
+				fmt.Sprintf("iifname %s accept comment %s", strconv.Quote(derive.NAT64LinkPrefix+n.Name), c),
+				fmt.Sprintf("ip6 daddr %s accept comment %s", n.Prefix, c))
+			if len(n.Pools) > 0 {
+				exempt = append(exempt, fmt.Sprintf("ip daddr %s accept comment %s", set(prefixes(n.Pools)), c))
+			}
+		}
+		dst = append(exempt, dst...)
+	}
+	if len(src) > 0 || slices.ContainsFunc(f.nat64, func(n derive.NAT64Instance) bool { return len(n.Pools) == 0 }) {
+		src = append(f.nat64Lines(), src...)
+	}
 	for _, c := range []struct {
 		name, hook, priority string
 		lines                []string
@@ -461,6 +517,28 @@ func (f *firewall) translation(b *strings.Builder) error {
 		writeChain(b, c.name, "type nat hook "+c.hook+" priority "+c.priority+"; policy accept;", c.lines)
 	}
 	return nil
+}
+
+// nat64Lines are the source NAT lines of the NAT64s, ahead of the NATRules': no rule translates a
+// connection into a NAT64's link, from its prefix, which IPv4 hosts open towards IPv6 through it,
+// or from its explicit pool, and the main namespace masquerades an own pool's inner address to the
+// address of the link a connection leaves through, within the ports Jool takes of it.
+func (f *firewall) nat64Lines() []string {
+	var lines []string
+	for _, n := range f.nat64 {
+		c := strconv.Quote("NAT64 " + n.Name)
+		lines = append(lines,
+			fmt.Sprintf("oifname %s accept comment %s", strconv.Quote(derive.NAT64LinkPrefix+n.Name), c),
+			fmt.Sprintf("ip6 saddr %s accept comment %s", n.Prefix, c))
+		if len(n.Pools) == 0 {
+			lines = append(lines,
+				fmt.Sprintf("ip saddr %s meta l4proto { tcp, udp } masquerade to :%s comment %s", n.Inner.Addr(), ownPorts, c),
+				fmt.Sprintf("ip saddr %s masquerade comment %s", n.Inner.Addr(), c))
+			continue
+		}
+		lines = append(lines, fmt.Sprintf("ip saddr %s accept comment %s", set(prefixes(n.Pools)), c))
+	}
+	return lines
 }
 
 // natLine renders a NATRule. It guards a rule without its place or to, and a zone without links,

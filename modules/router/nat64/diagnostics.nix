@@ -1,23 +1,23 @@
 # NAT64's diagnostics: a NAT64 instance's sessions, which Jool shows to CAP_NET_ADMIN in the
 # instance's namespace alone.
 {
+  chalknos,
   config,
   lib,
   pkgs,
   ...
 }:
 {
-  config = lib.mkIf (config.chalkos.router.enable && config.chalkos.router.nat64.enable) {
+  config = lib.mkIf config.chalknos.nat64.enable {
     chalkos.diagnostics = {
       nat64-sessions = {
         description = "A NAT64 instance's sessions, as jool session display prints them: each translated TCP, UDP and ICMP connection's IPv6 and IPv4 addresses and ports, and when it expires.";
-        # chalkd runs jool session display for TCP, UDP and ICMP in turn, and stops at the first
-        # that fails.
+        # chalknos runs jool session display for TCP, UDP and ICMP in turn, and stops at the
+        # first that fails.
         command = [
-          (lib.getExe pkgs.chalkos.chalkd)
-          "router"
+          (lib.getExe chalknos)
+          "diag"
           "nat64-sessions"
-          "--jool"
           "${pkgs.jool-cli}/bin/jool"
           "{instance}"
         ];

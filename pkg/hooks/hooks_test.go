@@ -17,6 +17,7 @@ import (
 	hookv1 "github.com/chalkos-dev/chalkos/pkg/api/hook/v1"
 	"github.com/chalkos-dev/chalkos/pkg/hook"
 	"github.com/chalkos-dev/chalkos/pkg/hook/display"
+	"github.com/chalkos-dev/chalkos/pkg/tool"
 	"github.com/chalkos-dev/chalkos/pkg/tool/tooltest"
 )
 
@@ -232,5 +233,51 @@ func TestShutdownAndRestore(t *testing.T) {
 		Vtysh: "/frr/vtysh", Systemctl: "/bin/systemctl", Marker: filepath.Join(t.TempDir(), "bgp-shutdown")})
 	if r := call(t, failing, "bgp-shutdown", nil); r.GetResult() != hookv1.RunResponse_RESULT_RETRY {
 		t.Errorf("bgp-shutdown with a failing reload = %v", r)
+	}
+}
+
+// joolRecording is an answer of Jool 4.1.15, of pkg/nat64's recordings.
+func joolRecording(t *testing.T, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "nat64", "testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// The status shows each NAT64 instance whose document the output jool rendered, with its sessions,
+// bindings and pools, asked in the instance's namespace; an instance removed meanwhile is left
+// out, and jool's failure is a problem.
+func TestStatusNAT64(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"edge", "gone"} {
+		if err := os.WriteFile(filepath.Join(dir, name+".json"), []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in := func(instance, args string) string {
+		return "/bin/nsenter --net=/run/netns/nat64-" + instance + " /bin/jool -i " + instance + " " + args
+	}
+	run := &tooltest.Runner{Rules: []tooltest.Rule{
+		{Prefix: in("edge", "stats display"), Out: joolRecording(t, "jool-stats.csv")},
+		{Prefix: in("edge", "pool4 display --csv --no-headers --tcp"), Out: joolRecording(t, "jool-pool4-tcp.csv")},
+		{Prefix: in("edge", "pool4 display"), Out: ""},
+		{Prefix: in("gone", ""), Err: &tool.Error{Stderr: "nsenter: cannot open /run/netns/nat64-gone: No such file or directory"}},
+	}}
+	h := New(Options{Run: run, Jool: "/bin/jool", Nsenter: "/bin/nsenter", NAT64Dir: dir})
+	s, err := display.Decode(call(t, h, "status", nil).GetFacts().AsMap())
+	if err != nil || len(s.Blocks) != 1 {
+		t.Fatalf("status = %+v, %v", s, err)
+	}
+	b := s.Blocks[0]
+	if b.Line != "nat64:" || b.Problem || len(b.Table.Rows) != 1 || !reflect.DeepEqual(b.Table.Rows[0], []string{"edge", "3", "2", "41837", "0", "0"}) {
+		t.Errorf("nat64 block = %+v", b.Table)
+	}
+
+	failing := New(Options{Run: &tooltest.Runner{Rules: []tooltest.Rule{{Prefix: "/bin/nsenter", Err: errors.New("exit status 1")}}}, Jool: "/bin/jool", Nsenter: "/bin/nsenter", NAT64Dir: dir})
+	s, _ = display.Decode(call(t, failing, "status", nil).GetFacts().AsMap())
+	if len(s.Blocks) != 1 || !s.Blocks[0].Problem || !strings.HasPrefix(s.Blocks[0].Line, "nat64: unknown: ") {
+		t.Errorf("status of a failing jool = %+v", s)
 	}
 }

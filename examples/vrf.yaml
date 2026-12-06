@@ -7,7 +7,8 @@
 # and tenant. guest holds a guest LAN on eth3 and its own uplink on eth4, with the addresses of
 # eth0 and of eth1 and a default route through the uplink's gateway; its conntrack zone keeps its
 # connections apart from theirs, and it masquerades and forwards a port of its own. Its IPv6-only
-# guests ask guest's own resolver, with DNS64. The default VRF keeps the management link eth0 and
+# guests reach the IPv4 internet through guest's own NAT64, which leaves from the uplink's
+# address, and ask guest's own resolver, with DNS64. The default VRF keeps the management link eth0 and
 # the node API.
 apiVersion: nos.chalkos.dev/v1alpha1
 kind: Router
@@ -212,6 +213,11 @@ spec:
   in: {zone: guest-wan}
   match: {protocol: tcp, destinationPorts: [8080]}
   to: {address: 192.0.2.10, port: 80}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: NAT64
+metadata: {name: guest}
+spec: {vrf: guest}
 ---
 apiVersion: nos.chalkos.dev/v1alpha1
 kind: Resolver

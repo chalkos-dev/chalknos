@@ -1,10 +1,11 @@
-package router
+package nat64
 
 import (
 	"bytes"
 	"context"
 	"errors"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,27 +14,27 @@ import (
 
 	"github.com/vishvananda/netlink"
 
-	"github.com/trevex/chalkos/pkg/cli"
-	routing "github.com/trevex/chalkos/pkg/router"
-	"github.com/trevex/chalkos/pkg/testwait"
-	"github.com/trevex/chalkos/pkg/tool/tooltest"
+	"github.com/chalkos-dev/chalknos/pkg/kernel"
+	"github.com/chalkos-dev/chalkos/pkg/testwait"
+	"github.com/chalkos-dev/chalkos/pkg/tool/tooltest"
 )
 
-// kernel is a fake kernel's links, IPv4 addresses and protocol-64 routes.
-type kernel struct {
-	links  []routing.Link
-	addrs  []routing.Addr
-	routes map[int][]routing.TableRoute
+// fakeKernel is a fake kernel's links, IPv4 addresses and protocol-64 routes.
+type fakeKernel struct {
+	links  []kernel.Link
+	addrs  []kernel.Addr
+	routes map[int][]kernel.TableRoute
 }
 
 // nat64Node is the router flavor of a node whose kernel is k, with the output jool in a directory
 // of its own and the named namespaces in another.
-func nat64Node(t *testing.T, k *kernel) (*Plugin, *tooltest.Runner) {
+func nat64Node(t *testing.T, k *fakeKernel) (*Host, *tooltest.Runner) {
 	t.Helper()
-	p, r := routerNode(t)
-	p.Links = func() ([]routing.Link, error) { return k.links, nil }
-	p.IPv4Addrs = func(link string) ([]routing.Addr, error) {
-		var out []routing.Addr
+	r := &tooltest.Runner{}
+	p := &Host{Run: r, Dir: t.TempDir()}
+	p.Links = func() ([]kernel.Link, error) { return k.links, nil }
+	p.IPv4Addrs = func(link string) ([]kernel.Addr, error) {
+		var out []kernel.Addr
 		for _, a := range k.addrs {
 			if link == "" || a.Link == link {
 				out = append(out, a)
@@ -41,7 +42,7 @@ func nat64Node(t *testing.T, k *kernel) (*Plugin, *tooltest.Runner) {
 		}
 		return out, nil
 	}
-	p.ProtocolRoutes = func(family, proto int) ([]routing.TableRoute, error) {
+	p.ProtocolRoutes = func(family, proto int) ([]kernel.TableRoute, error) {
 		if proto != nat64Protocol {
 			t.Errorf("routes of protocol %d asked for", proto)
 		}
@@ -55,11 +56,11 @@ func nat64Node(t *testing.T, k *kernel) (*Plugin, *tooltest.Runner) {
 
 // edge renders the NAT64 edge of the default VRF, with prefix 64:ff9b::/96 and a pool of
 // 192.0.2.252/30, and returns its Jool file.
-func edge(t *testing.T, p *Plugin, veth string) string {
+func edge(t *testing.T, p *Host, veth string) string {
 	t.Helper()
-	f := filepath.Join(p.NAT64Dir, "edge.json")
+	f := filepath.Join(p.Dir, "edge.json")
 	touch(t, f, `{"instance": "edge", "framework": "netfilter", "global": {"pool6": "64:ff9b::/96"}}`)
-	touch(t, filepath.Join(p.NAT64Dir, "edge.veth"), veth)
+	touch(t, filepath.Join(p.Dir, "edge.veth"), veth)
 	return f
 }
 
@@ -68,10 +69,10 @@ const edgeVeth = `{"table": 254, "vrf": null, "outer": "100.64.0.1/30", "inner":
 // A first run makes the namespace, link, instance and routes of a NAT64, and removes the routes,
 // links and namespaces of NAT64s that went.
 func TestNAT64(t *testing.T) {
-	k := &kernel{
-		links: []routing.Link{{Name: "eth0"}, {Name: "n64-old", Kind: "veth"}, {Name: "n64-dummy", Kind: "dummy"}},
-		addrs: []routing.Addr{{Link: "eth0", Prefix: netip.MustParsePrefix("203.0.113.1/24")}},
-		routes: map[int][]routing.TableRoute{
+	k := &fakeKernel{
+		links: []kernel.Link{{Name: "eth0"}, {Name: "n64-old", Kind: "veth"}, {Name: "n64-dummy", Kind: "dummy"}},
+		addrs: []kernel.Addr{{Link: "eth0", Prefix: netip.MustParsePrefix("203.0.113.1/24")}},
+		routes: map[int][]kernel.TableRoute{
 			netlink.FAMILY_V4: {{Table: 254, Destination: netip.MustParsePrefix("192.0.2.252/30")}, {Table: 300, Destination: netip.MustParsePrefix("198.51.100.9/32")}},
 			netlink.FAMILY_V6: {{Table: 254, Destination: netip.MustParsePrefix("64:ff9b::/96")}, {Table: 254, Destination: netip.MustParsePrefix("2001:db8:64::/96")}},
 		},
@@ -82,7 +83,7 @@ func TestNAT64(t *testing.T) {
 	ns := "nsenter --net=" + p.NetnsDir + "/nat64-edge "
 	r.Rules = append(r.Rules, tooltest.Rule{Prefix: ns + "ip -4 -j addr show dev nat64", Out: `[{"ifname": "nat64", "addr_info": [{"local": "100.64.0.6", "prefixlen": 30}]}]`})
 	var stderr bytes.Buffer
-	if err := p.reconcileNAT64(context.Background(), false, &stderr); err != nil {
+	if err := p.Apply(context.Background(), false, &stderr); err != nil {
 		t.Fatalf("%v: %s", err, stderr.String())
 	}
 	want := []string{
@@ -129,7 +130,7 @@ func TestNAT64Again(t *testing.T) {
 		"no instance": {"", false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			k := &kernel{links: []routing.Link{{Name: "n64-edge", Kind: "veth"}}, addrs: []routing.Addr{{Link: "n64-edge", Prefix: netip.MustParsePrefix("100.64.0.1/30")}}}
+			k := &fakeKernel{links: []kernel.Link{{Name: "n64-edge", Kind: "veth"}}, addrs: []kernel.Addr{{Link: "n64-edge", Prefix: netip.MustParsePrefix("100.64.0.1/30")}}}
 			p, r := nat64Node(t, k)
 			file := edge(t, p, edgeVeth)
 			touch(t, filepath.Join(p.NetnsDir, "nat64-edge"), "")
@@ -140,7 +141,7 @@ func TestNAT64Again(t *testing.T) {
 				{Prefix: ns + "jool -i edge global display --csv", Out: c.current},
 			}, r.Rules...)
 			var stderr bytes.Buffer
-			if err := p.reconcileNAT64(context.Background(), false, &stderr); err != nil {
+			if err := p.Apply(context.Background(), false, &stderr); err != nil {
 				t.Fatalf("%v: %s", err, stderr.String())
 			}
 			for _, call := range r.Calls {
@@ -172,15 +173,15 @@ func TestNAT64Refused(t *testing.T) {
 		"a link's address":    {edgeVeth, "", "NAT64 edge: the pool entry 192.0.2.252/30 holds 192.0.2.253, an address of the link eth4, which the router answers itself"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			k := &kernel{addrs: []routing.Addr{{Link: "eth0", Prefix: netip.MustParsePrefix("203.0.113.1/24")}, {Link: "eth4", Prefix: netip.MustParsePrefix("192.0.2.253/24")}}}
+			k := &fakeKernel{addrs: []kernel.Addr{{Link: "eth0", Prefix: netip.MustParsePrefix("203.0.113.1/24")}, {Link: "eth4", Prefix: netip.MustParsePrefix("192.0.2.253/24")}}}
 			p, r := nat64Node(t, k)
 			file := edge(t, p, c.veth)
 			if c.jool != "" {
 				r.Rules = append([]tooltest.Rule{{Prefix: c.jool, Err: errors.New("exit status 1")}}, r.Rules...)
 			}
 			var stderr bytes.Buffer
-			err := p.reconcileNAT64(context.Background(), false, &stderr)
-			if err != cli.Status(1) || !strings.Contains(stderr.String(), c.says) || !strings.Contains(stderr.String(), "no instance changed") {
+			err := p.Apply(context.Background(), false, &stderr)
+			if !errors.Is(err, ErrNotApplied) || !strings.Contains(stderr.String(), c.says) || !strings.Contains(stderr.String(), "no instance changed") {
 				t.Errorf("error %v, said %q", err, stderr.String())
 			}
 			if want := []string{"jool file check " + file}; !slices.Equal(r.Calls, want) {
@@ -194,19 +195,19 @@ func TestNAT64Refused(t *testing.T) {
 // routes, while the other NAT64s run.
 func TestNAT64VRFWithoutTable(t *testing.T) {
 	testwait.Bubble(t, func(t *testing.T) {
-		k := &kernel{
-			links:  []routing.Link{{Name: "guest", Kind: "vrf", Table: 301}},
-			routes: map[int][]routing.TableRoute{netlink.FAMILY_V6: {{Table: 300, Destination: netip.MustParsePrefix("64:ff9b::/96")}}},
+		k := &fakeKernel{
+			links:  []kernel.Link{{Name: "guest", Kind: "vrf", Table: 301}},
+			routes: map[int][]kernel.TableRoute{netlink.FAMILY_V6: {{Table: 300, Destination: netip.MustParsePrefix("64:ff9b::/96")}}},
 		}
 		p, r := nat64Node(t, k)
 		guest := `{"table": 300, "vrf": "guest", "outer": "100.64.0.1/30", "inner": "100.64.0.2/30", "routes": []}`
 		for _, name := range []string{"a", "b"} {
-			touch(t, filepath.Join(p.NAT64Dir, name+".json"), `{"global": {"pool6": "64:ff9b::/96"}}`)
-			touch(t, filepath.Join(p.NAT64Dir, name+".veth"), guest)
+			touch(t, filepath.Join(p.Dir, name+".json"), `{"global": {"pool6": "64:ff9b::/96"}}`)
+			touch(t, filepath.Join(p.Dir, name+".veth"), guest)
 		}
 		start := time.Now()
 		var stderr bytes.Buffer
-		if err := p.reconcileNAT64(context.Background(), false, &stderr); err != cli.Status(1) {
+		if err := p.Apply(context.Background(), false, &stderr); !errors.Is(err, ErrNotApplied) {
 			t.Errorf("error %v", err)
 		}
 		if took := time.Since(start); took < vrfTableWait || took > vrfTableWait+time.Second {
@@ -231,10 +232,10 @@ func TestNAT64VRFWithoutTable(t *testing.T) {
 
 // A device of another kind of a NAT64 link's name fails the NAT64 and stays.
 func TestNAT64DeviceOfAnotherKind(t *testing.T) {
-	p, r := nat64Node(t, &kernel{links: []routing.Link{{Name: "n64-edge", Kind: "dummy"}}})
+	p, r := nat64Node(t, &fakeKernel{links: []kernel.Link{{Name: "n64-edge", Kind: "dummy"}}})
 	edge(t, p, edgeVeth)
 	var stderr bytes.Buffer
-	if err := p.reconcileNAT64(context.Background(), false, &stderr); err != cli.Status(1) {
+	if err := p.Apply(context.Background(), false, &stderr); !errors.Is(err, ErrNotApplied) {
 		t.Errorf("error %v", err)
 	}
 	if !strings.Contains(stderr.String(), "n64-edge is a device of kind dummy, not a NAT64's link") || !strings.Contains(stderr.String(), "failed to bring up the namespace and link of edge") {
@@ -252,20 +253,20 @@ func TestNAT64DeviceOfAnotherKind(t *testing.T) {
 func TestNAT64Stop(t *testing.T) {
 	for name, stop := range map[string]bool{"stop": true, "no output": false} {
 		t.Run(name, func(t *testing.T) {
-			k := &kernel{
-				links:  []routing.Link{{Name: "n64-edge", Kind: "veth"}, {Name: "n64-guest", Kind: "veth"}, {Name: "eth0"}},
-				routes: map[int][]routing.TableRoute{netlink.FAMILY_V6: {{Table: 254, Destination: netip.MustParsePrefix("64:ff9b::/96")}}},
+			k := &fakeKernel{
+				links:  []kernel.Link{{Name: "n64-edge", Kind: "veth"}, {Name: "n64-guest", Kind: "veth"}, {Name: "eth0"}},
+				routes: map[int][]kernel.TableRoute{netlink.FAMILY_V6: {{Table: 254, Destination: netip.MustParsePrefix("64:ff9b::/96")}}},
 			}
 			p, r := nat64Node(t, k)
 			if stop {
 				edge(t, p, edgeVeth)
 			} else {
-				p.NAT64Dir = filepath.Join(t.TempDir(), "jool")
+				p.Dir = filepath.Join(t.TempDir(), "jool")
 			}
 			touch(t, filepath.Join(p.NetnsDir, "nat64-edge"), "")
 			r.Rules = append(r.Rules, tooltest.Rule{Prefix: "ip link del n64-edge", Err: errors.New("busy")})
 			var stderr bytes.Buffer
-			if err := p.reconcileNAT64(context.Background(), stop, &stderr); err != cli.Status(1) {
+			if err := p.Apply(context.Background(), stop, &stderr); !errors.Is(err, ErrNotApplied) {
 				t.Errorf("error %v", err)
 			}
 			want := []string{
@@ -281,5 +282,16 @@ func TestNAT64Stop(t *testing.T) {
 				t.Errorf("said %q", got)
 			}
 		})
+	}
+}
+
+// touch writes content to file, with its directory.
+func touch(t *testing.T, file, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
