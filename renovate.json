@@ -13,6 +13,7 @@
   "semanticCommitScope": null,
   "rebaseWhen": "behind-base-branch",
   "postUpdateOptions": ["gomodTidy"],
+  "gitIgnoredAuthors": ["359050260+chalkreleaser[bot]@users.noreply.github.com"],
   "vulnerabilityAlerts": {
     "addLabels": ["security"],
     "schedule": ["at any time"],
