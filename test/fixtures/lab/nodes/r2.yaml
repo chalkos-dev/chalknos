@@ -1,0 +1,30 @@
+# r2's system disk and links: its uplink as r1's, and the fabric, over which it routes 10.0.2.100,
+# which chalklab forwards to the test's listener, through r1.
+apiVersion: storage.chalkos.dev/v1alpha1
+kind: SystemDisk
+metadata: {name: system}
+spec:
+  disk:
+    path: /dev/vda
+  encryption:
+    fallback: recovery-key
+    mode: tpm2
+  var:
+    encryption:
+      mode: tpm2
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 10-uplink}
+spec:
+  match: {name: enp0s2}
+  network: {dhcp: ipv4, ipv6AcceptRA: false}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 10-fabric}
+spec:
+  match: {name: enp0s3}
+  network: {address: [192.168.200.2/24], ipv6AcceptRA: false}
+  route:
+    - {destination: 10.0.2.100/32, gateway: 192.168.200.1}

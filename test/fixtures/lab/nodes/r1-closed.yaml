@@ -1,0 +1,15 @@
+# r1's zones with a policy between them, which closes forwarding, and none from the fabric.
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: FirewallZone
+metadata: {name: uplink}
+spec: {interfaces: [enp0s2]}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: FirewallZone
+metadata: {name: fabric}
+spec: {interfaces: [enp0s3]}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: FirewallPolicy
+metadata: {name: uplink-fabric}
+spec: {from: uplink, to: fabric}

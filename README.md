@@ -16,6 +16,7 @@ The flavor is being rebuilt, one feature per pull request. This is what the repo
 | The zone firewall: `FirewallZone`, `FirewallPolicy`, `AddressSet`, `NATRule`, the Router's management interfaces | rebuilt |
 | The image `router-kvm` and its tests | rebuilt |
 | FRR as a module of its own: `nixosModules.frr`, the packages `frr` and `chalknos-frr` | rebuilt |
+| `TestRouterPair`, the end-to-end test: forwarding through the firewall and a trial rollback | rebuilt |
 | BGP, VRFs, policy routing, NAT64, resolver, DHCP, DHCP relays, WireGuard, time server | still in `frozen/` |
 | Status, routes and holding BGP around reboots | not built yet |
 
@@ -62,7 +63,11 @@ and daemons that restart after a crash with their config.
 nix build .#router-kvm        # the router image for KVM
 nix flake check               # the image's tests, the Go tests and the lint
 nix develop -c go test ./...  # the Go tests alone
+nix build .#e2e.router-pair   # the end-to-end test, two VMs; needs KVM
 ```
+
+A pull request runs the end-to-end checks of `nix/e2e.nix` that its labels name: `e2e` runs them
+all, and `e2e:<check>` one, such as `e2e:router-pair`.
 
 `flake.nix` pins chalkos to a commit, and `go.mod` requires the same commit. The `lint` check
 fails when they differ, so a change of the chalkos pin updates both files.

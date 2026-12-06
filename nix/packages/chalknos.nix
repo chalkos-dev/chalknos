@@ -18,9 +18,11 @@
       ../../pkg
       # The golden files of the image tests, which the renderers' tests compare with.
       ../../modules/router/tests
+      # The end-to-end tests, which nix/e2e.nix builds from the same source and vendored modules.
+      ../../test/e2e
     ];
   };
-  vendorHash = "sha256-OM0MvE/xPCD2VZoEin9OgOSve7oISx8RGriSFiUb8zs=";
+  vendorHash = "sha256-8Z4eo8jtoLhkytV3GTrWz3kj8xatfBWFy6xJG/Pi7oE=";
   subPackages = [ "cmd/chalknos" ];
   doCheck = false;
   env.CGO_ENABLED = 0;
