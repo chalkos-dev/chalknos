@@ -18,6 +18,9 @@
 //	chalknos diag nat64-sessions JOOL INSTANCE
 //	chalknos dhcp6 routes KEADIR
 //	chalknos diag dhcp-leases [--subnet=SUBNET] [--mac=MAC]
+//	chalknos render chrony-server
+//	chalknos check chrony-server CHRONYD DIR
+//	chalknos diag ntp-clients CHRONYC
 //
 // render renders an output from the documents on standard input into the directory $OUT; PORT is
 // chalkd's TCP port, which the firewall accepts on the management interfaces. firewall load loads
@@ -37,6 +40,9 @@
 // the hook recorded that the configs in KEADIR delegate. diag dhcp-leases prints the DHCP servers'
 // leases, of one subnet or MAC address when given. Run as chalknos-dhcp6-pd, chalknos is Kea's
 // run_script hook, which records the delegated prefixes: chalknos-dhcp6-pd HOOKPOINT.
+//
+// check chrony-server checks the output chrony-server rendered into DIR with chronyd of path
+// CHRONYD. diag ntp-clients prints the time server's clients and its counts of requests.
 package main
 
 import (
@@ -55,6 +61,7 @@ import (
 	"github.com/chalkos-dev/chalknos/pkg/firewall"
 	"github.com/chalkos-dev/chalknos/pkg/kernel"
 	"github.com/chalkos-dev/chalknos/pkg/nat64"
+	"github.com/chalkos-dev/chalknos/pkg/ntp"
 	"github.com/chalkos-dev/chalknos/pkg/render"
 	"github.com/chalkos-dev/chalknos/pkg/services"
 	"github.com/chalkos-dev/chalknos/pkg/vrf"
@@ -82,7 +89,10 @@ const usage = `usage:
 
   chalknos dhcp6 routes KEADIR
   chalknos diag dhcp-leases [--subnet=SUBNET] [--mac=MAC]
-  chalknos-dhcp6-pd HOOKPOINT`
+  chalknos-dhcp6-pd HOOKPOINT
+  chalknos render chrony-server
+  chalknos check chrony-server CHRONYD DIR
+  chalknos diag ntp-clients CHRONYC`
 
 // renderers are the outputs chalknos render writes, by name, with their arguments.
 var renderers = map[string]func(args []string, in derive.Input, out string) error{
@@ -111,6 +121,12 @@ var renderers = map[string]func(args []string, in derive.Input, out string) erro
 			return fmt.Errorf("%s", usage)
 		}
 		return render.Jool(in, out)
+	},
+	"chrony-server": func(args []string, in derive.Input, out string) error {
+		if len(args) != 0 {
+			return fmt.Errorf("%s", usage)
+		}
+		return render.ChronyServer(in, out)
 	},
 	"networkd": func(args []string, in derive.Input, out string) error {
 		if len(args) != 1 {
@@ -206,6 +222,10 @@ func run(args []string) error {
 		return h.Apply(context.Background(), len(args) == 4, os.Stderr)
 	case len(args) == 4 && args[0] == "diag" && args[1] == "nat64-sessions":
 		return nat64.Sessions(context.Background(), tool.ExecRunner{}, args[2], args[3], os.Stdout)
+	case len(args) == 4 && args[0] == "check" && args[1] == "chrony-server":
+		return render.CheckChronyServer(context.Background(), tool.ExecRunner{}, args[2], args[3])
+	case len(args) == 3 && args[0] == "diag" && args[1] == "ntp-clients":
+		return ntp.Clients(context.Background(), tool.ExecRunner{}, args[2], os.Stdout)
 	case (len(args) == 3 || len(args) == 4 && args[3] == "stop") && args[0] == "services":
 		s, ok := services.Registry[args[1]]
 		if !ok {

@@ -102,6 +102,11 @@ func newFirewall(d derive.Model, port int, closed bool) (*firewall, error) {
 		return nil, err
 	}
 	f.openings = append(f.openings, dns...)
+	ntp, err := timeServerOpenings(d.TimeServers)
+	if err != nil {
+		return nil, err
+	}
+	f.openings = append(f.openings, ntp...)
 	if f.nat64, err = d.NAT64Instances(); err != nil {
 		return nil, err
 	}

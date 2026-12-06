@@ -23,7 +23,8 @@ The flavor is being rebuilt, one feature per pull request. This is what the repo
 | NAT64: `NAT64`, Jool's instances in namespaces of their own through `chalknos-nat64`, the output `jool`, its firewall and networkd lines, the `nat64-sessions` diagnostic and the NAT64 block of the status | rebuilt |
 | DHCP of the default VRF: `DHCPSubnet`, Kea's DHCPv4 and DHCPv6 servers, the output `kea`, prefix delegation with `chalknos-dhcp6-pd` and `chalknos-dhcp6-routes`, the firewall's DHCPv6 port and the `dhcp-leases` diagnostic, behind `chalknos.dhcp.enable` | rebuilt |
 | DHCP servers of other VRFs | refused until the router runs a server per VRF |
-| DHCP relays, WireGuard, time server | still in `frozen/` |
+| The time server: `TimeServer`, the node's chrony serving NTP, the output `chrony-server` and its NTP port, and the `ntp-clients` diagnostic, behind `chalknos.ntp.enable` | rebuilt |
+| DHCP relays, WireGuard | still in `frozen/` |
 | The hooks `facts`, `status`, `routes` and `routing` of `chalknos-hooks`: the router's section of `chalkctl status` and the console, and `chalkctl router routes --node <node>` | rebuilt |
 | Holding BGP around reboots: the descriptor's order, health and phases, the hooks `peer-carries`, `bgp-shutdown` and `bgp-restore`, and their simulations in `sim/` | rebuilt |
 
