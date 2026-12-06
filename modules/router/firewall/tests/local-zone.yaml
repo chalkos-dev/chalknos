@@ -1,0 +1,5 @@
+# A zone named local, which is the router itself.
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: FirewallZone
+metadata: {name: local}
+spec: {interfaces: [lan0]}

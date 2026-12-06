@@ -1,7 +1,7 @@
 # The router flavor: an image that imports this module forwards IPv4 and IPv6 packets between the
 # node's interfaces and accepts the kinds of nos.chalkos.dev. Each part is a file or directory
-# below; sysctl.nix renders the Router's kernel settings and diagnostics.nix adds the router's
-# diagnostics.
+# below; sysctl.nix renders the Router's kernel settings, firewall/ the zone firewall and
+# diagnostics.nix adds the router's diagnostics.
 {
   chalkosLib,
   lib,
@@ -12,20 +12,26 @@ let
   # chalknos's programs, built from the image's own nixpkgs, so an image of another architecture
   # gets binaries of its own.
   chalknos = pkgs.callPackage ../../nix/packages/chalknos.nix { };
+  # The option types and CEL the router kinds share.
+  routerTypes = import ./types.nix { inherit chalkosLib lib; };
   # The outputs of the flavor, which the examples' tests compare with golden files.
-  outputs = [ "router-sysctl" ];
+  outputs = [
+    "router-sysctl"
+    "router-nftables"
+  ];
 in
 {
   imports = [
     ./sysctl.nix
+    ./firewall
     ./diagnostics.nix
   ];
 
-  _module.args.chalknos = chalknos;
+  _module.args = { inherit chalknos routerTypes; };
 
   chalkos.flavor = "router";
   chalkos.forwarding.enable = true;
-  chalkos.kinds = import ./kinds.nix { inherit lib; };
+  chalkos.kinds = import ./kinds.nix { inherit chalkosLib lib routerTypes; };
 
   # The examples' tests run as the node r1 and compare each output with the golden files of
   # tests/<example>/<output>, or with no file where that directory is missing, as git keeps no

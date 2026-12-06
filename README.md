@@ -13,8 +13,9 @@ The flavor is being rebuilt, one feature per pull request. This is what the repo
 | --- | --- |
 | The `Router` kind and the output `router-sysctl` | rebuilt |
 | The `traceroute` diagnostic | rebuilt |
+| The zone firewall: `FirewallZone`, `FirewallPolicy`, `AddressSet`, `NATRule`, the Router's management interfaces | rebuilt |
 | The image `router-kvm` and its tests | rebuilt |
-| Zone firewall, BGP, VRFs, policy routing, NAT64, resolver, DHCP, DHCP relays, WireGuard, time server | still in `frozen/` |
+| BGP, VRFs, policy routing, NAT64, resolver, DHCP, DHCP relays, WireGuard, time server | still in `frozen/` |
 | Status, routes and holding BGP around reboots | not built yet |
 
 `frozen/` holds the flavor as it was inside chalkos, at trevex/chalkos `c6cc34db`. It has a

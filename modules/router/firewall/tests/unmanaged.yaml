@@ -1,0 +1,6 @@
+# managed.yaml without the Network of lan0, which would cut the operator off.
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: Router
+metadata: {name: router}
+spec:
+  management: {interfaces: [lan0]}

@@ -57,15 +57,15 @@ func TestRouterSysctl(t *testing.T) {
 		want []string
 	}{
 		"IPv6 alone": {
-			`{"forwarding": {"ipv4": false, "ipv6": true}, "rpFilter": "loose", "ecmpHash": "l4", "conntrackMax": null}`,
+			`{"forwarding": {"ipv4": false, "ipv6": true}, "rpFilter": "loose", "ecmpHash": "l4", "conntrackMax": null, "management": {"interfaces": null}}`,
 			[]string{"net.ipv4.ip_forward = 0\n", "net.ipv6.conf.all.forwarding = 1\n"},
 		},
 		"the l3 hash": {
-			`{"forwarding": {"ipv4": true, "ipv6": true}, "rpFilter": "strict", "ecmpHash": "l3", "conntrackMax": null}`,
+			`{"forwarding": {"ipv4": true, "ipv6": true}, "rpFilter": "strict", "ecmpHash": "l3", "conntrackMax": null, "management": {"interfaces": null}}`,
 			[]string{"net.ipv4.fib_multipath_hash_policy = 0\n", "net.ipv6.fib_multipath_hash_policy = 0\n"},
 		},
 		"a connection table's size": {
-			`{"forwarding": {"ipv4": true, "ipv6": true}, "rpFilter": "off", "ecmpHash": "l4", "conntrackMax": 262144}`,
+			`{"forwarding": {"ipv4": true, "ipv6": true}, "rpFilter": "off", "ecmpHash": "l4", "conntrackMax": 262144, "management": {"interfaces": null}}`,
 			[]string{"net.netfilter.nf_conntrack_max = 262144\n"},
 		},
 	} {
@@ -85,8 +85,8 @@ func TestRouterSysctl(t *testing.T) {
 
 // A value the schema refuses is a guard's internal error.
 func TestRouterSysctlRefusesAnUnknownHash(t *testing.T) {
-	_, err := renderSysctl(t, input(t, `{"forwarding": {"ipv4": true, "ipv6": true}, "rpFilter": "loose", "ecmpHash": "l5", "conntrackMax": null}`))
-	if err == nil || !strings.Contains(err.Error(), `internal error: Router r: spec.ecmpHash: "l5" is none of [l3 l4]`) {
+	_, err := renderSysctl(t, input(t, `{"forwarding": {"ipv4": true, "ipv6": true}, "rpFilter": "loose", "ecmpHash": "l5", "conntrackMax": null, "management": {"interfaces": null}}`))
+	if err == nil || !strings.Contains(err.Error(), `internal error: Router r: "l5" is none of l3, l4`) {
 		t.Errorf("err = %v", err)
 	}
 }

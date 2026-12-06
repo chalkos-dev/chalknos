@@ -1,27 +1,25 @@
-# The router's firewall, on images with the router flavor: its zones, policies, address sets and
-# NAT rules, which the output router-nftables renders (default.nix).
+# The router's firewall: its zones, policies, address sets and NAT rules, which the output
+# router-nftables renders (default.nix).
 #
-# CEL's cost limit (docs/reference/extension-runtime.md) allows two nested loops over a config's lists. So a
+# CEL's cost limit (chalkos's docs/reference/extension-runtime.md) allows two nested loops over a config's lists. So a
 # rule over a policy's firewall rules sits on spec.rules, where document() looks up a rule's
 # AddressSet at a constant cost, and lists of lists are flattened before the next loop reads them.
 {
   chalkosLib,
   lib,
-  routerLib,
+  routerTypes,
 }:
 let
   inherit (lib) mkOption types;
-  inherit (chalkosLib.internal) builtin;
-  inherit (chalkosLib.internal.api) groups;
   inherit (chalkosLib.types) portRange ref;
-  inherit (routerLib.types)
+  inherit (routerTypes)
+    group
     interface
     interfaceText
     prefix
     address
     family
     zoneRef
-    vrfDocRef
     matchOptions
     matchesFamily
     ofFamily
@@ -96,45 +94,31 @@ let
   };
 in
 {
-  FirewallZone = builtin groups.router // {
+  FirewallZone = group // {
     multiple = true;
-    description = "A zone of the router's firewall: interfaces and VRFs whose connections the FirewallPolicy documents treat alike. The zone local is the router itself and has no document.";
+    description = "A zone of the router's firewall: interfaces whose connections the FirewallPolicy documents treat alike. The zone local is the router itself and has no document.";
     rules = [
       {
         description = "No FirewallZone is named local, the router itself.";
         rule = ''!("local" in documents)'';
         message = "a FirewallZone is named local, which is the router itself: FirewallPolicy documents name it without a document, so give the zone another name";
       }
-      {
-        description = "A FirewallZone names an interface or a VRF.";
-        rule = "documents.all(n, size(documents[n].spec.interfaces) > 0 || size(documents[n].spec.vrfs) > 0)";
-        messageExpression = ''documents.filter(n, size(documents[n].spec.interfaces) == 0 && size(documents[n].spec.vrfs) == 0).map(n, "FirewallZone " + n).join(", ") + ": a FirewallZone names an interface or a VRF; give it interfaces, vrfs or both"'';
-      }
     ];
     spec = {
-      # An interface or glob is in one FirewallZone, once, compared as written; the validator
-      # router refuses an interface that may be a link of a VRF another zone holds.
+      # An interface or glob is in one FirewallZone, once, compared as written.
       interfaces = chalkosLib.mkOption {
-        type = types.listOf interface;
+        type = types.nonEmptyListOf interface;
         unique.hint = "give each interface one zone";
-        default = [ ];
         example = [
           "eth1"
           "vlan*"
         ];
-        description = "Interfaces of the zone, ${interfaceText}. A link a VRF holds may be named here without its VRF, so that one VRF's links fall into several zones; the VRF itself is then in no other zone.";
-      };
-      vrfs = chalkosLib.mkOption {
-        type = types.listOf vrfDocRef;
-        unique.hint = "give each VRF one zone";
-        default = [ ];
-        example = [ "tenant" ];
-        description = "VRF documents whose links are all in the zone, those added later included; a VRF is in one zone at most.";
+        description = "Interfaces of the zone, ${interfaceText}.";
       };
     };
   };
 
-  FirewallPolicy = builtin groups.router // {
+  FirewallPolicy = group // {
     multiple = true;
     description = "What the router's firewall does with new connections from one zone to another, or to the router itself: rules in order, then a default.";
     rules = [
@@ -196,7 +180,7 @@ in
     };
   };
 
-  AddressSet = builtin groups.router // {
+  AddressSet = group // {
     multiple = true;
     description = "Address ranges of one family, which the rules of FirewallPolicy and PolicyRoute documents name in a `source` or `destination` as `{set: <name>}`.";
     rules = [
@@ -219,7 +203,7 @@ in
     };
   };
 
-  NATRule = builtin groups.router // {
+  NATRule = group // {
     multiple = true;
     description = "An address translation of the router, which applies whether or not any FirewallPolicy exists: masquerade or source NAT of connections that leave, destination NAT of connections that arrive.";
     rules = [

@@ -5,10 +5,9 @@
 let
   inherit (lib) mkOption types;
   inherit (chalkosLib.types) portRange prefix ref;
-  inherit (chalkosLib.internal.api) apiVersions;
   inherit (chalkosLib) cel;
   # The documents of a router kind in the delivered config, by name.
-  delivered = kind: cel.documents "config" apiVersions.router kind;
+  delivered = kind: cel.documents "config" "nos.chalkos.dev/v1alpha1" kind;
   family = types.enum [
     "ipv4"
     "ipv6"
@@ -60,6 +59,12 @@ let
   };
 in
 {
+  # The API group and version of the router flavor's kinds, which the chalkos project keeps for
+  # chalknos.
+  group = {
+    group = "nos.chalkos.dev";
+    version = "v1alpha1";
+  };
   inherit delivered family;
   inherit (cel) matchNames;
   # An interface's name, or a glob of names: a prefix and `*`, the one wildcard nftables matches.

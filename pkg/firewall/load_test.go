@@ -1,48 +1,50 @@
-package router
+package firewall
 
 import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/trevex/chalkos/pkg/cli"
-	"github.com/trevex/chalkos/pkg/tool/tooltest"
+	"github.com/chalkos-dev/chalkos/pkg/tool/tooltest"
 )
 
-// load-firewall loads the rendered ruleset, the fallback without one, and the fallback and fails
-// when nft refuses the rendered one.
-func TestLoadFirewall(t *testing.T) {
+// Load loads the rendered ruleset, the fallback without one, and the fallback and fails when nft
+// refuses the rendered one.
+func TestLoad(t *testing.T) {
 	const fallback = "/nix/store/x-fallback.nft"
 	for name, c := range map[string]struct {
 		rendered, refuse bool
 		loads            []string
 		says             string
-		status           bool
+		refused          bool
 	}{
 		"rendered":    {rendered: true, loads: []string{"ruleset"}},
 		"none":        {loads: []string{fallback}, says: "the node has no rendered ruleset; loading the fallback ruleset"},
-		"refused":     {rendered: true, refuse: true, loads: []string{"ruleset", fallback}, says: "; loading the fallback ruleset, which forwards nothing", status: true},
+		"refused":     {rendered: true, refuse: true, loads: []string{"ruleset", fallback}, says: "; loading the fallback ruleset, which forwards nothing", refused: true},
 		"none failed": {refuse: true, loads: []string{fallback}, says: "the node has no rendered ruleset"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			p, r := routerNode(t)
+			r := &tooltest.Runner{}
 			ruleset := filepath.Join(t.TempDir(), "ruleset.nft")
 			if c.rendered {
-				touch(t, ruleset, "table inet chalkos {}\n")
+				if err := os.WriteFile(ruleset, []byte("table inet chalknos {}\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if c.refuse {
 				r.Rules = append(r.Rules, tooltest.Rule{Prefix: "nft -f ", Err: errors.New("exit status 1"), Times: 1})
 			}
 			var stderr bytes.Buffer
-			err := p.loadFirewall(context.Background(), ruleset, fallback, &stderr)
+			err := Load(context.Background(), r, ruleset, fallback, &stderr)
 			switch {
-			case c.status && err != cli.Status(1):
-				t.Errorf("error %v, want status 1", err)
-			case !c.status && (err != nil) != c.refuse:
+			case c.refused && !errors.Is(err, ErrRefused):
+				t.Errorf("error %v, want ErrRefused", err)
+			case !c.refused && (err != nil) != c.refuse:
 				t.Errorf("error %v", err)
 			}
 			var want []string
