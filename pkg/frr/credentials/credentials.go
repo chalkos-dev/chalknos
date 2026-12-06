@@ -17,6 +17,10 @@ import (
 // credential, as the renderers write it: its head and the credential's name.
 var passwordLine = regexp.MustCompile(`^( neighbor peer-[a-z0-9.-]+ password )@(secret_[A-Za-z0-9._-]+)@$`)
 
+// PasswordLine reports whether Fill fills a password into line: a peer group's password line whose
+// password is a credential's placeholder.
+func PasswordLine(line string) bool { return passwordLine.MatchString(line) }
+
 // Fill writes out, readable by its owner alone, through a new file that replaces the
 // old: the config src, with the placeholder @secret_<secret>.<key>@ of each peer group's password
 // line replaced by the credential of that name in the directory credentials, as systemd passes a

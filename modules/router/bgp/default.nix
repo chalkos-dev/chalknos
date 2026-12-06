@@ -1,27 +1,30 @@
-# BGP on router images whose chalkos.router.bgp.enable is true: FRR (modules/node/frr) runs a BGP
-# instance per VRF, whose whole config the output frr renders from the node's BGP documents.
+# BGP on router images whose chalknos.bgp.enable is true, the default: FRR (nixosModules.frr) runs
+# the BGP instance whose whole config the output frr renders from the node's BGP documents, and the
+# firewall opens each BGPPeer's ports.
 {
+  chalknos,
+  chalkosLib,
   config,
   lib,
   pkgs,
-  routerLib,
+  routerTypes,
   ...
 }:
 let
-  cfg = config.chalkos.router.bgp;
-  kinds = routerLib.kinds ./kinds.nix;
-  render = lib.getExe pkgs.chalkos.chalkos-render;
+  kinds = import ./kinds.nix { inherit chalkosLib lib routerTypes; };
+  render = "${lib.getExe chalknos} render";
 in
 {
-  options.chalkos.router = routerLib.feature "bgp" {
-    carries = "FRR, which runs BGP and BFD,";
-    kinds = lib.attrNames kinds;
+  options.chalknos.bgp.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = "Whether the image carries FRR, which runs BGP and BFD, and accepts the kinds ${lib.concatStringsSep ", " (lib.attrNames kinds)}.";
   };
 
-  config = lib.mkIf (config.chalkos.router.enable && cfg.enable) {
+  config = lib.mkIf config.chalknos.bgp.enable {
     chalkos.kinds = kinds;
 
-    chalkos.frr = {
+    chalknos.frr = {
       enable = true;
       rendered = "${config.chalkos.outputs.frr.dir}/frr.conf";
       # The config of a node without a rendered one, as in maintenance mode: FRR runs no BGP.
@@ -33,33 +36,84 @@ in
     };
 
     chalkos.outputs.frr = {
-      # BGP's kinds, and the links of each VRF, the WireGuards' among them.
-      inputs =
-        lib.attrNames kinds
-        ++ [
-          "Network"
-          "VRF"
-        ]
-        ++ routerLib.declared [ "WireGuard" ];
+      # BGP's kinds, and the Network documents, whose links a peer's interfaces match.
+      inputs = lib.attrNames kinds ++ [ "Network" ];
       render = "${render} frr";
-      inherit (config.chalkos.frr) check;
+      inherit (config.chalknos.frr) check;
     };
-    # A reload of a failed frr.service restarts it, which fills the config in as a reload does.
+    # The firewall opens each peer's ports.
+    chalkos.outputs.router-nftables.inputs = [ "BGPPeer" ];
+    # A reload of a failed frr.service restarts it, which fills the config in as a reload does. A
+    # new peer's ports are open before FRR reloads.
     chalkos.effects.frr = {
       outputs = [ "frr" ];
       reload = [ "frr.service" ];
       after = [
         "networkd"
-        "links"
         "router-nftables"
       ];
+    };
+
+    # The rules of BGP's kinds, and a refusal of the output frr's renderer.
+    chalkos.tests = {
+      bgp-kept = {
+        before = ./tests/base.yaml;
+        config = ./tests/base.yaml;
+        node = "r1";
+      };
+      bgp-asn-changed = {
+        before = ./tests/base.yaml;
+        config = ./tests/asn-changed.yaml;
+        node = "r1";
+        refusals = [
+          {
+            kind = "BGP";
+            name = "bgp";
+            path = "spec.asn";
+            message = "the AS number stays 64512; to change it, deliver the config without the BGP document, which ends the router's sessions, and then with the new AS number";
+          }
+        ];
+      };
+      bgp-refused = {
+        config = ./tests/refused.yaml;
+        node = "r1";
+        refusals = [
+          {
+            kind = "BGPPeer";
+            message = "BGPPeer both names not exactly one of address, interface, interfaces and listen; a peer is reached at an address, on an interface or on each interface of a list, or accepted from a listen range";
+          }
+          {
+            kind = "BGPPeer";
+            message = "the config holds BGPPeer documents but no BGP document; give the router a BGP document with its AS number";
+          }
+          {
+            kind = "BGPPeer";
+            message = "BGPPeer transit exchanges IPv4 routes at the IPv6 address 2001:db8::10 without extendedNextHop: true; the routes' next hops are IPv6 addresses, which a session carries with extendedNextHop alone";
+          }
+          {
+            kind = "PrefixList";
+            message = "PrefixList mixed has an entry of another family, or a ge or le outside its range: both lie from the prefix length to 32 for IPv4 or 128 for IPv6, and ge no higher than le";
+          }
+        ];
+      };
+      bgp-as-path = {
+        config = ./tests/as-path.yaml;
+        node = "r1";
+        refusals = [
+          {
+            kind = "RoutingPolicy";
+            name = "transit";
+            path = "spec.terms[0].match.asPath";
+            message = "asPath \"(1\" is no regular expression bgpd compiles: 1 ( are not closed";
+          }
+        ];
+      };
     };
 
     systemd.services.frr = {
       # chalkd loads the values the peers' password fields name as frr.service's credentials.
       chalkos.kinds = [ "BGPPeer" ];
-      # A new peer's ports are open before FRR reloads.
-      after = [ "chalkos-firewall.service" ];
+      after = [ "chalknos-firewall.service" ];
     };
   };
 }

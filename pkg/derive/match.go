@@ -6,7 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trevex/chalkos/pkg/refusals"
+	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
+	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )
 
 // The Name= of a Network's [Match] sections, as networkd reads it, and the globs the model
@@ -49,12 +50,12 @@ type NameWord struct {
 // does. networkd also matches alternative names, which the documents do not give.
 func parseNameMatch(network string, spec map[string]any) (NameMatch, error) {
 	var m NameMatch
-	for si, s := range OneOrMany(spec["match"]) {
+	for si, s := range render.OneOrMany(spec["match"]) {
 		section, _ := s.(map[string]any)
-		names := ItemPath("spec.match", spec["match"], si) + ".name"
-		for vi, v := range OneOrMany(section["name"]) {
-			at := ItemPath(names, section["name"], vi)
-			value, err := UnitValue(v)
+		names := render.ItemPath("spec.match", spec["match"], si) + ".name"
+		for vi, v := range render.OneOrMany(section["name"]) {
+			at := render.ItemPath(names, section["name"], vi)
+			value, err := render.UnitValue(v)
 			if err != nil {
 				continue
 			}
@@ -295,15 +296,4 @@ func matchesGlob(glob, link string) bool {
 		return strings.HasPrefix(link, prefix)
 	}
 	return glob == link
-}
-
-// deviceMatch returns the first VRF device of devices, as Model.Devices finds them, that the
-// interface or glob matches.
-func deviceMatch(glob string, devices []string) (string, bool) {
-	for _, dev := range devices {
-		if matchesGlob(glob, dev) {
-			return dev, true
-		}
-	}
-	return "", false
 }

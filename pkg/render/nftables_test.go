@@ -2,8 +2,10 @@ package render
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,7 +18,9 @@ func docs(t *testing.T, byKind map[string]map[string]string) derive.Input {
 	var in derive.Input
 	in.Documents = map[string][]any{}
 	for kind, specs := range byKind {
-		for name, spec := range specs {
+		// chalkd gives a renderer each kind's documents sorted by name.
+		for _, name := range slices.Sorted(maps.Keys(specs)) {
+			spec := specs[name]
 			var s any
 			if err := json.Unmarshal([]byte(spec), &s); err != nil {
 				t.Fatalf("%s %s: %v", kind, name, err)

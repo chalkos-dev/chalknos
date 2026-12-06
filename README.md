@@ -17,7 +17,8 @@ The flavor is being rebuilt, one feature per pull request. This is what the repo
 | The image `router-kvm` and its tests | rebuilt |
 | FRR as a module of its own: `nixosModules.frr`, the packages `frr` and `chalknos-frr` | rebuilt |
 | `TestRouterPair`, the end-to-end test: forwarding through the firewall and a trial rollback | rebuilt |
-| BGP, VRFs, policy routing, NAT64, resolver, DHCP, DHCP relays, WireGuard, time server | still in `frozen/` |
+| BGP in the default VRF: `BGP`, `BGPPeer`, `PrefixList`, `CommunityList`, `RoutingPolicy`, the output `frr` and the firewall's BGP and BFD ports, behind `chalknos.bgp.enable` | rebuilt |
+| VRFs, policy routing, NAT64, resolver, DHCP, DHCP relays, WireGuard, time server | still in `frozen/` |
 | Status, routes and holding BGP around reboots | not built yet |
 
 `frozen/` holds the flavor as it was inside chalkos, at trevex/chalkos `c6cc34db`. It has a
@@ -53,7 +54,9 @@ and the `bgp-summary`, `bgp-neighbor`, `bgp-route` and `bfd-peers` diagnostics. 
 
 A peer group `peer-<name>`'s password line holds the placeholder `@secret_<secret>.<key>@`, which
 the fill replaces with the credential of that name. The Go packages `pkg/frr` (config, diff and
-reload), `pkg/frr/credentials` and `pkg/frr/status` (the sessions FRR runs) are public too.
+reload), `pkg/frr/credentials`, `pkg/frr/status` (the sessions FRR runs) and `pkg/frr/render`
+(what every frr.conf renderer shares: its head, peer groups, password placeholders, BFD profiles
+and the check of AS path expressions) are public too.
 `nix build .#vmChecks.frr` runs FRR's units in a VM: fills, reloads between configs in one pass,
 and daemons that restart after a crash with their config.
 
