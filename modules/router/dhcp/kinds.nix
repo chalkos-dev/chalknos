@@ -1,7 +1,7 @@
 # DHCP on router images whose chalknos.dhcp.enable is true: the subnets the router leases addresses
 # of, one document each, which the output kea renders for Kea's DHCPv4 or DHCPv6 server of the
-# default VRF (default.nix). Kea reads and answers DHCPv4 on raw sockets that the firewall does not
-# see, so a subnet names each of its links: no glob serves a link by chance.
+# VRF the subnet's links are in (default.nix). Kea reads and answers DHCPv4 on raw sockets that
+# the firewall does not see, so a subnet names each of its links: no glob serves a link by chance.
 #
 # CEL's cost limit (docs/reference/extension-runtime.md) allows two nested loops over a config's lists. It
 # costs every unbounded string as one of 256 characters and stops a rule at 10,000,000 on the config
@@ -197,7 +197,7 @@ in
           hint = "name each link once";
         };
         example = [ "lan0" ];
-        description = "Links the server answers on, each by its full name, without a glob, and once: links of the default VRF, each of which a Network document matching it by Name= alone gives a static address in the subnet; one link for an IPv6 subnet. A link takes one subnet of each family.";
+        description = "Links the server answers on, each by its full name, without a glob, and once: links of one VRF, each of which a Network document matching it by Name= alone gives a static address in the subnet; one link for an IPv6 subnet. A link takes one subnet of each family.";
       };
       subnet = chalkosLib.mkOption {
         type = prefix;

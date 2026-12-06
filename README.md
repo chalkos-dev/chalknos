@@ -21,8 +21,7 @@ The flavor is being rebuilt, one feature per pull request. This is what the repo
 | VRFs and policy routing: `VRF`, `PolicyRoute`, `NextHop`, zones of VRFs, a BGP instance per VRF with its imports, the output `networkd` through chalkos's networkd renderer, and `chalknos-vrf` | rebuilt |
 | The resolver: `Resolver`, Unbound per VRF with DNS64 and local zones, the output `unbound` and its DNS ports, and the per-VRF services' units and `chalknos services` that runs them | rebuilt |
 | NAT64: `NAT64`, Jool's instances in namespaces of their own through `chalknos-nat64`, the output `jool`, its firewall and networkd lines, the `nat64-sessions` diagnostic and the NAT64 block of the status | rebuilt |
-| DHCP of the default VRF: `DHCPSubnet`, Kea's DHCPv4 and DHCPv6 servers, the output `kea`, prefix delegation with `chalknos-dhcp6-pd` and `chalknos-dhcp6-routes`, the firewall's DHCPv6 port and the `dhcp-leases` diagnostic, behind `chalknos.dhcp.enable` | rebuilt |
-| DHCP servers of other VRFs | refused until the router runs a server per VRF |
+| DHCP: `DHCPSubnet`, Kea's DHCPv4 and DHCPv6 servers of each VRF with `chalknos-dhcp`, the output `kea`, prefix delegation with `chalknos-dhcp6-pd` and `chalknos-dhcp6-routes`, the firewall's DHCPv6 port and the `dhcp-leases` diagnostic, behind `chalknos.dhcp.enable` | rebuilt |
 | The time server: `TimeServer`, the node's chrony serving NTP, the output `chrony-server` and its NTP port, and the `ntp-clients` diagnostic, behind `chalknos.ntp.enable` | rebuilt |
 | WireGuard: `WireGuard`, `WireGuardPeer`, their networkd units with the keys as `systemd-networkd`'s credentials, the firewall's WireGuard ports and the `wireguard` diagnostic, behind `chalknos.wireguard.enable` | rebuilt |
 | DHCP relays | still in `frozen/` |

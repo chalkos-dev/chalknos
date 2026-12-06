@@ -8,33 +8,23 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/chalkos-dev/chalknos/pkg/derive"
 	"github.com/chalkos-dev/chalknos/pkg/kernel"
+	"github.com/chalkos-dev/chalknos/pkg/services"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
 
-// vrfName is a VRF's name as a config file of the output kea carries it, kea-dhcp6-<vrf>.json.
-var vrfName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]{0,13}[a-z0-9])?$`)
-
 // configVRFs are the VRFs whose DHCPv6 servers' configs keaDir holds, in the order of their
-// devices: the default VRF's kea-dhcp6.json and a VRF's kea-dhcp6-<vrf>.json.
+// devices.
 func configVRFs(keaDir string) []string {
 	entries, _ := os.ReadDir(keaDir)
 	var vrfs []string
 	for _, e := range entries {
-		name, ok := strings.CutSuffix(e.Name(), ".json")
-		if !ok {
-			continue
-		}
-		if name == "kea-dhcp6" {
-			vrfs = append(vrfs, derive.DefaultVRF)
-		} else if vrf, ok := strings.CutPrefix(name, "kea-dhcp6-"); ok && vrfName.MatchString(vrf) {
+		if vrf, ok := services.Kea6.VRFOfFile(e.Name()); ok && services.ShortName.MatchString(vrf) {
 			vrfs = append(vrfs, vrf)
 		}
 	}
@@ -55,11 +45,7 @@ func Sync(ctx context.Context, run tool.Runner, routes func(kernel.Filter, int) 
 	}
 	var pools []PDPool
 	for _, vrf := range configVRFs(keaDir) {
-		file := "kea-dhcp6.json"
-		if vrf != derive.DefaultVRF {
-			file = "kea-dhcp6-" + vrf + ".json"
-		}
-		f := filepath.Join(keaDir, file)
+		f := filepath.Join(keaDir, services.Kea6.File(vrf))
 		data, err := os.ReadFile(f)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue

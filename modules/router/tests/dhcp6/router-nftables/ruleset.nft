@@ -17,7 +17,7 @@ table inet chalknos {
 		icmp type { destination-unreachable, time-exceeded, parameter-problem, echo-request } accept
 		ip6 daddr fe80::/64 udp sport 547 udp dport 546 accept
 		iifname { "lan0" } tcp dport 50000 accept
-		iifname { "cust0" } ip6 saddr { fe80::/10 } udp dport { 547 } accept comment "DHCPSubnet customers"
+		iifname "access" meta sdifname { "cust0" } ip6 saddr { fe80::/10 } udp dport { 547 } accept comment "DHCPSubnet customers"
 		iifname { "lan0" } ip6 saddr { fe80::/10 } udp dport { 547 } accept comment "DHCPSubnet office6"
 	}
 	chain forward {

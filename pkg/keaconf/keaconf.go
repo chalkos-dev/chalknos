@@ -3,7 +3,12 @@
 // into them. Fields Kea takes in either server sit in the types both servers' sections embed.
 package keaconf
 
-import "net/netip"
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/netip"
+)
 
 // Config is a config file of Kea: the section of the DHCPv4 server or that of the DHCPv6 server.
 type Config struct {
@@ -153,4 +158,24 @@ type Reservation struct {
 	IPAddress   string   `json:"ip-address,omitempty"`
 	IPAddresses []string `json:"ip-addresses,omitempty"`
 	Hostname    *string  `json:"hostname,omitempty"`
+}
+
+// Interfaces reads the links a config of the output kea serves, from its Dhcp4 section or else its
+// Dhcp6 one; Kea refuses to start or reload while one is missing. A section that lists no
+// interfaces, not even an empty list, is no config of the output.
+func Interfaces(data []byte) ([]string, error) {
+	var c Config
+	if err := json.Unmarshal(data, &c); err != nil {
+		return nil, fmt.Errorf("read Kea's config: %w", err)
+	}
+	var s *Server
+	if c.Dhcp4 != nil {
+		s = &c.Dhcp4.Server
+	} else if c.Dhcp6 != nil {
+		s = &c.Dhcp6.Server
+	}
+	if s == nil || s.InterfacesConfig.Interfaces == nil {
+		return nil, errors.New("read Kea's config: it lists no interfaces")
+	}
+	return s.InterfacesConfig.Interfaces, nil
 }
