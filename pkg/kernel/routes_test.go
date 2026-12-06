@@ -1,4 +1,4 @@
-package router
+package kernel
 
 import (
 	"strings"
@@ -6,7 +6,7 @@ import (
 )
 
 // A filter keeps the routes within its prefix, of its protocol and of its table, main unless
-// given; BGP's paths go with the protocol bgp or none.
+// given; BGP's paths go with the protocol bgp or none, within its prefix.
 func TestFilter(t *testing.T) {
 	kernel := []*KernelRoute{
 		{Destination: "::/0", Protocol: "bgp", Table: 254},
@@ -16,7 +16,7 @@ func TestFilter(t *testing.T) {
 		{Destination: "198.51.100.0/24", Protocol: "bgp", Table: 100},
 		{Destination: "64:ff9b::/96", Type: "unreachable", Protocol: protocolName(64), Table: 254},
 	}
-	bgp := []*BGPRoute{{Prefix: "::/0"}, {Prefix: "2001:db8:1::/48"}, {Prefix: "192.0.2.0/24"}}
+	bgp := []string{"::/0", "2001:db8:1::/48", "192.0.2.0/24"}
 	for _, c := range []struct {
 		prefix, protocol, table string
 		kernel, bgp             []string
@@ -44,8 +44,10 @@ func TestFilter(t *testing.T) {
 			gotKernel = append(gotKernel, r.Destination)
 		}
 		if f.WantsBGP() {
-			for _, r := range f.BGP(bgp) {
-				gotBGP = append(gotBGP, r.Prefix)
+			for _, r := range bgp {
+				if f.Within(r) {
+					gotBGP = append(gotBGP, r)
+				}
 			}
 		}
 		if strings.Join(gotKernel, " ") != strings.Join(c.kernel, " ") || strings.Join(gotBGP, " ") != strings.Join(c.bgp, " ") {

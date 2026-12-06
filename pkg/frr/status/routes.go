@@ -1,6 +1,4 @@
-// Package router reads a router's state: FRR's BGP sessions and paths of each VRF from vtysh's
-// JSON, and the kernel's routes from netlink.
-package router
+package status
 
 import (
 	"bytes"
@@ -33,6 +31,26 @@ func RoutesCommand(vrf, family string, prefix netip.Prefix) string {
 		return command + prefix.String() + " longer-prefixes json detail"
 	}
 	return command + "detail json"
+}
+
+// BGPRoute is a path BGP selected and installs for a prefix.
+type BGPRoute struct {
+	Prefix string `json:"prefix"`
+	// ASPath is the path's ASes separated by spaces, and Peer the neighbour it came from; both
+	// empty for a route the router originates.
+	ASPath   string   `json:"asPath"`
+	Peer     string   `json:"peer"`
+	NextHops []string `json:"nextHops"`
+	// LocalPref is nil for a path without one.
+	LocalPref   *uint32  `json:"localPref"`
+	MED         uint32   `json:"med"`
+	Communities []string `json:"communities"`
+	// Best is set for the best path; otherwise the path is one of the equal paths installed beside
+	// it.
+	Best bool `json:"best"`
+	// ImportedFrom is the VRF whose instance the path came from, for a path the instance imports;
+	// empty for a path of its own peers or networks.
+	ImportedFrom string `json:"importedFrom"`
 }
 
 // path is a path as RoutesCommand's commands print it.

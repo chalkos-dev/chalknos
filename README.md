@@ -19,7 +19,8 @@ The flavor is being rebuilt, one feature per pull request. This is what the repo
 | `TestRouterPair`, the end-to-end test: forwarding through the firewall and a trial rollback | rebuilt |
 | BGP in the default VRF: `BGP`, `BGPPeer`, `PrefixList`, `CommunityList`, `RoutingPolicy`, the output `frr` and the firewall's BGP and BFD ports, behind `chalknos.bgp.enable` | rebuilt |
 | VRFs, policy routing, NAT64, resolver, DHCP, DHCP relays, WireGuard, time server | still in `frozen/` |
-| Status, routes and holding BGP around reboots | not built yet |
+| The hooks `facts`, `status`, `routes` and `routing` of `chalknos-hooks`: the router's section of `chalkctl status` and the console, and `chalkctl router routes --node <node>` | rebuilt |
+| Holding BGP around reboots | not built yet |
 
 `frozen/` holds the flavor as it was inside chalkos, at trevex/chalkos `c6cc34db`. It has a
 `go.mod` of its own, so the root module leaves it out, and it does not build. Each port moves the

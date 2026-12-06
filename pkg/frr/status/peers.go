@@ -36,21 +36,21 @@ type Peer struct {
 // NeighborsCommand lists the sessions of every VRF's instance.
 const NeighborsCommand = "show bgp vrf all neighbors json"
 
-// ReadPeers reads FRR's local sessions without involving the cluster.
-func ReadPeers(ctx context.Context, run tool.Runner) ([]*Peer, error) {
-	out, err := Query(ctx, run, NeighborsCommand)
+// ReadPeers reads FRR's local sessions through vtysh, the program of that path.
+func ReadPeers(ctx context.Context, run tool.Runner, vtysh string) ([]*Peer, error) {
+	out, err := Query(ctx, run, vtysh, NeighborsCommand)
 	if err != nil {
 		return nil, err
 	}
 	return ParsePeers(out)
 }
 
-// Query runs a fixed vtysh show command with a bounded wait.
-func Query(ctx context.Context, run tool.Runner, command string) ([]byte, error) {
+// Query runs a fixed show command with vtysh, the program of that path, with a bounded wait.
+func Query(ctx context.Context, run tool.Runner, vtysh, command string) ([]byte, error) {
 	const timeout = 5 * time.Second
 	budget, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	out, err := run.Exec(budget, tool.Cmd{Name: "vtysh", Args: []string{"-c", command}, Quiet: true})
+	out, err := run.Exec(budget, tool.Cmd{Name: vtysh, Args: []string{"-c", command}, Quiet: true})
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

@@ -1,0 +1,391 @@
+{
+  "apiVersion": "hooks.chalkos.dev/v1",
+  "flavor": "router",
+  "hooks": {
+    "facts": {
+      "program": [
+        "<store>/bin/chalknos-hooks",
+        "-vtysh",
+        "<store>/bin/vtysh"
+      ],
+      "role": "reader",
+      "sandbox": {
+        "CapabilityBoundingSet": [
+          ""
+        ],
+        "ExecPaths": [
+          "/nix/store"
+        ],
+        "LockPersonality": true,
+        "MemoryDenyWriteExecute": true,
+        "NoExecPaths": [
+          "/"
+        ],
+        "NoNewPrivileges": true,
+        "PrivateDevices": true,
+        "PrivateTmp": true,
+        "ProtectClock": true,
+        "ProtectControlGroups": true,
+        "ProtectHome": true,
+        "ProtectHostname": true,
+        "ProtectKernelLogs": true,
+        "ProtectKernelModules": true,
+        "ProtectKernelTunables": true,
+        "ProtectSystem": "strict",
+        "RestrictAddressFamilies": [
+          "AF_UNIX",
+          "AF_NETLINK"
+        ],
+        "RestrictNamespaces": true,
+        "RestrictRealtime": true,
+        "RestrictSUIDSGID": true,
+        "SupplementaryGroups": [
+          "frrvty"
+        ],
+        "SystemCallArchitectures": "native",
+        "SystemCallFilter": [
+          "@system-service"
+        ]
+      },
+      "schema": {
+        "args": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "effect": "EFFECT_READ",
+        "facts": {
+          "additionalProperties": false,
+          "properties": {
+            "bgp": {
+              "type": "boolean"
+            },
+            "peers": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "established": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "neighbor": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "vrf": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "established",
+                  "name",
+                  "neighbor",
+                  "state",
+                  "vrf"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "bgp",
+            "peers"
+          ],
+          "type": "object"
+        },
+        "name": "facts",
+        "timeout": "30s"
+      }
+    },
+    "routes": {
+      "program": [
+        "<store>/bin/chalknos-hooks",
+        "-vtysh",
+        "<store>/bin/vtysh"
+      ],
+      "role": "reader",
+      "sandbox": {
+        "CapabilityBoundingSet": [
+          ""
+        ],
+        "ExecPaths": [
+          "/nix/store"
+        ],
+        "LockPersonality": true,
+        "MemoryDenyWriteExecute": true,
+        "NoExecPaths": [
+          "/"
+        ],
+        "NoNewPrivileges": true,
+        "PrivateDevices": true,
+        "PrivateTmp": true,
+        "ProtectClock": true,
+        "ProtectControlGroups": true,
+        "ProtectHome": true,
+        "ProtectHostname": true,
+        "ProtectKernelLogs": true,
+        "ProtectKernelModules": true,
+        "ProtectKernelTunables": true,
+        "ProtectSystem": "strict",
+        "RestrictAddressFamilies": [
+          "AF_UNIX",
+          "AF_NETLINK"
+        ],
+        "RestrictNamespaces": true,
+        "RestrictRealtime": true,
+        "RestrictSUIDSGID": true,
+        "SupplementaryGroups": [
+          "frrvty"
+        ],
+        "SystemCallArchitectures": "native",
+        "SystemCallFilter": [
+          "@system-service"
+        ]
+      },
+      "schema": {
+        "args": {
+          "additionalProperties": false,
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "protocol": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            },
+            "table": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "prefix",
+            "protocol",
+            "source",
+            "table"
+          ],
+          "type": "object"
+        },
+        "effect": "EFFECT_READ",
+        "facts": {
+          "additionalProperties": false,
+          "properties": {
+            "routes": {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "routes"
+          ],
+          "type": "object"
+        },
+        "name": "routes",
+        "reasons": [
+          "BAD_ARGS"
+        ],
+        "timeout": "30s"
+      }
+    },
+    "routing": {
+      "program": [
+        "<store>/bin/chalknos-hooks",
+        "-vtysh",
+        "<store>/bin/vtysh"
+      ],
+      "role": "reader",
+      "sandbox": {
+        "CapabilityBoundingSet": [
+          ""
+        ],
+        "ExecPaths": [
+          "/nix/store"
+        ],
+        "LockPersonality": true,
+        "MemoryDenyWriteExecute": true,
+        "NoExecPaths": [
+          "/"
+        ],
+        "NoNewPrivileges": true,
+        "PrivateDevices": true,
+        "PrivateTmp": true,
+        "ProtectClock": true,
+        "ProtectControlGroups": true,
+        "ProtectHome": true,
+        "ProtectHostname": true,
+        "ProtectKernelLogs": true,
+        "ProtectKernelModules": true,
+        "ProtectKernelTunables": true,
+        "ProtectSystem": "strict",
+        "RestrictAddressFamilies": [
+          "AF_UNIX",
+          "AF_NETLINK"
+        ],
+        "RestrictNamespaces": true,
+        "RestrictRealtime": true,
+        "RestrictSUIDSGID": true,
+        "SupplementaryGroups": [
+          "frrvty"
+        ],
+        "SystemCallArchitectures": "native",
+        "SystemCallFilter": [
+          "@system-service"
+        ]
+      },
+      "schema": {
+        "args": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "effect": "EFFECT_READ",
+        "facts": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "name": "routing",
+        "reasons": [
+          "PEER_DOWN"
+        ],
+        "timeout": "30s"
+      }
+    },
+    "status": {
+      "program": [
+        "<store>/bin/chalknos-hooks",
+        "-vtysh",
+        "<store>/bin/vtysh"
+      ],
+      "role": "reader",
+      "sandbox": {
+        "CapabilityBoundingSet": [
+          ""
+        ],
+        "ExecPaths": [
+          "/nix/store"
+        ],
+        "LockPersonality": true,
+        "MemoryDenyWriteExecute": true,
+        "NoExecPaths": [
+          "/"
+        ],
+        "NoNewPrivileges": true,
+        "PrivateDevices": true,
+        "PrivateTmp": true,
+        "ProtectClock": true,
+        "ProtectControlGroups": true,
+        "ProtectHome": true,
+        "ProtectHostname": true,
+        "ProtectKernelLogs": true,
+        "ProtectKernelModules": true,
+        "ProtectKernelTunables": true,
+        "ProtectSystem": "strict",
+        "RestrictAddressFamilies": [
+          "AF_UNIX",
+          "AF_NETLINK"
+        ],
+        "RestrictNamespaces": true,
+        "RestrictRealtime": true,
+        "RestrictSUIDSGID": true,
+        "SupplementaryGroups": [
+          "frrvty"
+        ],
+        "SystemCallArchitectures": "native",
+        "SystemCallFilter": [
+          "@system-service"
+        ]
+      },
+      "schema": {
+        "args": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "effect": "EFFECT_READ",
+        "facts": {
+          "additionalProperties": false,
+          "properties": {
+            "blocks": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "line": {
+                    "type": "string"
+                  },
+                  "problem": {
+                    "type": "boolean"
+                  },
+                  "table": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "columns": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
+                      "rows": {
+                        "items": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "columns",
+                      "rows"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "line"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "blocks"
+          ],
+          "type": "object"
+        },
+        "name": "status",
+        "timeout": "30s"
+      }
+    }
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "apiVersion": "orchestration.chalkos.dev/v1alpha1",
+  "commands": {
+    "names": [
+      "router"
+    ]
+  },
+  "flavor": "router",
+  "operations": {
+    "routes": {
+      "args": {
+        "properties": {
+          "node": {
+            "description": "The router, by its name.",
+            "type": "string"
+          },
+          "prefix": {
+            "default": "",
+            "description": "Only the routes within this address range, such as 2001:db8::/32.",
+            "type": "string"
+          },
+          "protocol": {
+            "default": "",
+            "description": "Only the kernel's routes of this protocol, such as kernel, static, ra, dhcp or bgp.",
+            "type": "string"
+          },
+          "table": {
+            "default": "",
+            "description": "The kernel's routing table: main, local, default, all or a number; empty for main.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "help": "List a router's routes: the kernel's and the paths BGP selected",
+      "steps": [
+        {
+          "args": {
+            "prefix": "args.prefix",
+            "protocol": "args.protocol",
+            "source": "\"kernel\"",
+            "table": "args.table"
+          },
+          "hook": "routes",
+          "name": "kernel",
+          "on": {
+            "anyOf": "node.name == args.node"
+          },
+          "output": {
+            "name": "kernel",
+            "type": "table"
+          }
+        },
+        {
+          "args": {
+            "prefix": "args.prefix",
+            "protocol": "args.protocol",
+            "source": "\"bgp\"",
+            "table": "args.table"
+          },
+          "hook": "routes",
+          "name": "bgp",
+          "on": {
+            "anyOf": "node.name == args.node"
+          },
+          "output": {
+            "name": "bgp",
+            "type": "table"
+          }
+        }
+      ]
+    }
+  },
+  "status": {
+    "hook": "status"
+  }
+}

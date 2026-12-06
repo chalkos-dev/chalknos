@@ -52,7 +52,7 @@ func TestRouterPair(t *testing.T) {
 	for _, phase := range []struct {
 		name string
 		run  func(*testing.T)
-	}{{"ready", p.ready}, {"forward", p.forward}, {"trial", p.trial}} {
+	}{{"ready", p.ready}, {"status", p.status}, {"forward", p.forward}, {"trial", p.trial}} {
 		if !t.Run(phase.name, phase.run) {
 			return
 		}
@@ -111,6 +111,19 @@ func (p *routerPair) ready(t *testing.T) {
 			}
 			return nil
 		})
+	}
+}
+
+// status checks the router's hooks on r1: chalkctl status runs the status hook, whose section
+// holds no error, and chalkctl router routes lists the kernel's route of the fabric's prefix.
+func (p *routerPair) status(t *testing.T) {
+	out, err := p.ctl(t, "status", "r1")
+	if err != nil || strings.Contains(out, "router unknown") {
+		t.Errorf("status of r1: %v\n%s", err, out)
+	}
+	out, err = p.ctl(t, "router", "routes", "--node", "r1", "--prefix", "192.168.200.0/24")
+	if err != nil || !strings.Contains(out, "DESTINATION") || !strings.Contains(out, "192.168.200.0/24") {
+		t.Errorf("router routes on r1: %v\n%s", err, out)
 	}
 }
 
