@@ -1,16 +1,18 @@
-package main
+package render
 
 import (
 	"fmt"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 
-	"github.com/trevex/chalkos/pkg/dns"
-	"github.com/trevex/chalkos/pkg/refusals"
-	"github.com/trevex/chalkos/pkg/router/derive"
-	"github.com/trevex/chalkos/pkg/router/services"
+	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalknos/pkg/dns"
+	"github.com/chalkos-dev/chalknos/pkg/services"
+	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
+	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )
 
 // unboundControlOf is the socket on which unbound-control, and chalkd through it, reach the
@@ -27,18 +29,21 @@ const ipv4OnlyZone = "ipv4only.arpa."
 // and of characters that need no quoting.
 var storeFile = regexp.MustCompile(`^(/[A-Za-z0-9+._-]+)+$`)
 
-// renderUnbound writes Unbound's config of each Resolver, out/unbound.conf for the default VRF and
+// Unbound writes Unbound's config of each Resolver, out/unbound.conf for the default VRF and
 // out/unbound-<vrf>.conf for another: its addresses and clients, DNSSEC validation with the root's
 // trust anchor in trustAnchor, DNS64 with the zone ipv4only.arpa of zoneFile, the local zones, the
 // forwarders and the control socket. Without a Resolver the node runs no Unbound.
-func renderUnbound(trustAnchor, zoneFile string, in map[string]any, out string) error {
+func Unbound(trustAnchor, zoneFile string, in derive.Input, out string) error {
 	for _, f := range []string{trustAnchor, zoneFile} {
 		if !storeFile.MatchString(f) || filepath.Clean(f) != f {
 			return fmt.Errorf("%q is no absolute path of a file Unbound reads", f)
 		}
 	}
-	d, err := derive.Build(documents(in))
+	d, err := derive.Build(in)
 	if err != nil {
+		return err
+	}
+	if err := d.CheckListeners(); err != nil {
 		return err
 	}
 	declared := map[string]bool{derive.DefaultVRF: true}
@@ -50,16 +55,16 @@ func renderUnbound(trustAnchor, zoneFile string, in map[string]any, out string) 
 		// Build takes alone.
 		vrf, err := derive.VRFName(r.Spec.VRF)
 		if err != nil {
-			return derive.Within("Resolver "+r.Name, err)
+			return render.Within("Resolver "+r.Name, err)
 		}
-		if _, err := derive.MustGet(declared, "VRF", vrf); err != nil {
-			return derive.Within("Resolver "+r.Name, err)
+		if _, err := render.MustGet(declared, "VRF", vrf); err != nil {
+			return render.Within("Resolver "+r.Name, err)
 		}
 		text, err := unboundConfig(r.Name, r.Spec, vrf, trustAnchor, zoneFile)
 		if err != nil {
-			return derive.Within("Resolver "+r.Name, err)
+			return render.Within("Resolver "+r.Name, err)
 		}
-		if err := writeFile(out, services.Unbound.File(vrf), []byte(text)); err != nil {
+		if err := os.WriteFile(filepath.Join(out, services.Unbound.File(vrf)), []byte(text), 0o644); err != nil {
 			return err
 		}
 	}
@@ -73,7 +78,7 @@ func unboundConfig(name string, r derive.ResolverSpec, vrf, trustAnchor, zoneFil
 	if vrf != derive.DefaultVRF {
 		from = "the Resolver of VRF " + vrf
 	}
-	b.WriteString("# Unbound's config, rendered by chalkos-render unbound from " + from + ".\n" +
+	b.WriteString("# Unbound's config, rendered by chalknos render unbound from " + from + ".\n" +
 		"# unbound-control reload_keep_cache applies it.\n" +
 		"server:\n" +
 		"  username: \"\"\n" +
@@ -111,7 +116,7 @@ func unboundConfig(name string, r derive.ResolverSpec, vrf, trustAnchor, zoneFil
 	if r.DNS64 != nil {
 		p, err := derive.NAT64Prefix(r.DNS64.Prefix)
 		if err != nil {
-			return "", derive.Within("dns64", err)
+			return "", render.Within("dns64", err)
 		}
 		fmt.Fprintf(&b, "  dns64-prefix: %s\n", p)
 		if r.DNS64.SynthesizeAll {
@@ -126,7 +131,7 @@ func unboundConfig(name string, r derive.ResolverSpec, vrf, trustAnchor, zoneFil
 	for i, z := range r.LocalZones {
 		lines, err := localZoneLines(name, i, z, records)
 		if err != nil {
-			return "", derive.Within(fmt.Sprintf("local zone %d", i+1), err)
+			return "", render.Within(fmt.Sprintf("local zone %d", i+1), err)
 		}
 		for _, l := range lines {
 			b.WriteString("  " + l + "\n")
@@ -152,10 +157,10 @@ func unboundConfig(name string, r derive.ResolverSpec, vrf, trustAnchor, zoneFil
 // which the firewall would open the service's port on every address or to every client.
 func serviceAddresses(proto string, listen []netip.Addr, allow []netip.Prefix) ([]netip.Addr, []netip.Prefix, error) {
 	if len(listen) == 0 {
-		return nil, nil, derive.InternalErrorf("listen names no address, so the firewall would accept %s on every address of the router", proto)
+		return nil, nil, render.InternalErrorf("listen names no address, so the firewall would accept %s on every address of the router", proto)
 	}
 	if len(allow) == 0 {
-		return nil, nil, derive.InternalErrorf("allow names no range, so the firewall would accept %s from every client", proto)
+		return nil, nil, render.InternalErrorf("allow names no range, so the firewall would accept %s from every client", proto)
 	}
 	masked := make([]netip.Prefix, len(allow))
 	for i, p := range allow {
@@ -178,17 +183,17 @@ type renderedRecords struct {
 // quotes; it guards names and data that would end those quotes, start a comment or add a line.
 func localZoneLines(resolver string, zone int, z derive.LocalZone, seen renderedRecords) ([]string, error) {
 	if !dns.IsName(z.Name) {
-		return nil, derive.InternalErrorf("%q is no DNS name in lower case without the root's dot", z.Name)
+		return nil, render.InternalErrorf("%q is no DNS name in lower case without the root's dot", z.Name)
 	}
 	lines := []string{fmt.Sprintf("local-zone: \"%s.\" %s", z.Name, z.Type)}
 	for i, r := range z.Records {
 		at := fmt.Sprintf("%s: record %d", z.Name, i+1)
 		if !dns.IsName(r.Name) {
-			return nil, derive.InternalErrorf("%s: %q is no DNS name in lower case without the root's dot", at, r.Name)
+			return nil, render.InternalErrorf("%s: %q is no DNS name in lower case without the root's dot", at, r.Name)
 		}
 		value, err := recordValue(r.Type, r.Value)
 		if err != nil {
-			return nil, derive.Within(at, err)
+			return nil, render.Within(at, err)
 		}
 		key := fmt.Sprintf("%s. %s %s", r.Name, r.Type, value)
 		if seen.keys[key] {
@@ -209,7 +214,7 @@ func localZoneLines(resolver string, zone int, z derive.LocalZone, seen rendered
 // guards, with an internal error, data that dns.IsRecordData refuses, as the rules do.
 func recordValue(t, v string) (string, error) {
 	if !dns.IsRecordData(t, v) {
-		return "", derive.InternalErrorf("%q is no %s record's data", v, t)
+		return "", render.InternalErrorf("%q is no %s record's data", v, t)
 	}
 	switch t {
 	case "A", "AAAA":

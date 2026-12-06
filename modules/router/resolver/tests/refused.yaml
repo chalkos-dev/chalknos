@@ -1,0 +1,9 @@
+# A resolver that listens on IPv6 alone for IPv4 clients, and a DNS64 prefix of no RFC 6052
+# length.
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: Resolver
+metadata: {name: resolver}
+spec:
+  listen: ["2001:db8:1::1"]
+  allow: [192.0.2.0/24]
+  dns64: {prefix: "64:ff9b::/95"}

@@ -76,6 +76,8 @@ func renderTo(args []string, in derive.Input, out string) error {
 		return RouterNetworkd(args[1], in, out)
 	case "frr":
 		return FRR(in, out)
+	case "unbound":
+		return Unbound(args[1], args[2], in, out)
 	}
 	return fmt.Errorf("no output %s", args[0])
 }

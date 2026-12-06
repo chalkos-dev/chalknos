@@ -1,0 +1,413 @@
+package services
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/chalkos-dev/chalknos/pkg/kernel"
+	"github.com/chalkos-dev/chalkos/pkg/testwait"
+	"github.com/chalkos-dev/chalkos/pkg/tool"
+)
+
+// fakeSystemd answers systemctl as chalknos services asks it, over units whose state and
+// substate it keeps. A unit started or restarted takes the state of next, active (running)
+// without, and a VRF's instance records the index of its VRF's device in its runtime directory,
+// as its ExecStartPre= does. A stopped unit that had not failed is inactive, and reset-failed
+// forgets a failed or inactive unit. A call that fail holds, its arguments joined by spaces, fails.
+// Tests use it in a bubble, where a run's waits for devices and units cost no wall time.
+type fakeSystemd struct {
+	mu sync.Mutex
+	r  *Host
+	// unbound is the resolvers' service, whose configs are in a directory of the test's.
+	unbound PerVRF
+	state   map[string][2]string
+	next    map[string][2]string
+	fail    map[string]bool
+	calls   []string
+	index   int
+}
+
+func newFakeSystemd(t *testing.T) (*fakeSystemd, *Host) {
+	t.Helper()
+	h := &Host{NetDir: t.TempDir(), RunDir: t.TempDir()}
+	unbound := Registry["unbound"]
+	unbound.Dir = t.TempDir()
+	f := &fakeSystemd{r: h, unbound: unbound, state: map[string][2]string{}, next: map[string][2]string{}, fail: map[string]bool{}}
+	h.Run = f
+	return f, h
+}
+
+func (f *fakeSystemd) Exec(_ context.Context, c tool.Cmd) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if c.Name != "systemctl" {
+		return nil, errors.New("no program " + c.Name)
+	}
+	call := strings.Join(c.Args, " ")
+	f.calls = append(f.calls, call)
+	if f.fail[call] {
+		return nil, errors.New("exit status 1")
+	}
+	args := slices.DeleteFunc(slices.Clone(c.Args), func(a string) bool { return strings.HasPrefix(a, "--") && !strings.HasPrefix(a, "--property") })
+	verb, unit := args[0], args[len(args)-1]
+	st, ok := f.state[unit]
+	if !ok {
+		st = [2]string{"inactive", "dead"}
+	}
+	switch verb {
+	case "is-active":
+		if st[0] != "active" {
+			return []byte(st[0] + "\n"), errors.New("exit status 3")
+		}
+		return []byte("active\n"), nil
+	case "show":
+		return []byte("SubState=" + st[1] + "\n"), nil
+	case "start", "restart":
+		next, ok := f.next[unit]
+		if !ok {
+			next = [2]string{"active", "running"}
+		}
+		f.state[unit] = next
+		f.record(unit)
+	case "reload":
+		if st[0] != "active" {
+			return nil, errors.New("exit status 1")
+		}
+	case "stop":
+		if st[0] != "failed" {
+			f.state[unit] = [2]string{"inactive", "dead"}
+		}
+	case "reset-failed":
+		if st[0] == "failed" || st[0] == "inactive" {
+			delete(f.state, unit)
+		}
+	case "list-units":
+		var out strings.Builder
+		for _, u := range slices.Sorted(maps.Keys(f.state)) {
+			for _, p := range args[1:] {
+				if ok, _ := path.Match(p, u); ok {
+					out.WriteString(u + " loaded " + f.state[u][0] + " " + f.state[u][1] + " Unit\n")
+					break
+				}
+			}
+		}
+		return []byte(out.String()), nil
+	default:
+		return nil, errors.New("no verb " + verb)
+	}
+	return nil, nil
+}
+
+// record writes the index record of the VRF's instance unit, whose VRF has a device.
+func (f *fakeSystemd) record(unit string) {
+	entries, _ := os.ReadDir(f.r.NetDir)
+	for _, svc := range []Service{Kea4, Kea6, Unbound, Relay} {
+		for _, e := range entries {
+			if svc.Unit(e.Name()) != unit || svc.IndexRecord(e.Name()) == "" {
+				continue
+			}
+			index, _ := os.ReadFile(filepath.Join(f.r.NetDir, e.Name(), "ifindex"))
+			record := filepath.Join(f.r.RunDir, svc.IndexRecord(e.Name()))
+			_ = os.MkdirAll(filepath.Dir(record), 0o755)
+			_ = os.WriteFile(record, index, 0o644)
+		}
+	}
+}
+
+// device makes the device name anew, as networkd does, with the next index, which appears with
+// the device, as in sysfs.
+func (f *fakeSystemd) device(t *testing.T, name string) {
+	t.Helper()
+	f.mu.Lock()
+	f.index++
+	index := strconv.Itoa(f.index)
+	f.mu.Unlock()
+	dir := filepath.Join(f.r.NetDir, name)
+	tmp, err := os.MkdirTemp(f.r.NetDir, ".new")
+	if err == nil {
+		err = os.WriteFile(filepath.Join(tmp, "ifindex"), []byte(index+"\n"), 0o644)
+	}
+	if err == nil {
+		err = os.RemoveAll(dir)
+	}
+	if err == nil {
+		err = os.Rename(tmp, dir)
+	}
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+// appear makes the device name while the next run waits for it. The tests run in a bubble, where
+// the wait is the bubble's virtual time.
+func (f *fakeSystemd) appear(t *testing.T, name string) {
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		f.device(t, name)
+	}()
+}
+
+// run runs chalknos services unbound, with stop when stop, forgetting the calls of runs before.
+func (f *fakeSystemd) run(stop bool) error {
+	f.mu.Lock()
+	f.calls = nil
+	f.mu.Unlock()
+	return f.r.RunServices(context.Background(), f.unbound, stop)
+}
+
+func (f *fakeSystemd) called(t *testing.T, call string) {
+	t.Helper()
+	if !slices.Contains(f.calls, call) {
+		t.Errorf("no call systemctl %s in %q", call, f.calls)
+	}
+}
+
+func (f *fakeSystemd) notCalled(t *testing.T, call string) {
+	t.Helper()
+	if slices.Contains(f.calls, call) {
+		t.Errorf("called systemctl %s", call)
+	}
+}
+
+// before fails unless systemctl a came before b.
+func (f *fakeSystemd) before(t *testing.T, a, b string) {
+	t.Helper()
+	i, j := slices.Index(f.calls, a), slices.Index(f.calls, b)
+	if i < 0 || j < 0 || i > j {
+		t.Errorf("systemctl %s did not come before %s in %q", a, b, f.calls)
+	}
+}
+
+func (f *fakeSystemd) running(t *testing.T, unit string) {
+	t.Helper()
+	if s := f.state[unit][0]; s != "active" {
+		t.Errorf("%s is %q", unit, s)
+	}
+}
+
+// onDevice fails unless the VRF's instance of svc recorded the VRF's device's index.
+func (f *fakeSystemd) onDevice(t *testing.T, svc Service, vrf string) {
+	t.Helper()
+	if stale := f.r.staleDevice(vrf, filepath.Join(f.r.RunDir, svc.IndexRecord(vrf))); stale != "" {
+		t.Errorf("%s: %s", svc.Unit(vrf), stale)
+	}
+}
+
+func touch(t *testing.T, file, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// failedWith fails unless err names each of the failures want and no other.
+func failedWith(t *testing.T, err error, want ...string) {
+	t.Helper()
+	var got []string
+	if err != nil {
+		got = strings.Split(err.Error(), "\n")
+	}
+	for i := range want {
+		want[i] = "failed to " + want[i]
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("failures = %q, want %q", got, want)
+	}
+}
+
+// TestServicesUnbound runs the VRFs' resolvers as RunServices says, leaving the default VRF's
+// to unbound.service.
+func TestServicesUnbound(t *testing.T) {
+	testwait.Bubble(t, func(t *testing.T) {
+		f, r := newFakeSystemd(t)
+		for _, vrf := range []string{"guest", "tenant", "dmz-a"} {
+			f.device(t, vrf)
+			touch(t, filepath.Join(f.unbound.Dir, Unbound.File(vrf)), "")
+		}
+		touch(t, filepath.Join(f.unbound.Dir, "unbound.conf"), "")
+		if err := f.run(false); err != nil {
+			t.Fatal(err)
+		}
+		for _, vrf := range []string{"guest", "tenant", "dmz-a"} {
+			u := Unbound.Unit(vrf)
+			f.called(t, "reset-failed "+u)
+			f.called(t, "start --no-block "+u)
+			f.running(t, u)
+			f.onDevice(t, Unbound, vrf)
+		}
+		f.called(t, `start --no-block unbound@dmz\x2da.service`)
+		f.notCalled(t, "start --no-block unbound.service")
+		f.called(t, "list-units --all --plain --no-legend --no-pager unbound@*.service")
+
+		if err := f.run(false); err != nil {
+			t.Fatal(err)
+		}
+		for _, vrf := range []string{"guest", "tenant", "dmz-a"} {
+			f.called(t, "reload "+Unbound.Unit(vrf))
+			f.notCalled(t, "restart --no-block "+Unbound.Unit(vrf))
+		}
+
+		// chalkos-vrf removed tenant and dmz-a: networkd made tenant anew before the run, and makes
+		// dmz-a during it.
+		f.device(t, "tenant")
+		if err := os.RemoveAll(filepath.Join(r.NetDir, "dmz-a")); err != nil {
+			t.Fatal(err)
+		}
+		f.appear(t, "dmz-a")
+		if err := f.run(false); err != nil {
+			t.Fatal(err)
+		}
+		for _, vrf := range []string{"tenant", "dmz-a"} {
+			f.called(t, "restart --no-block "+Unbound.Unit(vrf))
+			f.notCalled(t, "reload "+Unbound.Unit(vrf))
+			f.onDevice(t, Unbound, vrf)
+		}
+		f.called(t, "reload unbound@guest.service")
+
+		if err := os.Remove(filepath.Join(r.RunDir, Unbound.IndexRecord("guest"))); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.run(false); err != nil {
+			t.Fatal(err)
+		}
+		f.called(t, "restart --no-block unbound@guest.service")
+		f.onDevice(t, Unbound, "guest")
+
+		f.state["unbound@old.service"] = [2]string{"active", "running"}
+		f.state["unbound@stale.service"] = [2]string{"failed", "failed"}
+		if err := f.run(false); err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range []string{"unbound@old.service", "unbound@stale.service"} {
+			f.called(t, "stop "+u)
+			f.called(t, "reset-failed "+u)
+			if _, ok := f.state[u]; ok {
+				t.Errorf("%s is still listed", u)
+			}
+			f.before(t, "reload unbound@guest.service", "stop "+u)
+		}
+		f.notCalled(t, "stop unbound@guest.service")
+
+		// gone has no device and stuck's resolver keeps restarting.
+		for _, vrf := range []string{"gone", "stuck"} {
+			touch(t, filepath.Join(f.unbound.Dir, Unbound.File(vrf)), "")
+		}
+		f.device(t, "stuck")
+		f.next["unbound@stuck.service"] = [2]string{"activating", "auto-restart"}
+		failedWith(t, f.run(false),
+			"run unbound@gone.service, whose devices gone do not exist",
+			"start unbound@stuck.service, which is activating (auto-restart)")
+		f.notCalled(t, "start --no-block unbound@gone.service")
+		for _, vrf := range []string{"guest", "tenant", "dmz-a"} {
+			f.running(t, Unbound.Unit(vrf))
+		}
+
+		if err := f.run(true); err != nil {
+			t.Fatal(err)
+		}
+		for _, vrf := range []string{"guest", "tenant", "dmz-a", "stuck"} {
+			f.called(t, "stop "+Unbound.Unit(vrf))
+		}
+	})
+}
+
+// A systemctl call that fails fails the run, naming what failed, and the run goes on with the
+// others.
+func TestServicesCallsFail(t *testing.T) {
+	for _, tc := range []struct {
+		call, want string
+		running    bool
+	}{
+		{"list-units --all --plain --no-legend --no-pager unbound@*.service", "failed to list the units: exit status 1", false},
+		{"stop unbound@old.service", "failed to stop unbound@old.service", false},
+		{"reload unbound@guest.service", "failed to reload unbound@guest.service", true},
+		{"start --no-block unbound@guest.service", "failed to start unbound@guest.service", false},
+	} {
+		t.Run(tc.call, func(t *testing.T) {
+			testwait.Bubble(t, func(t *testing.T) {
+				f, _ := newFakeSystemd(t)
+				f.device(t, "guest")
+				touch(t, filepath.Join(f.unbound.Dir, Unbound.File("guest")), "")
+				f.state["unbound@old.service"] = [2]string{"active", "running"}
+				if tc.running {
+					f.state["unbound@guest.service"] = [2]string{"active", "running"}
+					f.record("unbound@guest.service")
+				}
+				f.fail[tc.call] = true
+				if err := f.run(false); err == nil || err.Error() != tc.want {
+					t.Errorf("run = %v, want %s", err, tc.want)
+				}
+			})
+		})
+	}
+}
+
+// RecordDevice writes the index of the VRF's device to the unit's runtime directory, and fails
+// without a device or a runtime directory.
+func TestRecordDevice(t *testing.T) {
+	netDir := t.TempDir()
+	touch(t, filepath.Join(netDir, "access", "ifindex"), "7\n")
+	dir := t.TempDir()
+	if err := RecordDevice(netDir, "kea-dhcp4", "access", dir); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "kea-dhcp4-access.ifindex")); err != nil || string(got) != "7\n" {
+		t.Errorf("record = %q, %v", got, err)
+	}
+	if err := RecordDevice(netDir, "kea-dhcp4", "gone", dir); err == nil {
+		t.Error("recorded the device of a VRF without one")
+	}
+	if err := RecordDevice(netDir, "kea-dhcp4", "access", ""); err == nil {
+		t.Error("recorded without a runtime directory")
+	}
+}
+
+// ResolverVRFsReady holds without resolvers of VRFs and once each one's VRF has its rendered
+// table, asks to wait while one does not, and fails without the VRF's unit or table.
+func TestResolverVRFsReady(t *testing.T) {
+	links := []kernel.Link{{Name: "guest", Kind: "vrf", Table: 300}, {Name: "iot", Kind: "dummy"}}
+	for name, c := range map[string]struct {
+		vrf, netdev string
+		want        error
+	}{
+		"no resolver of a VRF": {"", "", nil},
+		"ready":                {"guest", "[NetDev]\nKind=vrf\nName=guest\n\n[VRF]\nTable=300\n", nil},
+		"another table":        {"guest", "[NetDev]\nKind=vrf\nName=guest\n\n[VRF]\nTable=301\n", ErrNotReady},
+		"no VRF":               {"iot", "[NetDev]\nKind=vrf\nName=iot\n\n[VRF]\nTable=400\n", ErrNotReady},
+		"no table":             {"guest", "[NetDev]\nKind=vrf\nName=guest\n", errors.New("")},
+		"no unit":              {"guest", "", errors.New("")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resolvers, networkd := t.TempDir(), t.TempDir()
+			touch(t, filepath.Join(resolvers, "unbound.conf"), "")
+			if c.vrf != "" {
+				touch(t, filepath.Join(resolvers, "unbound-"+c.vrf+".conf"), "")
+			}
+			if c.netdev != "" {
+				touch(t, filepath.Join(networkd, "00-vrf-"+c.vrf+".netdev"), c.netdev)
+			}
+			err := ResolverVRFsReady(resolvers, networkd, func() ([]kernel.Link, error) { return links, nil })
+			switch {
+			case c.want == nil && err != nil, c.want != nil && err == nil:
+				t.Errorf("error %v, want %v", err, c.want)
+			case errors.Is(c.want, ErrNotReady) != errors.Is(err, ErrNotReady):
+				t.Errorf("error %v, want %v", err, c.want)
+			}
+		})
+	}
+}

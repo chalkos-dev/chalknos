@@ -5,19 +5,28 @@
 //	chalknos render router-nftables-fallback PORT
 //	chalknos render frr
 //	chalknos render networkd SCHEMAS
+//	chalknos render unbound TRUSTANCHOR ZONEFILE
 //	chalknos firewall load RULESET FALLBACK
 //	chalknos vrf prune NETDEVDIR...
+//	chalknos vrf record-device SERVICE VRF
+//	chalknos services NAME DIR [stop]
+//	chalknos resolver vrfs-ready RESOLVERDIR NETWORKDDIR
 //
 // render renders an output from the documents on standard input into the directory $OUT; PORT is
 // chalkd's TCP port, which the firewall accepts on the management interfaces. firewall load loads
 // the rendered ruleset, or the fallback when there is none or nft refuses it. render networkd
 // renders the networkd units with the VRFs' and the policy routes' own, with the networkd schemas
 // of the directory SCHEMAS. vrf prune removes the VRFs and WireGuard devices that no .netdev of
-// the NETDEVDIRs, in networkd's order, declares.
+// the NETDEVDIRs, in networkd's order, declares. vrf record-device keeps the index of the VRF's
+// device in the unit's $RUNTIME_DIRECTORY, as a per-VRF service's ExecStartPre=. services runs the
+// instances of the per-VRF service NAME, one per VRF of the configs its output rendered into DIR,
+// and stops them all with stop. resolver vrfs-ready exits with 75 while a VRF of a resolver of
+// RESOLVERDIR lacks the table its .netdev of NETWORKDDIR gives.
 package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -26,6 +35,7 @@ import (
 	"github.com/chalkos-dev/chalknos/pkg/firewall"
 	"github.com/chalkos-dev/chalknos/pkg/kernel"
 	"github.com/chalkos-dev/chalknos/pkg/render"
+	"github.com/chalkos-dev/chalknos/pkg/services"
 	"github.com/chalkos-dev/chalknos/pkg/vrf"
 	"github.com/chalkos-dev/chalkos/pkg/refusals"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
@@ -37,8 +47,12 @@ const usage = `usage:
   chalknos render router-nftables-fallback PORT
   chalknos render frr
   chalknos render networkd SCHEMAS
+  chalknos render unbound TRUSTANCHOR ZONEFILE
   chalknos firewall load RULESET FALLBACK
-  chalknos vrf prune NETDEVDIR...`
+  chalknos vrf prune NETDEVDIR...
+  chalknos vrf record-device SERVICE VRF
+  chalknos services NAME DIR [stop]
+  chalknos resolver vrfs-ready RESOLVERDIR NETWORKDDIR`
 
 // renderers are the outputs chalknos render writes, by name, with their arguments.
 var renderers = map[string]func(args []string, in derive.Input, out string) error{
@@ -56,6 +70,12 @@ var renderers = map[string]func(args []string, in derive.Input, out string) erro
 		return render.FRR(in, out)
 	},
 	"router-nftables-fallback": nftables(true),
+	"unbound": func(args []string, in derive.Input, out string) error {
+		if len(args) != 2 {
+			return fmt.Errorf("%s", usage)
+		}
+		return render.Unbound(args[0], args[1], in, out)
+	},
 	"networkd": func(args []string, in derive.Input, out string) error {
 		if len(args) != 1 {
 			return fmt.Errorf("%s", usage)
@@ -77,8 +97,15 @@ func nftables(closed bool) func([]string, derive.Input, string) error {
 // main prints the refusals of a refused config as a report on standard output, which chalkd reads,
 // and every error on standard error, which only the journal sees, since it can echo the documents.
 // Either fails the command, and so the output.
+// netDir holds the node's network devices, by name, each with its ifindex.
+const netDir = "/sys/class/net"
+
 func main() {
-	if err := run(os.Args[1:]); err != nil {
+	err := run(os.Args[1:])
+	if errors.Is(err, services.ErrNotReady) {
+		os.Exit(services.NotReady)
+	}
+	if err != nil {
 		printRefusals(os.Stdout, err)
 		fmt.Fprintln(os.Stderr, "chalknos:", err)
 		os.Exit(1)
@@ -113,6 +140,18 @@ func run(args []string) error {
 		return firewall.Load(context.Background(), tool.ExecRunner{}, args[2], args[3], os.Stderr)
 	case len(args) >= 3 && args[0] == "vrf" && args[1] == "prune":
 		return vrf.Prune(context.Background(), tool.ExecRunner{}, kernel.Links, args[2:], os.Stderr)
+	case len(args) == 4 && args[0] == "vrf" && args[1] == "record-device":
+		return services.RecordDevice(netDir, args[2], args[3], os.Getenv("RUNTIME_DIRECTORY"))
+	case len(args) == 4 && args[0] == "resolver" && args[1] == "vrfs-ready":
+		return services.ResolverVRFsReady(args[2], args[3], kernel.Links)
+	case (len(args) == 3 || len(args) == 4 && args[3] == "stop") && args[0] == "services":
+		s, ok := services.Registry[args[1]]
+		if !ok {
+			return fmt.Errorf("no per-VRF service %s\n%s", args[1], usage)
+		}
+		s.Dir = args[2]
+		h := &services.Host{Run: tool.ExecRunner{}, NetDir: netDir, RunDir: "/run"}
+		return h.RunServices(context.Background(), s, len(args) == 4)
 	}
 	return fmt.Errorf("%s", usage)
 }

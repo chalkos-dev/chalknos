@@ -59,8 +59,11 @@ type Model struct {
 	VRFs            []Named[VRFSpec]
 	PolicyRoutes    []Named[PolicyRouteSpec]
 	NextHops        []Named[NextHopSpec]
+	Resolvers       []Named[ResolverSpec]
 	// Links are the interface names the Network documents' [Match] sections name, sorted.
 	Links []string
+	// Addresses are the static addresses the Network documents give their links.
+	Addresses []NetworkAddress
 	// Membership is the VRF of the links of Links and of the Network documents.
 	Membership Membership
 	// networkDocs are the Network documents in the input's order, which Units reads.
@@ -110,10 +113,14 @@ func Build(in Input) (Model, error) {
 	if m.NextHops, err = decodeKind[NextHopSpec](in, "NextHop"); err != nil {
 		return m, err
 	}
+	if m.Resolvers, err = decodeKind[ResolverSpec](in, "Resolver"); err != nil {
+		return m, err
+	}
 	if m.networkDocs, err = networkDocs(in); err != nil {
 		return m, err
 	}
 	m.Links = networkLinks(m.networkDocs)
+	m.Addresses = networkAddresses(m.networkDocs)
 	m.Membership, err = vrfLinks(m.VRFs, m.Links, nil, m.networkDocs)
 	return m, err
 }
