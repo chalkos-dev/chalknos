@@ -81,7 +81,7 @@ IPv6 fabric.
 nix build .#router-kvm        # the router image for KVM
 nix flake check               # the image's tests, the Go tests and the lint
 nix develop -c go test ./...  # the Go tests alone
-nix build .#vmChecks.dataplane  # forwarding, VRFs, NAT64 and the status hook, one VM; needs KVM
+nix build .#vmChecks.dataplane  # forwarding, VRFs, NAT64, WireGuard, the status hook; KVM
 nix build .#e2e.router-pair   # the end-to-end test, two VMs; needs KVM
 ```
 

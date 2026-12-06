@@ -1,6 +1,7 @@
-# The dataplane check's router: a LAN on lan0, a WAN on wan0, the VRF tenant on ten0 and an
-# IPv6-only LAN on v6c0, whose NAT64 edge translates the well-known prefix out of the WAN. The
-# firewall forwards from the LAN, the tenant and the IPv6-only LAN to the WAN, and nothing back.
+# The dataplane check's router: a LAN on lan0, a WAN on wan0, the VRF tenant on ten0, an IPv6-only
+# LAN on v6c0, whose NAT64 edge translates the well-known prefix out of the WAN, and the WireGuard
+# wg0, whose peer, a site, reaches it over site0. The firewall forwards from the LAN, the tenant,
+# the IPv6-only LAN and the tunnel to the WAN, and nothing back.
 apiVersion: networkd.chalkos.dev/v1alpha1
 kind: Network
 metadata: {name: 10-lan}
@@ -28,6 +29,13 @@ metadata: {name: 40-v6}
 spec:
   match: {name: v6c0}
   network: {address: ["2001:db8:64::1/64"], ipv6AcceptRA: false}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 50-site}
+spec:
+  match: {name: site0}
+  network: {address: [100.64.0.1/24], ipv6AcceptRA: false}
 ---
 apiVersion: nos.chalkos.dev/v1alpha1
 kind: VRF
@@ -73,3 +81,35 @@ apiVersion: nos.chalkos.dev/v1alpha1
 kind: NAT64
 metadata: {name: edge}
 spec: {}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: WireGuard
+metadata: {name: wg0}
+spec:
+  addresses: [10.99.0.1/24]
+  privateKey: {secretRef: {name: wireguard, key: private}}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: WireGuardPeer
+metadata: {name: site}
+spec:
+  interface: wg0
+  publicKey: AOqWqVnIeuvEUWmQjwDYLah+JFbfPm6eFtQIoPJgp34=
+  allowedIPs: [10.99.0.2/32]
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: FirewallZone
+metadata: {name: vpn}
+spec: {interfaces: [wg0]}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: FirewallPolicy
+metadata: {name: vpn-wan}
+spec: {from: vpn, to: wan, default: accept}
+---
+# The router's key, for this check alone; default.nix gives it to networkd as chalkd would.
+apiVersion: chalkos.dev/v1alpha1
+kind: Secret
+metadata: {name: wireguard}
+spec:
+  data: {private: kEzHb6sA8uRnl7Ilq3kqYD+3LP2WCLVsuELU5UPcB2w=}
