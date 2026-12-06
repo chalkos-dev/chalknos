@@ -16,6 +16,8 @@
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system}.extend chalkos.overlays.default;
       chalknos = pkgs.callPackage ./nix/packages/chalknos.nix { };
+      chalknos-frr = pkgs.callPackage ./nix/packages/chalknos-frr.nix { };
+      frr = pkgs.callPackage ./nix/packages/frr.nix { };
       # The router image of each platform the flavor is built for.
       images = chalkos.lib.mkImages {
         revision = self.rev or self.dirtyRev or null;
@@ -29,10 +31,14 @@
       };
     in
     {
-      nixosModules.router = ./modules/router;
+      nixosModules = {
+        router = ./modules/router;
+        # FRR without the router flavor, for any chalkos image that runs BGP, such as chalk8s's.
+        frr = ./modules/frr;
+      };
 
       packages.${system} = {
-        inherit chalknos;
+        inherit chalknos chalknos-frr frr;
         inherit (images) router-kvm installer;
       };
 
@@ -47,6 +53,14 @@
           inherit pkgs chalknos;
           inherit (self) outPath;
         };
+
+      # The checks that boot a VM, which nix flake check leaves out:
+      # nix build .#vmChecks.frr
+      legacyPackages.${system}.vmChecks.frr = import ./nix/checks/frr {
+        inherit pkgs;
+        inherit (pkgs) lib;
+        chalkosLib = chalkos.lib;
+      };
 
       devShells.${system}.default = pkgs.mkShell {
         packages = [

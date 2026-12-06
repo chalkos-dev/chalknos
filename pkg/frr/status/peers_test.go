@@ -10,7 +10,7 @@ import (
 
 func readTestdata(t *testing.T, name string) []byte {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "router", "testdata", name))
+	data, err := os.ReadFile(filepath.Join("testdata", name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestParsePeers(t *testing.T) {
 	}
 	var got []string
 	for _, p := range peers {
-		got = append(got, fmt.Sprintf("%s %s %s %s up=%d rcvd=%d sent=%d bfd=%q", p.Vrf, p.Name, p.Neighbor, p.State, p.UptimeSeconds, p.PrefixesReceived, p.PrefixesSent, p.Bfd))
+		got = append(got, fmt.Sprintf("%s %s %s %s up=%d rcvd=%d sent=%d bfd=%q", p.VRF, p.Name, p.Neighbor, p.State, p.UptimeSeconds, p.PrefixesReceived, p.PrefixesSent, p.BFD))
 	}
 	want := []string{
 		`default fabric eth1 Established up=3723 rcvd=1 sent=2 bfd="up"`,
@@ -49,7 +49,7 @@ func TestParsePeersOfAListenRange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(peers) != 1 || peers[0].Vrf != "default" || peers[0].Name != "hosts" || peers[0].Neighbor != "2001:db8:1::5" || peers[0].State != "Established" {
+	if len(peers) != 1 || peers[0].VRF != "default" || peers[0].Name != "hosts" || peers[0].Neighbor != "2001:db8:1::5" || peers[0].State != "Established" {
 		t.Errorf("peers = %v, want the session of hosts with 2001:db8:1::5", peers)
 	}
 }

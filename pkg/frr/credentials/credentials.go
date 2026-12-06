@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/trevex/chalkos/pkg/atomicfile"
+	"github.com/chalkos-dev/chalkos/pkg/atomicfile"
 )
 
 // passwordLine is a peer group's password line whose password is the placeholder of a
