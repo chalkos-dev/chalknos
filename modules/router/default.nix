@@ -1,9 +1,10 @@
 # The router flavor: an image that imports this module forwards IPv4 and IPv6 packets between the
 # node's interfaces and accepts the kinds of nos.chalkos.dev. Each part is a file or directory
-# below; sysctl.nix renders the Router's kernel settings, firewall/ the zone firewall and
-# diagnostics.nix adds the router's diagnostics.
+# below; sysctl.nix renders the Router's kernel settings, firewall/ the zone firewall, bgp/ BGP
+# with FRR of ../frr, and diagnostics.nix adds the router's diagnostics.
 {
   chalkosLib,
+  config,
   lib,
   pkgs,
   ...
@@ -18,12 +19,15 @@ let
   outputs = [
     "router-sysctl"
     "router-nftables"
-  ];
+  ]
+  ++ lib.optional config.chalknos.bgp.enable "frr";
 in
 {
   imports = [
     ./sysctl.nix
     ./firewall
+    ./bgp
+    ../frr
     ./diagnostics.nix
   ];
 

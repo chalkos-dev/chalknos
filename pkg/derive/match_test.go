@@ -10,7 +10,7 @@ import (
 // none.
 func TestNetworkLinks(t *testing.T) {
 	network := func(match any) Named[map[string]any] {
-		return Named[map[string]any]{"n", map[string]any{"match": match}}
+		return Named[map[string]any]{Name: "n", Spec: map[string]any{"match": match}}
 	}
 	got := networkLinks([]Named[map[string]any]{
 		network(map[string]any{"name": "swp1 swp2"}),

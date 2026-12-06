@@ -1,24 +1,22 @@
-# BGP on router images whose chalkos.router.bgp.enable is true: a BGP instance per VRF, its peers,
-# and the prefix lists, community lists and routing policies peers, networks and imports name,
-# which the output frr renders into FRR's config (default.nix).
+# BGP on router images whose chalknos.bgp.enable is true: the node's BGP instance, its peers, and
+# the prefix lists, community lists and routing policies peers and networks name, which the output
+# frr renders into FRR's config (default.nix).
 #
 # CEL's cost limit (docs/reference/extension-runtime.md) allows two nested loops over a config's lists. So
-# the rules over a peer's families sit on spec.families and those over an instance's networks and
-# imports on spec.networks and spec.import, where the one document is self, and loop over a policy's
-# terms alone. Checks across documents too costly for CEL live in the validator router
-# (pkg/router/derive) and in the output frr's check.
+# the rules over a peer's families sit on spec.families and those over an instance's networks on
+# spec.networks, where the one document is self, and loop over a policy's terms alone. Checks across
+# documents too costly for CEL live in the output frr's renderer and its check.
 {
   chalkosLib,
   lib,
-  routerLib,
+  routerTypes,
 }:
 let
   inherit (lib) mkOption types;
-  inherit (chalkosLib.internal) builtin;
-  inherit (chalkosLib.internal.api) groups;
   inherit (chalkosLib.internal.kindTypes) peerAS;
   inherit (chalkosLib.types) ref secretRef;
-  inherit (routerLib.types)
+  inherit (routerTypes)
+    group
     interface
     interfaceText
     interfaceName
@@ -26,8 +24,9 @@ let
     address
     family
     delivered
-    vrfRef
     ;
+  # The config's BGP documents, by name.
+  bgpDocuments = delivered "BGP";
 
   policyRef = ref "RoutingPolicy";
   # A number from 1 to 2^32 - 1, as AS numbers and BGP's counts are.
@@ -61,13 +60,6 @@ let
     messageExpression = ''"the interface " + ${interfaces}.filter(i, i.matches("${addressLike}"))[0] + " is named like an address, which FRR cannot tell from a neighbour's; give the peer its address, or rename the interface"'';
   };
 
-  # Whether the BGP spec s runs in the default VRF or announces no default route. Every other
-  # VRF's table ends in an unreachable default route, which a network of length 0 would match at
-  # all times.
-  noDefaultNetwork =
-    s: ''(${s}.vrf == "default" || ${s}.networks.all(w, cidr(w.prefix).prefix() > 0))'';
-  # The VRFs the config's BGP documents serve.
-  served = "cel.bind(bgps, ${delivered "BGP"}, bgps.map(n, bgps[n].spec.vrf))";
   # Whether the BGPPeer spec s carries its IPv4 routes with next hops its session can: a peer at an
   # IPv6 address or with an IPv6 listen range that exchanges IPv4 routes sends them with IPv6 next
   # hops, which the session carries with extended next hops alone. FRR negotiates them on a link's
@@ -75,25 +67,6 @@ let
   nextHopFits =
     s:
     ''(${s}.families.ipv4 == null || ${s}.extendedNextHop || (${s}.address == null || ip(${s}.address).family() == "ipv4") && (${s}.listen == null || cidr(${s}.listen.range).ip(0).family() == "ipv4"))'';
-  # What a BGP instance imports of one family from other VRFs' instances.
-  leak = types.submodule {
-    options = {
-      vrfs = chalkosLib.mkOption {
-        type = types.nonEmptyListOf vrfRef;
-        unique = {
-          across = "list";
-          hint = "name each VRF once";
-        };
-        example = [ "tenant" ];
-        description = "VRFs whose BGP instances' routes of the family the instance takes, each once, by the names of their VRF documents or `default`.";
-      };
-      policy = mkOption {
-        type = types.nullOr policyRef;
-        default = null;
-        description = "RoutingPolicy that decides the routes the instance takes from all of `vrfs`; null takes every route.";
-      };
-    };
-  };
   # Whether the RoutingPolicy p matches PrefixLists of the family f: the first it names is of f, as
   # the policy's other lists are by a rule of its own. The reference check has found the policy
   # and its lists, so document() returns them.
@@ -195,7 +168,7 @@ let
         type = types.nullOr (ref "PrefixList");
         default = null;
         example = "uplink";
-        description = "PrefixList of the family that decides when the router sends the default route of `defaultOriginate`: while the peer's VRF holds a route the list matches, from BGP, from the kernel, such as a route from DHCP, from router advertisements or a `Network`'s `[Route]`, or a link's prefix. Blackhole, unreachable and prohibit routes do not count. The router does not announce the routes it tracks. null sends the default route whatever the table holds.";
+        description = "PrefixList of the family that decides when the router sends the default route of `defaultOriginate`: while the router's table holds a route the list matches, from BGP, from the kernel, such as a route from DHCP, from router advertisements or a `Network`'s `[Route]`, or a link's prefix. Blackhole, unreachable and prohibit routes do not count. The router does not announce the routes it tracks. null sends the default route whatever the table holds.";
       };
       maxPrefix = mkOption {
         type = types.nullOr positive32;
@@ -206,34 +179,9 @@ let
   };
 in
 {
-  BGP = builtin groups.router // {
-    multiple = true;
-    description = "A BGP instance of the router in one VRF: its AS number and router ID, how many equal paths it installs, its BFD timers, the networks it announces and the routes it imports from other VRFs.";
-    rules = [
-      {
-        description = "A BGP instance does not import its own VRF.";
-        rule = ''documents.all(n, cel.bind(s, documents[n].spec, [s["import"].ipv4, s["import"].ipv6].all(f, f == null || !(documents[n].spec.vrf in f.vrfs))))'';
-        messageExpression = ''documents.filter(n, cel.bind(s, documents[n].spec, ![s["import"].ipv4, s["import"].ipv6].all(f, f == null || !(documents[n].spec.vrf in f.vrfs)))).map(n, "BGP " + n).join(", ") + " imports the routes of its own VRF; name other VRFs"'';
-      }
-      {
-        description = "A delivery that drops the default VRF's BGP document keeps no running BGP instance of another VRF, as FRR keeps its default instance while another runs.";
-        rule = ''!oldDocuments.exists(n, oldDocuments[n].spec.vrf == "default") || documents.exists(n, documents[n].spec.vrf == "default") || !documents.exists(n, documents[n].spec.vrf != "default" && oldDocuments.exists(m, oldDocuments[m].spec.vrf == documents[n].spec.vrf))'';
-        message = "the config drops the default VRF's BGP document and keeps a running BGP instance of another VRF, which FRR does not allow; drop the other VRFs' BGP documents in the same delivery, or keep the default VRF's";
-      }
-      {
-        description = "A BGP instance of a VRF other than the default one announces no default route among its networks.";
-        rule = "documents.all(n, ${noDefaultNetwork "documents[n].spec"})";
-        messageExpression = ''documents.filter(n, !${noDefaultNetwork "documents[n].spec"}).map(n, "BGP " + n + " announces the network " + documents[n].spec.networks.filter(w, cidr(w.prefix).prefix() == 0)[0].prefix + " in VRF " + documents[n].spec.vrf).join(", ") + ", which would always be announced, as a VRF's table ends in an unreachable default route; use a peer family's defaultOriginate"'';
-      }
-    ];
+  BGP = group // {
+    description = "The router's BGP instance: its AS number and router ID, how many equal paths it installs, its BFD timers and the networks it announces. A node holds one.";
     spec = {
-      vrf = chalkosLib.mkOption {
-        type = vrfRef;
-        unique.hint = "a VRF has one BGP instance";
-        default = "default";
-        example = "tenant";
-        description = "VRF document whose instance this is; `default` for the default VRF, which holds every link no VRF holds.";
-      };
       asn = chalkosLib.mkOption {
         type = positive32;
         example = 64512;
@@ -333,40 +281,10 @@ in
           }
         ];
       };
-      import = chalkosLib.mkOption {
-        type = types.submodule {
-          options = {
-            ipv4 = mkOption {
-              type = types.nullOr leak;
-              default = null;
-              description = "IPv4 routes the instance takes from other VRFs' instances; null takes none.";
-            };
-            ipv6 = mkOption {
-              type = types.nullOr leak;
-              default = null;
-              description = "IPv6 routes the instance takes from other VRFs' instances; null takes none.";
-            };
-          };
-        };
-        default = { };
-        description = "Routes the instance takes from the BGP instances of other VRFs, which the kernel installs in this VRF's table with their next hops in the other VRF. Static routes of a VRF's links are not leaked.";
-        rules = [
-          {
-            description = "An import's VRFs have BGP documents.";
-            rule = "cel.bind(have, ${served}, [self.ipv4, self.ipv6].all(f, f == null || f.vrfs.all(v, v in have)))";
-            messageExpression = ''cel.bind(have, ${served}, "the import names the VRF " + [self.ipv4, self.ipv6].filter(f, f != null).map(f, f.vrfs.filter(v, !(v in have))).flatten()[0] + ", which no BGP document serves; leaking takes routes from BGP alone")'';
-          }
-          {
-            description = "An import's policy matches PrefixLists of its family alone.";
-            rule = "(self.ipv4 == null || self.ipv4.policy == null || ${policyOfFamily "self.ipv4.policy" ''"ipv4"''}) && (self.ipv6 == null || self.ipv6.policy == null || ${policyOfFamily "self.ipv6.policy" ''"ipv6"''})";
-            messageExpression = ''"the " + (self.ipv4 == null || self.ipv4.policy == null || ${policyOfFamily "self.ipv4.policy" ''"ipv4"''} ? "ipv6" : "ipv4") + " import's RoutingPolicy matches PrefixLists of another family"'';
-          }
-        ];
-      };
     };
   };
 
-  BGPPeer = builtin groups.router // {
+  BGPPeer = group // {
     multiple = true;
     description = "A BGP neighbour of the router, or the neighbours on a set of interfaces or of a prefix: where to reach them, their AS, and what the router accepts from them and sends them in each address family.";
     rules = [
@@ -376,9 +294,9 @@ in
         messageExpression = ''documents.filter(n, cel.bind(s, documents[n].spec, [s.address, s.interface, s.interfaces, s.listen].filter(x, x != null).size() != 1)).map(n, "BGPPeer " + n).join(", ") + " names not exactly one of address, interface, interfaces and listen; a peer is reached at an address, on an interface or on each interface of a list, or accepted from a listen range"'';
       }
       {
-        description = "A BGPPeer's VRF has a BGP document.";
-        rule = "cel.bind(have, ${served}, documents.all(n, documents[n].spec.vrf in have))";
-        messageExpression = ''cel.bind(have, ${served}, documents.filter(n, !(documents[n].spec.vrf in have)).map(n, "BGPPeer " + n + " runs in the VRF " + documents[n].spec.vrf).join(", ") + ": a peer's VRF needs a BGP document, which gives the router its AS number there")'';
+        description = "A BGPPeer needs the BGP document, which gives the router its AS number.";
+        rule = "documents.size() == 0 || ${bgpDocuments}.size() > 0";
+        message = "the config holds BGPPeer documents but no BGP document; give the router a BGP document with its AS number";
       }
       {
         description = "A BGPPeer at an IPv6 address or with an IPv6 listen range that exchanges IPv4 routes has extendedNextHop.";
@@ -387,12 +305,6 @@ in
       }
     ];
     spec = {
-      vrf = mkOption {
-        type = vrfRef;
-        default = "default";
-        example = "tenant";
-        description = "VRF document whose BGP instance runs the session; `default` for the default VRF. The peer's interfaces are links of that VRF.";
-      };
       address = chalkosLib.mkOption {
         type = types.nullOr address;
         default = null;
@@ -420,7 +332,7 @@ in
           "eth1"
           "eth2"
         ];
-        description = "Interfaces, ${interfaceText}, with a session each, as for `interface`; a glob stands for the interfaces of the peer's VRF that the node's Network documents name in a `[Match]` section's `Name=`. Excludes `address`, `interface` and `listen`.";
+        description = "Interfaces, ${interfaceText}, with a session each, as for `interface`; a glob stands for the interfaces that the node's Network documents name in a `[Match]` section's `Name=`. Excludes `address`, `interface` and `listen`.";
         rules = [ (notAddressLike "self") ];
       };
       listen = chalkosLib.mkOption {
@@ -549,7 +461,7 @@ in
     };
   };
 
-  PrefixList = builtin groups.router // {
+  PrefixList = group // {
     multiple = true;
     description = "Address ranges of one family that a RoutingPolicy term matches routes against: entries in order, the first that matches a route deciding.";
     rules = [
@@ -612,7 +524,7 @@ in
     };
   };
 
-  CommunityList = builtin groups.router // {
+  CommunityList = group // {
     multiple = true;
     description = "BGP communities that a RoutingPolicy term matches routes against: a route that carries one of them matches.";
     rules = [
@@ -634,7 +546,7 @@ in
     };
   };
 
-  RoutingPolicy = builtin groups.router // {
+  RoutingPolicy = group // {
     multiple = true;
     description = "What the router does with the routes of a peer's family or of a network: terms in order, the first that matches a route deciding, then a default.";
     spec = {

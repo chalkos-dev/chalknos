@@ -1,0 +1,25 @@
+# Peers without a BGP document, of an address and an interface at once, at an IPv6 address that
+# exchanges IPv4 routes without extended next hops, and a PrefixList entry of another family.
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: BGPPeer
+metadata: {name: both}
+spec:
+  address: 2001:db8::9
+  interface: eth1
+  remoteAS: external
+  families: {ipv6: {}}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: BGPPeer
+metadata: {name: transit}
+spec:
+  address: 2001:db8::10
+  remoteAS: 65001
+  families: {ipv4: {}}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: PrefixList
+metadata: {name: mixed}
+spec:
+  family: ipv6
+  entries: [{prefix: 192.0.2.0/24}]

@@ -48,6 +48,8 @@ type firewall struct {
 	setNames []string
 	policies []derive.Named[derive.PolicySpec]
 	nat      []derive.Named[derive.NATSpec]
+	// openings are the ports of the router's own services, which the input chain accepts.
+	openings []opening
 	port     int
 	closed   bool
 }
@@ -71,6 +73,9 @@ func newFirewall(d derive.Model, port int, closed bool) (*firewall, error) {
 		return nil, err
 	}
 	f.zones = zones
+	if f.openings, err = bgpOpenings(d.Peers); err != nil {
+		return nil, err
+	}
 	for _, n := range d.NAT {
 		for _, place := range []*derive.NATPlace{n.Spec.In, n.Spec.Out} {
 			if place != nil && place.Interface != nil {
@@ -226,7 +231,9 @@ func (f *firewall) prerouting(b *strings.Builder) {
 	writeChain(b, "prerouting", "type filter hook prerouting priority mangle + 10; policy drop;", lines)
 }
 
-// input accepts the protected traffic and chalkd's port on the management interfaces, then hands each connection from a zone to the policy to local of that zone, and drops the rest.
+// input accepts the protected traffic, chalkd's port on the management interfaces and the
+// openings, then hands each connection from a zone to the policy to local of that zone, and drops
+// the rest.
 func (f *firewall) input(b *strings.Builder) {
 	api := fmt.Sprintf("tcp dport %d accept", f.port)
 	if f.router.Management.Interfaces != nil {
@@ -240,6 +247,9 @@ func (f *firewall) input(b *strings.Builder) {
 		"icmp type { " + icmpErrors + ", echo-request } accept",
 		"ip6 daddr fe80::/64 udp sport 547 udp dport 546 accept",
 		api,
+	}
+	for _, o := range f.openings {
+		lines = append(lines, o.lines()...)
 	}
 	for _, p := range f.policies {
 		if p.Spec.To == "local" {
@@ -568,4 +578,77 @@ func interfaceSet(names []string) string {
 // set is the anonymous nftables set of the items.
 func set(items []string) string {
 	return "{ " + strings.Join(items, ", ") + " }"
+}
+
+// An opening is a port of one of the router's services, which the input chain accepts after the
+// protected rules: from the interfaces and source ranges the service's documents scope it to,
+// empty for any, with a comment that names the document.
+type opening struct {
+	comment    string
+	protocol   derive.Protocol
+	ports      []derive.PortRange
+	interfaces []string
+	sources    []netip.Prefix
+}
+
+// bgpOpenings are the ports of each BGPPeer, on its interfaces, or from its address or listen
+// range: TCP 179 and, with BFD, UDP 3784 and 3785 for single-hop sessions plus 4784 for multi-hop
+// ones from an address or listen range, which may hold neighbours beyond the link. A peer on a
+// link is one hop away.
+func bgpOpenings(peers []derive.Named[derive.PeerSpec]) ([]opening, error) {
+	var out []opening
+	for _, p := range peers {
+		what := "BGPPeer " + p.Name
+		o := opening{comment: what}
+		s := p.Spec
+		switch {
+		case s.Address != nil:
+			a := *s.Address
+			o.sources = []netip.Prefix{netip.PrefixFrom(a, a.BitLen())}
+		case s.Listen != nil:
+			o.sources = []netip.Prefix{s.Listen.Range.Masked()}
+		case s.Interface != nil:
+			o.interfaces = []string{*s.Interface}
+		default:
+			o.interfaces = s.Interfaces
+		}
+		// An opening without interfaces and sources would accept the port from anywhere.
+		if o.sources == nil {
+			if err := checkInterfaces(what, o.interfaces); err != nil {
+				return nil, err
+			}
+		}
+		bgp := o
+		bgp.protocol, bgp.ports = "tcp", []derive.PortRange{"179"}
+		out = append(out, bgp)
+		if s.BFD {
+			bfd := o
+			bfd.protocol, bfd.ports = "udp", []derive.PortRange{"3784", "3785"}
+			if o.sources != nil {
+				bfd.ports = append(bfd.ports, "4784")
+			}
+			out = append(out, bfd)
+		}
+	}
+	return out, nil
+}
+
+// lines renders the opening: a line per family of its sources, or one without them. A family its
+// sources lack has no line.
+func (o opening) lines() []string {
+	head := ""
+	if len(o.interfaces) > 0 {
+		head = "iifname " + interfaceSet(o.interfaces) + " "
+	}
+	tail := fmt.Sprintf("%s accept comment %q", protocolMatch(o.protocol, nil, o.ports, nil), o.comment)
+	if len(o.sources) == 0 {
+		return []string{head + tail}
+	}
+	var lines []string
+	for _, fam := range []derive.Family{derive.IPv4, derive.IPv6} {
+		if match, ok := rangeMatch(fam, "saddr", o.sources); ok {
+			lines = append(lines, head+match+" "+tail)
+		}
+	}
+	return lines
 }

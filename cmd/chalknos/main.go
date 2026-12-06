@@ -3,6 +3,7 @@
 //	chalknos render router-sysctl
 //	chalknos render router-nftables PORT
 //	chalknos render router-nftables-fallback PORT
+//	chalknos render frr
 //	chalknos firewall load RULESET FALLBACK
 //
 // render renders an output from the documents on standard input into the directory $OUT; PORT is
@@ -13,11 +14,13 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/chalkos-dev/chalknos/pkg/derive"
 	"github.com/chalkos-dev/chalknos/pkg/firewall"
 	"github.com/chalkos-dev/chalknos/pkg/render"
+	"github.com/chalkos-dev/chalkos/pkg/refusals"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
 
@@ -25,6 +28,7 @@ const usage = `usage:
   chalknos render router-sysctl
   chalknos render router-nftables PORT
   chalknos render router-nftables-fallback PORT
+  chalknos render frr
   chalknos firewall load RULESET FALLBACK`
 
 // renderers are the outputs chalknos render writes, by name, with their arguments.
@@ -35,7 +39,13 @@ var renderers = map[string]func(args []string, in derive.Input, out string) erro
 		}
 		return render.RouterSysctl(in, out)
 	},
-	"router-nftables":          nftables(false),
+	"router-nftables": nftables(false),
+	"frr": func(args []string, in derive.Input, out string) error {
+		if len(args) != 0 {
+			return fmt.Errorf("%s", usage)
+		}
+		return render.FRR(in, out)
+	},
 	"router-nftables-fallback": nftables(true),
 }
 
@@ -49,10 +59,34 @@ func nftables(closed bool) func([]string, derive.Input, string) error {
 	}
 }
 
+// main prints the refusals of a refused config as a report on standard output, which chalkd reads,
+// and every error on standard error, which only the journal sees, since it can echo the documents.
+// Either fails the command, and so the output.
 func main() {
 	if err := run(os.Args[1:]); err != nil {
+		printRefusals(os.Stdout, err)
 		fmt.Fprintln(os.Stderr, "chalknos:", err)
 		os.Exit(1)
+	}
+}
+
+// printRefusals prints the refusals of err to w as a report, with the runes
+// refusals.Unprintable reports, line breaks among them, as spaces; nothing when err holds none.
+// A refusal outside the report's format is printed nowhere: main prints it on standard error.
+func printRefusals(w io.Writer, err error) {
+	var report []refusals.Refusal
+	rs, _ := refusals.Split(err)
+	for _, r := range rs {
+		r.Message = refusals.Printable(r.Message)
+		if r.Check() == nil {
+			report = append(report, r)
+		}
+	}
+	if len(report) == 0 {
+		return
+	}
+	if data, err := refusals.Encode(report); err == nil {
+		_, _ = w.Write(data)
 	}
 }
 

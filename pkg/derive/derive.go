@@ -44,9 +44,18 @@ type Model struct {
 	Policies []Named[PolicySpec]
 	Sets     []Named[AddressSetSpec]
 	NAT      []Named[NATSpec]
+	// BGP is the node's BGP document, one at most, and Peers its BGPPeer documents.
+	BGP      []Named[BGPSpec]
+	Peers    []Named[PeerSpec]
+	Prefixes []Named[PrefixListSpec]
+	// Communities are the CommunityList documents and RoutingPolicies the RoutingPolicy ones.
+	Communities     []Named[CommunityListSpec]
+	RoutingPolicies []Named[RoutingPolicySpec]
+	// Links are the interface names the Network documents' [Match] sections name, sorted.
+	Links []string
 }
 
-// Build decodes the router kinds' documents of in.
+// Build decodes the router kinds' documents of in, and reads the links of its Network documents.
 func Build(in Input) (Model, error) {
 	var m Model
 	var err error
@@ -62,8 +71,30 @@ func Build(in Input) (Model, error) {
 	if m.Sets, err = decodeKind[AddressSetSpec](in, "AddressSet"); err != nil {
 		return m, err
 	}
-	m.NAT, err = decodeKind[NATSpec](in, "NATRule")
-	return m, err
+	if m.NAT, err = decodeKind[NATSpec](in, "NATRule"); err != nil {
+		return m, err
+	}
+	if m.BGP, err = decodeKind[BGPSpec](in, "BGP"); err != nil {
+		return m, err
+	}
+	if m.Peers, err = decodeKind[PeerSpec](in, "BGPPeer"); err != nil {
+		return m, err
+	}
+	if m.Prefixes, err = decodeKind[PrefixListSpec](in, "PrefixList"); err != nil {
+		return m, err
+	}
+	if m.Communities, err = decodeKind[CommunityListSpec](in, "CommunityList"); err != nil {
+		return m, err
+	}
+	if m.RoutingPolicies, err = decodeKind[RoutingPolicySpec](in, "RoutingPolicy"); err != nil {
+		return m, err
+	}
+	networks, err := networkDocs(in)
+	if err != nil {
+		return m, err
+	}
+	m.Links = networkLinks(networks)
+	return m, nil
 }
 
 // decodeKind decodes the documents of kind. The schemas give each field the type of its Go field,
