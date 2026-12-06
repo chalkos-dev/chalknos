@@ -1,0 +1,74 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Go modules, the flake's inputs and the workflows' actions, each Monday morning. chalkos itself, in go.mod and flake.nix, moves only on approval from the Dependency Dashboard, both in one pull request.",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "enabledManagers": ["gomod", "nix", "github-actions"],
+  "timezone": "Europe/Berlin",
+  "schedule": ["before 6am on monday"],
+  "prHourlyLimit": 0,
+  "dependencyDashboard": true,
+  "labels": ["dependencies"],
+  "semanticCommits": "enabled",
+  "semanticCommitType": "deps",
+  "semanticCommitScope": null,
+  "rebaseWhen": "behind-base-branch",
+  "postUpdateOptions": ["gomodTidy"],
+  "vulnerabilityAlerts": {
+    "addLabels": ["security"],
+    "schedule": ["at any time"],
+    "minimumReleaseAge": null
+  },
+  "osvVulnerabilityAlerts": true,
+  "automergeType": "pr",
+  "platformAutomerge": true,
+  "automergeStrategy": "squash",
+  "packageRules": [
+    {
+      "description": "deps, over config:recommended's fix and chore.",
+      "matchPackageNames": ["*"],
+      "semanticCommitType": "deps"
+    },
+    {
+      "description": "A release waits seven days before Renovate proposes it.",
+      "matchManagers": ["gomod", "github-actions"],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "The actions' patch and minor releases and digests in one pull request, merged once CI passes.",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
+      "semanticCommitType": "ci",
+      "semanticCommitScope": "deps",
+      "groupName": "the GitHub Actions",
+      "groupSlug": "github-actions",
+      "automerge": true
+    },
+    {
+      "description": "Every other Go module's patch and minor releases together; the vendor hash in nix/packages/chalknos.nix moves with them.",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["require", "indirect"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "the Go modules",
+      "groupSlug": "go-deps"
+    },
+    {
+      "description": "The go directive follows the Go release the pinned chalkos builds with, not Renovate.",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["golang", "toolchain"],
+      "enabled": false
+    },
+    {
+      "description": "chalkos stays pinned: its go.mod requirement and its flake input move together, in one pull request a maintainer approves on the Dependency Dashboard and merges by hand.",
+      "matchPackageNames": ["github.com/chalkos-dev/chalkos", "chalkos", "chalkos-dev/chalkos", "https://github.com/chalkos-dev/chalkos"],
+      "groupName": "chalkos",
+      "groupSlug": "chalkos",
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    }
+  ]
+}

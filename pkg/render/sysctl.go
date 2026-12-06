@@ -1,30 +1,33 @@
-package main
+// Package render holds the router flavor's renderers: each writes an output's files from the
+// documents of its input.
+package render
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
-	"github.com/trevex/chalkos/pkg/router/derive"
+	"github.com/chalkos-dev/chalknos/pkg/derive"
 )
 
-// sysctlFile is the file renderRouterSysctl writes. systemd-sysctl reads /run/sysctl.d with
+// SysctlFile is the file RouterSysctl writes. systemd-sysctl reads /run/sysctl.d with
 // /etc/sysctl.d by file name, so it sorts after the image's 60-nixos.conf and its settings win.
-const sysctlFile = "90-chalkos-router.conf"
+const SysctlFile = "90-chalknos-router.conf"
 
-// renderRouterSysctl writes the Router's kernel settings to out/90-chalkos-router.conf: forwarding
-// of each family, both multipath hashes, the connection table's size, and that the default VRF's
+// RouterSysctl writes the Router's kernel settings to out/90-chalknos-router.conf: forwarding of
+// each family, both multipath hashes, the connection table's size, and that the default VRF's
 // sockets take no connections of a VRF's links. The firewall's reverse-path filter covers both
 // families, so the kernel's IPv4 filter is off on every interface, also those that appear after
 // systemd-sysctl ran.
-func renderRouterSysctl(in map[string]any, out string) error {
-	d, err := derive.Build(documents(in))
+func RouterSysctl(in derive.Input, out string) error {
+	r, err := in.Router()
 	if err != nil {
 		return err
 	}
-	r := d.Router()
-	hash := map[derive.ECMPHash]int{"l3": 0, "l4": 1}[r.ECMPHash]
+	hash := map[string]int{"l3": 0, "l4": 1}[r.ECMPHash]
 	var b strings.Builder
-	b.WriteString("# The kernel settings of the node's Router, rendered by chalkos-render router-sysctl.\n")
+	b.WriteString("# The kernel settings of the node's Router, rendered by chalknos render router-sysctl.\n")
 	fmt.Fprintf(&b, "net.ipv4.ip_forward = %d\n", boolInt(r.Forwarding.IPv4))
 	fmt.Fprintf(&b, "net.ipv6.conf.all.forwarding = %d\n", boolInt(r.Forwarding.IPv6))
 	fmt.Fprintf(&b, "net.ipv4.fib_multipath_hash_policy = %d\n", hash)
@@ -40,7 +43,7 @@ func renderRouterSysctl(in map[string]any, out string) error {
 	if r.ConntrackMax != nil {
 		fmt.Fprintf(&b, "net.netfilter.nf_conntrack_max = %d\n", *r.ConntrackMax)
 	}
-	return writeFile(out, sysctlFile, []byte(b.String()))
+	return os.WriteFile(filepath.Join(out, SysctlFile), []byte(b.String()), 0o644)
 }
 
 func boolInt(v bool) int {
