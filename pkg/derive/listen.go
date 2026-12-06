@@ -7,21 +7,17 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trevex/chalkos/pkg/refusals"
+	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )
 
-// checkListeners refuses, each document at its first fault, an address of listen of a Resolver or
-// a TimeServer that Network documents give only to links of other VRFs than the service's: its
-// sockets are bound to its VRF, a TimeServer's chrony to the default VRF, and never see its
-// queries. An address the documents do not give, such as one from DHCP, passes. The set check has
-// refused two resolvers of one VRF.
-func (d Model) checkListeners() error {
+// CheckListeners refuses, each document at its first fault, an address of listen of a Resolver
+// that Network documents give only to links of other VRFs than the resolver's: its sockets are
+// bound to its VRF and never see its queries. An address the documents do not give, such as one
+// from DHCP, passes. The set check has refused two resolvers of one VRF.
+func (d Model) CheckListeners() error {
 	var errs []error
 	for _, r := range d.Resolvers {
 		errs = append(errs, d.checkListen("Resolver", r.Name, "the resolver", VRFOf(r.Spec.VRF), r.Spec.Listen))
-	}
-	for _, s := range d.TimeServers {
-		errs = append(errs, d.checkListen("TimeServer", s.Name, "the time server", "default", s.Spec.Listen))
 	}
 	return errors.Join(errs...)
 }

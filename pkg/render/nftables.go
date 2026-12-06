@@ -95,6 +95,11 @@ func newFirewall(d derive.Model, port int, closed bool) (*firewall, error) {
 	if f.openings, err = bgpOpenings(d.Peers); err != nil {
 		return nil, err
 	}
+	dns, err := resolverOpenings(d.Resolvers)
+	if err != nil {
+		return nil, err
+	}
+	f.openings = append(f.openings, dns...)
 	for _, v := range d.VRFs {
 		if v.Spec.ConntrackZone == nil {
 			continue
@@ -772,6 +777,36 @@ func bgpOpenings(peers []derive.Named[derive.PeerSpec]) ([]opening, error) {
 				bfd.ports = append(bfd.ports, "4784")
 			}
 			out = append(out, bfd)
+		}
+	}
+	return out, nil
+}
+
+// resolverOpenings are DNS's UDP and TCP port 53 of each Resolver, from its clients' ranges to the
+// addresses it listens on, in its VRF alone; the default VRF's sockets take nothing from VRFs.
+func resolverOpenings(resolvers []derive.Named[derive.ResolverSpec]) ([]opening, error) {
+	var out []opening
+	for _, r := range resolvers {
+		what := "Resolver " + r.Name
+		listen, allow, err := serviceAddresses("DNS", r.Spec.Listen, r.Spec.Allow)
+		if err != nil {
+			return nil, render.Within(what, err)
+		}
+		o := opening{comment: what, ports: []derive.PortRange{"53"}}
+		// The input hook sees a packet from a VRF's link with the VRF's device as iifname.
+		vrf, err := derive.VRFName(r.Spec.VRF)
+		if err != nil {
+			return nil, render.Within(what, err)
+		}
+		o.vrf = derive.VRFDevice(vrf)
+		for _, a := range listen {
+			o.destinations = append(o.destinations, netip.PrefixFrom(a, a.BitLen()))
+		}
+		o.sources = allow
+		for _, proto := range []derive.Protocol{"udp", "tcp"} {
+			x := o
+			x.protocol = proto
+			out = append(out, x)
 		}
 	}
 	return out, nil

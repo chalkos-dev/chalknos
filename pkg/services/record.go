@@ -1,0 +1,83 @@
+package services
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/chalkos-dev/chalknos/pkg/kernel"
+)
+
+// RecordDevice keeps the index of the device of the VRF vrf, as netDir, /sys/class/net on a node,
+// shows it, in <runtimeDir>/<service>-<vrf>.ifindex, where chalknos services reads it, and fails
+// while the VRF has no device, so that the VRF's instance of a per-VRF service does not start with
+// its sockets bound to none. A per-VRF service's unit runs it as its ExecStartPre=.
+func RecordDevice(netDir, service, vrf, runtimeDir string) error {
+	if runtimeDir == "" {
+		return errors.New("RUNTIME_DIRECTORY is not set; run it as a unit's ExecStartPre= with a RuntimeDirectory=")
+	}
+	data, err := os.ReadFile(filepath.Join(netDir, vrf, "ifindex"))
+	if err != nil {
+		return err
+	}
+	line, _, _ := strings.Cut(string(data), "\n")
+	return os.WriteFile(filepath.Join(runtimeDir, service+"-"+vrf+".ifindex"), []byte(strings.TrimSpace(line)+"\n"), 0o666)
+}
+
+// ErrNotReady is the error of a readiness probe that asks to be run again, which chalknos exits
+// with NotReady for.
+var ErrNotReady = errors.New("not ready")
+
+// NotReady is the exit status of a readiness probe that asks to be run again, as an effect's
+// waitFor reads it.
+const NotReady = 75
+
+// ResolverVRFsReady succeeds when the VRF of each resolver of a VRF that resolverDir holds a
+// config of exists with the table its .netdev in networkdDir gives, and fails with ErrNotReady
+// while one does not. links lists the kernel's devices.
+func ResolverVRFsReady(resolverDir, networkdDir string, links func() ([]kernel.Link, error)) error {
+	configs, _ := filepath.Glob(filepath.Join(resolverDir, "unbound-*.conf"))
+	if len(configs) == 0 {
+		return nil
+	}
+	devices, err := links()
+	if err != nil {
+		return err
+	}
+	for _, c := range configs {
+		vrf := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(c), "unbound-"), ".conf")
+		f := filepath.Join(networkdDir, "00-vrf-"+vrf+".netdev")
+		data, err := os.ReadFile(f)
+		if err != nil {
+			return err
+		}
+		table := netdevTable(data)
+		if table == "" {
+			return fmt.Errorf("%s gives the VRF %s no table", f, vrf)
+		}
+		ready := false
+		for _, l := range devices {
+			ready = ready || (l.Name == vrf && l.Kind == "vrf" && strconv.FormatUint(uint64(l.Table), 10) == table)
+		}
+		if !ready {
+			return ErrNotReady
+		}
+	}
+	return nil
+}
+
+// netdevTable is the value of each line Table=<value> of a VRF's .netdev as chalknos render
+// networkd writes it, a line each.
+func netdevTable(data []byte) string {
+	var tables []string
+	for line := range strings.Lines(string(data)) {
+		if v, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "Table="); ok {
+			v, _, _ = strings.Cut(v, "=")
+			tables = append(tables, v)
+		}
+	}
+	return strings.Join(tables, "\n")
+}

@@ -1,4 +1,4 @@
-package router
+package services
 
 import (
 	"context"
@@ -14,34 +14,37 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trevex/chalkos/pkg/chalkd/flavor/flavortest"
-	"github.com/trevex/chalkos/pkg/router/services"
-	"github.com/trevex/chalkos/pkg/testwait"
-	"github.com/trevex/chalkos/pkg/tool"
+	"github.com/chalkos-dev/chalknos/pkg/kernel"
+	"github.com/chalkos-dev/chalkos/pkg/testwait"
+	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
 
-// fakeSystemd answers systemctl as chalkd router services asks it, over units whose state and
+// fakeSystemd answers systemctl as chalknos services asks it, over units whose state and
 // substate it keeps. A unit started or restarted takes the state of next, active (running)
 // without, and a VRF's instance records the index of its VRF's device in its runtime directory,
 // as its ExecStartPre= does. A stopped unit that had not failed is inactive, and reset-failed
 // forgets a failed or inactive unit. A call that fail holds, its arguments joined by spaces, fails.
 // Tests use it in a bubble, where a run's waits for devices and units cost no wall time.
 type fakeSystemd struct {
-	mu    sync.Mutex
-	r     *Plugin
-	state map[string][2]string
-	next  map[string][2]string
-	fail  map[string]bool
-	calls []string
-	index int
+	mu sync.Mutex
+	r  *Host
+	// unbound is the resolvers' service, whose configs are in a directory of the test's.
+	unbound PerVRF
+	state   map[string][2]string
+	next    map[string][2]string
+	fail    map[string]bool
+	calls   []string
+	index   int
 }
 
-func newFakeSystemd(t *testing.T) (*fakeSystemd, *Plugin) {
+func newFakeSystemd(t *testing.T) (*fakeSystemd, *Host) {
 	t.Helper()
-	p, _ := routerNode(t)
-	f := &fakeSystemd{r: p, state: map[string][2]string{}, next: map[string][2]string{}, fail: map[string]bool{}}
-	p.run = f
-	return f, p
+	h := &Host{NetDir: t.TempDir(), RunDir: t.TempDir()}
+	unbound := Registry["unbound"]
+	unbound.Dir = t.TempDir()
+	f := &fakeSystemd{r: h, unbound: unbound, state: map[string][2]string{}, next: map[string][2]string{}, fail: map[string]bool{}}
+	h.Run = f
+	return f, h
 }
 
 func (f *fakeSystemd) Exec(_ context.Context, c tool.Cmd) ([]byte, error) {
@@ -108,7 +111,7 @@ func (f *fakeSystemd) Exec(_ context.Context, c tool.Cmd) ([]byte, error) {
 // record writes the index record of the VRF's instance unit, whose VRF has a device.
 func (f *fakeSystemd) record(unit string) {
 	entries, _ := os.ReadDir(f.r.NetDir)
-	for _, svc := range []services.Service{services.Kea4, services.Kea6, services.Unbound, services.Relay} {
+	for _, svc := range []Service{Kea4, Kea6, Unbound, Relay} {
 		for _, e := range entries {
 			if svc.Unit(e.Name()) != unit || svc.IndexRecord(e.Name()) == "" {
 				continue
@@ -145,7 +148,8 @@ func (f *fakeSystemd) device(t *testing.T, name string) {
 	}
 }
 
-// appear makes the device name while the next run waits for it.
+// appear makes the device name while the next run waits for it. The tests run in a bubble, where
+// the wait is the bubble's virtual time.
 func (f *fakeSystemd) appear(t *testing.T, name string) {
 	go func() {
 		time.Sleep(100 * time.Millisecond)
@@ -153,13 +157,12 @@ func (f *fakeSystemd) appear(t *testing.T, name string) {
 	}()
 }
 
-// run runs chalkd router services name, with stop when stop, forgetting the calls of runs
-// before.
-func (f *fakeSystemd) run(name string, stop bool) error {
+// run runs chalknos services unbound, with stop when stop, forgetting the calls of runs before.
+func (f *fakeSystemd) run(stop bool) error {
 	f.mu.Lock()
 	f.calls = nil
 	f.mu.Unlock()
-	return f.r.runServices(context.Background(), f.r.perVRFServices()[name], stop)
+	return f.r.RunServices(context.Background(), f.unbound, stop)
 }
 
 func (f *fakeSystemd) called(t *testing.T, call string) {
@@ -193,7 +196,7 @@ func (f *fakeSystemd) running(t *testing.T, unit string) {
 }
 
 // onDevice fails unless the VRF's instance of svc recorded the VRF's device's index.
-func (f *fakeSystemd) onDevice(t *testing.T, svc services.Service, vrf string) {
+func (f *fakeSystemd) onDevice(t *testing.T, svc Service, vrf string) {
 	t.Helper()
 	if stale := f.r.staleDevice(vrf, filepath.Join(f.r.RunDir, svc.IndexRecord(vrf))); stale != "" {
 		t.Errorf("%s: %s", svc.Unit(vrf), stale)
@@ -227,36 +230,36 @@ func failedWith(t *testing.T, err error, want ...string) {
 	}
 }
 
-// TestServicesUnbound runs the VRFs' resolvers as runServices says, leaving the default VRF's
+// TestServicesUnbound runs the VRFs' resolvers as RunServices says, leaving the default VRF's
 // to unbound.service.
 func TestServicesUnbound(t *testing.T) {
 	testwait.Bubble(t, func(t *testing.T) {
 		f, r := newFakeSystemd(t)
 		for _, vrf := range []string{"guest", "tenant", "dmz-a"} {
 			f.device(t, vrf)
-			touch(t, filepath.Join(r.ResolverDir, services.Unbound.File(vrf)), "")
+			touch(t, filepath.Join(f.unbound.Dir, Unbound.File(vrf)), "")
 		}
-		touch(t, filepath.Join(r.ResolverDir, "unbound.conf"), "")
-		if err := f.run("unbound", false); err != nil {
+		touch(t, filepath.Join(f.unbound.Dir, "unbound.conf"), "")
+		if err := f.run(false); err != nil {
 			t.Fatal(err)
 		}
 		for _, vrf := range []string{"guest", "tenant", "dmz-a"} {
-			u := services.Unbound.Unit(vrf)
+			u := Unbound.Unit(vrf)
 			f.called(t, "reset-failed "+u)
 			f.called(t, "start --no-block "+u)
 			f.running(t, u)
-			f.onDevice(t, services.Unbound, vrf)
+			f.onDevice(t, Unbound, vrf)
 		}
 		f.called(t, `start --no-block unbound@dmz\x2da.service`)
 		f.notCalled(t, "start --no-block unbound.service")
 		f.called(t, "list-units --all --plain --no-legend --no-pager unbound@*.service")
 
-		if err := f.run("unbound", false); err != nil {
+		if err := f.run(false); err != nil {
 			t.Fatal(err)
 		}
 		for _, vrf := range []string{"guest", "tenant", "dmz-a"} {
-			f.called(t, "reload "+services.Unbound.Unit(vrf))
-			f.notCalled(t, "restart --no-block "+services.Unbound.Unit(vrf))
+			f.called(t, "reload "+Unbound.Unit(vrf))
+			f.notCalled(t, "restart --no-block "+Unbound.Unit(vrf))
 		}
 
 		// chalkos-vrf removed tenant and dmz-a: networkd made tenant anew before the run, and makes
@@ -266,28 +269,28 @@ func TestServicesUnbound(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.appear(t, "dmz-a")
-		if err := f.run("unbound", false); err != nil {
+		if err := f.run(false); err != nil {
 			t.Fatal(err)
 		}
 		for _, vrf := range []string{"tenant", "dmz-a"} {
-			f.called(t, "restart --no-block "+services.Unbound.Unit(vrf))
-			f.notCalled(t, "reload "+services.Unbound.Unit(vrf))
-			f.onDevice(t, services.Unbound, vrf)
+			f.called(t, "restart --no-block "+Unbound.Unit(vrf))
+			f.notCalled(t, "reload "+Unbound.Unit(vrf))
+			f.onDevice(t, Unbound, vrf)
 		}
 		f.called(t, "reload unbound@guest.service")
 
-		if err := os.Remove(filepath.Join(r.RunDir, services.Unbound.IndexRecord("guest"))); err != nil {
+		if err := os.Remove(filepath.Join(r.RunDir, Unbound.IndexRecord("guest"))); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.run("unbound", false); err != nil {
+		if err := f.run(false); err != nil {
 			t.Fatal(err)
 		}
 		f.called(t, "restart --no-block unbound@guest.service")
-		f.onDevice(t, services.Unbound, "guest")
+		f.onDevice(t, Unbound, "guest")
 
 		f.state["unbound@old.service"] = [2]string{"active", "running"}
 		f.state["unbound@stale.service"] = [2]string{"failed", "failed"}
-		if err := f.run("unbound", false); err != nil {
+		if err := f.run(false); err != nil {
 			t.Fatal(err)
 		}
 		for _, u := range []string{"unbound@old.service", "unbound@stale.service"} {
@@ -302,245 +305,24 @@ func TestServicesUnbound(t *testing.T) {
 
 		// gone has no device and stuck's resolver keeps restarting.
 		for _, vrf := range []string{"gone", "stuck"} {
-			touch(t, filepath.Join(r.ResolverDir, services.Unbound.File(vrf)), "")
+			touch(t, filepath.Join(f.unbound.Dir, Unbound.File(vrf)), "")
 		}
 		f.device(t, "stuck")
 		f.next["unbound@stuck.service"] = [2]string{"activating", "auto-restart"}
-		failedWith(t, f.run("unbound", false),
+		failedWith(t, f.run(false),
 			"run unbound@gone.service, whose devices gone do not exist",
 			"start unbound@stuck.service, which is activating (auto-restart)")
 		f.notCalled(t, "start --no-block unbound@gone.service")
 		for _, vrf := range []string{"guest", "tenant", "dmz-a"} {
-			f.running(t, services.Unbound.Unit(vrf))
+			f.running(t, Unbound.Unit(vrf))
 		}
 
-		if err := f.run("unbound", true); err != nil {
+		if err := f.run(true); err != nil {
 			t.Fatal(err)
 		}
 		for _, vrf := range []string{"guest", "tenant", "dmz-a", "stuck"} {
-			f.called(t, "stop "+services.Unbound.Unit(vrf))
+			f.called(t, "stop "+Unbound.Unit(vrf))
 		}
-	})
-}
-
-// TestServicesRelay restarts the relays on each run, as dnsmasq reads them at start alone.
-func TestServicesRelay(t *testing.T) {
-	testwait.Bubble(t, func(t *testing.T) {
-		f, r := newFakeSystemd(t)
-		if err := f.run("relay", false); err != nil {
-			t.Fatal(err)
-		}
-		if slices.ContainsFunc(f.calls, func(c string) bool { return strings.HasPrefix(c, "start") }) {
-			t.Errorf("a run without configs started a relay: %q", f.calls)
-		}
-
-		for _, vrf := range []string{"default", "guest", "dmz-a"} {
-			if vrf != "default" {
-				f.device(t, vrf)
-			}
-			touch(t, filepath.Join(r.RelayDir, services.Relay.File(vrf)), "")
-		}
-		if err := f.run("relay", false); err != nil {
-			t.Fatal(err)
-		}
-		for _, vrf := range []string{"default", "guest", "dmz-a"} {
-			f.called(t, "start --no-block "+services.Relay.Unit(vrf))
-			f.running(t, services.Relay.Unit(vrf))
-		}
-		f.called(t, "list-units --all --plain --no-legend --no-pager dnsmasq-relay.service dnsmasq-relay@*.service")
-
-		if err := f.run("relay", false); err != nil {
-			t.Fatal(err)
-		}
-		for _, vrf := range []string{"default", "guest", "dmz-a"} {
-			f.called(t, "restart --no-block "+services.Relay.Unit(vrf))
-			f.notCalled(t, "reload "+services.Relay.Unit(vrf))
-		}
-
-		if err := os.Remove(filepath.Join(r.RelayDir, services.Relay.File("dmz-a"))); err != nil {
-			t.Fatal(err)
-		}
-		f.state["dnsmasq-relay@stale.service"] = [2]string{"failed", "failed"}
-		touch(t, filepath.Join(r.RelayDir, services.Relay.File("gone")), "")
-		f.device(t, "stuck")
-		touch(t, filepath.Join(r.RelayDir, services.Relay.File("stuck")), "")
-		f.next["dnsmasq-relay@stuck.service"] = [2]string{"activating", "auto-restart"}
-		failedWith(t, f.run("relay", false),
-			"run dnsmasq-relay@gone.service, whose devices gone do not exist",
-			"start dnsmasq-relay@stuck.service, which is activating (auto-restart)")
-		for _, u := range []string{`dnsmasq-relay@dmz\x2da.service`, "dnsmasq-relay@stale.service"} {
-			f.called(t, "stop "+u)
-			f.called(t, "reset-failed "+u)
-			f.before(t, "stop "+u, "restart --no-block dnsmasq-relay@guest.service")
-		}
-		f.notCalled(t, "start --no-block dnsmasq-relay@gone.service")
-		f.running(t, "dnsmasq-relay@guest.service")
-
-		if err := f.run("relay", true); err != nil {
-			t.Fatal(err)
-		}
-		for _, vrf := range []string{"default", "guest", "stuck"} {
-			f.called(t, "stop "+services.Relay.Unit(vrf))
-		}
-	})
-}
-
-// writeKea4 writes the DHCPv4 config of the VRF's server of the links.
-func writeKea4(t *testing.T, r *Plugin, vrf string, links ...string) {
-	t.Helper()
-	touch(t, filepath.Join(r.KeaDir, services.Kea4.File(vrf)), `{"Dhcp4": {"interfaces-config": {"interfaces": ["`+strings.Join(links, `", "`)+`"]}}}`)
-}
-
-// TestServicesKea runs, reloads, restarts and stops the DHCP servers as runServices says, and
-// starts chalkos-dhcp6-routes after them.
-func TestServicesKea(t *testing.T) {
-	testwait.Bubble(t, func(t *testing.T) {
-		f, r := newFakeSystemd(t)
-		for _, d := range []string{"lan0", "vlan20", "vlan30", "guest", "dmz-a"} {
-			f.device(t, d)
-		}
-		if err := f.run("kea", false); err != nil {
-			t.Fatal(err)
-		}
-		if slices.ContainsFunc(f.calls, func(c string) bool { return strings.HasPrefix(c, "start --no-block kea") }) {
-			t.Errorf("a run without configs started a server: %q", f.calls)
-		}
-		f.called(t, "start --no-block chalkos-dhcp6-routes.service")
-		f.called(t, "list-units --all --plain --no-legend --no-pager kea-dhcp4.service kea-dhcp4@*.service kea-dhcp6.service kea-dhcp6@*.service")
-
-		writeKea4(t, r, "default", "lan0")
-		writeKea4(t, r, "guest", "vlan20")
-		writeKea4(t, r, "dmz-a", "vlan30")
-		if err := f.run("kea", false); err != nil {
-			t.Fatal(err)
-		}
-		for _, vrf := range []string{"default", "guest", "dmz-a"} {
-			f.called(t, "reset-failed "+services.Kea4.Unit(vrf))
-			f.called(t, "start --no-block "+services.Kea4.Unit(vrf))
-			f.running(t, services.Kea4.Unit(vrf))
-		}
-		f.onDevice(t, services.Kea4, "guest")
-		f.onDevice(t, services.Kea4, "dmz-a")
-
-		if err := f.run("kea", false); err != nil {
-			t.Fatal(err)
-		}
-		for _, vrf := range []string{"default", "guest", "dmz-a"} {
-			f.called(t, "reload "+services.Kea4.Unit(vrf))
-			f.notCalled(t, "restart --no-block "+services.Kea4.Unit(vrf))
-		}
-
-		// chalkos-vrf removed guest and networkd made it anew; vlan30 comes back during the run.
-		f.device(t, "guest")
-		if err := os.RemoveAll(filepath.Join(r.NetDir, "vlan30")); err != nil {
-			t.Fatal(err)
-		}
-		f.appear(t, "vlan30")
-		if err := f.run("kea", false); err != nil {
-			t.Fatal(err)
-		}
-		f.called(t, "restart --no-block kea-dhcp4@guest.service")
-		f.notCalled(t, "reload kea-dhcp4@guest.service")
-		f.onDevice(t, services.Kea4, "guest")
-		f.called(t, `reload kea-dhcp4@dmz\x2da.service`)
-		f.called(t, "reload kea-dhcp4.service")
-
-		if err := os.Remove(filepath.Join(r.RunDir, services.Kea4.IndexRecord("dmz-a"))); err != nil {
-			t.Fatal(err)
-		}
-		f.device(t, "vlan31")
-		touch(t, filepath.Join(r.KeaDir, services.Kea6.File("dmz-a")), `{"Dhcp6": {"interfaces-config": {"interfaces": ["vlan31"]}}}`)
-		if err := f.run("kea", false); err != nil {
-			t.Fatal(err)
-		}
-		f.called(t, `restart --no-block kea-dhcp4@dmz\x2da.service`)
-		f.onDevice(t, services.Kea4, "dmz-a")
-		f.onDevice(t, services.Kea6, "dmz-a")
-		f.before(t, `start --no-block kea-dhcp6@dmz\x2da.service`, "start --no-block chalkos-dhcp6-routes.service")
-
-		// Servers without a config stop before a new server starts, as when a subnet moves from
-		// old's VRF to new's.
-		f.state["kea-dhcp4@old.service"] = [2]string{"active", "running"}
-		f.state["kea-dhcp4@stale.service"] = [2]string{"failed", "failed"}
-		f.device(t, "new")
-		f.device(t, "vlan70")
-		writeKea4(t, r, "new", "vlan70")
-		if err := f.run("kea", false); err != nil {
-			t.Fatal(err)
-		}
-		for _, u := range []string{"kea-dhcp4@old.service", "kea-dhcp4@stale.service"} {
-			f.called(t, "stop "+u)
-			f.called(t, "reset-failed "+u)
-			f.before(t, "stop "+u, "start --no-block kea-dhcp4@new.service")
-		}
-		f.running(t, "kea-dhcp4@new.service")
-
-		// The default VRF's link is gone, gone's VRF has no device, broken's config is no JSON and
-		// stuck's server keeps restarting.
-		if err := os.RemoveAll(filepath.Join(r.NetDir, "lan0")); err != nil {
-			t.Fatal(err)
-		}
-		f.device(t, "vlan40")
-		writeKea4(t, r, "gone", "vlan40")
-		f.device(t, "broken")
-		touch(t, filepath.Join(r.KeaDir, services.Kea4.File("broken")), "{")
-		f.device(t, "stuck")
-		f.device(t, "vlan50")
-		writeKea4(t, r, "stuck", "vlan50")
-		f.next["kea-dhcp4@stuck.service"] = [2]string{"activating", "auto-restart"}
-		failedWith(t, f.run("kea", false),
-			"run kea-dhcp4.service, whose devices lan0 do not exist",
-			"run kea-dhcp4@gone.service, whose devices gone do not exist",
-			"run kea-dhcp4@broken.service, whose config "+filepath.Join(r.KeaDir, "kea-dhcp4-broken.json")+" cannot be read: read Kea's config: unexpected end of JSON input",
-			"start kea-dhcp4@stuck.service, which is activating (auto-restart)")
-		f.notCalled(t, "reload kea-dhcp4.service")
-		f.notCalled(t, "start --no-block kea-dhcp4@gone.service")
-		f.notCalled(t, "start --no-block kea-dhcp4@broken.service")
-		f.running(t, "kea-dhcp4.service")
-
-		if err := f.run("kea", true); err != nil {
-			t.Fatal(err)
-		}
-		for _, vrf := range []string{"default", "guest", "dmz-a", "stuck"} {
-			f.called(t, "stop "+services.Kea4.Unit(vrf))
-		}
-		f.called(t, `stop kea-dhcp6@dmz\x2da.service`)
-		f.notCalled(t, "start --no-block chalkos-dhcp6-routes.service")
-	})
-}
-
-// chalkd router services takes one of its services and, to stop them, stop.
-func TestServicesCommand(t *testing.T) {
-	p, _ := routerNode(t)
-	services := p.Commands()[1]
-	if services.Name() != "services" {
-		t.Fatalf("the second command is %s", services.Name())
-	}
-	for _, args := range [][]string{nil, {"bind"}, {"kea", "start"}, {"kea", "stop", "now"}} {
-		if !flavortest.Refused(services, args) {
-			t.Errorf("services %q is no usage error", args)
-		}
-	}
-	for _, args := range [][]string{{"kea"}, {"unbound", "stop"}, {"relay"}} {
-		if flavortest.Refused(services, args) {
-			t.Errorf("services %q is refused", args)
-		}
-	}
-}
-
-// A config of a VRF's DHCP server alone starts no server of the default VRF.
-func TestServicesKeaVRFAlone(t *testing.T) {
-	testwait.Bubble(t, func(t *testing.T) {
-		f, r := newFakeSystemd(t)
-		f.device(t, "guest")
-		f.device(t, "vlan20")
-		writeKea4(t, r, "guest", "vlan20")
-		if err := f.run("kea", false); err != nil {
-			t.Fatal(err)
-		}
-		f.called(t, "start --no-block kea-dhcp4@guest.service")
-		f.notCalled(t, "start --no-block kea-dhcp4.service")
-		f.notCalled(t, "reload kea-dhcp4.service")
 	})
 }
 
@@ -551,30 +333,81 @@ func TestServicesCallsFail(t *testing.T) {
 		call, want string
 		running    bool
 	}{
-		{"list-units --all --plain --no-legend --no-pager kea-dhcp4.service kea-dhcp4@*.service kea-dhcp6.service kea-dhcp6@*.service", "failed to list the units: exit status 1", false},
-		{"stop kea-dhcp4@old.service", "failed to stop kea-dhcp4@old.service", false},
-		{"reload kea-dhcp4@guest.service", "failed to reload kea-dhcp4@guest.service", true},
-		{"start --no-block kea-dhcp4@guest.service", "failed to start kea-dhcp4@guest.service", false},
-		{"start --no-block chalkos-dhcp6-routes.service", "failed to start chalkos-dhcp6-routes.service", false},
+		{"list-units --all --plain --no-legend --no-pager unbound@*.service", "failed to list the units: exit status 1", false},
+		{"stop unbound@old.service", "failed to stop unbound@old.service", false},
+		{"reload unbound@guest.service", "failed to reload unbound@guest.service", true},
+		{"start --no-block unbound@guest.service", "failed to start unbound@guest.service", false},
 	} {
 		t.Run(tc.call, func(t *testing.T) {
 			testwait.Bubble(t, func(t *testing.T) {
-				f, r := newFakeSystemd(t)
+				f, _ := newFakeSystemd(t)
 				f.device(t, "guest")
-				f.device(t, "vlan20")
-				writeKea4(t, r, "guest", "vlan20")
-				f.state["kea-dhcp4@old.service"] = [2]string{"active", "running"}
+				touch(t, filepath.Join(f.unbound.Dir, Unbound.File("guest")), "")
+				f.state["unbound@old.service"] = [2]string{"active", "running"}
 				if tc.running {
-					f.state["kea-dhcp4@guest.service"] = [2]string{"active", "running"}
-					f.record("kea-dhcp4@guest.service")
+					f.state["unbound@guest.service"] = [2]string{"active", "running"}
+					f.record("unbound@guest.service")
 				}
 				f.fail[tc.call] = true
-				err := f.run("kea", false)
-				if err == nil || err.Error() != tc.want {
+				if err := f.run(false); err == nil || err.Error() != tc.want {
 					t.Errorf("run = %v, want %s", err, tc.want)
 				}
-				f.called(t, "start --no-block chalkos-dhcp6-routes.service")
 			})
+		})
+	}
+}
+
+// RecordDevice writes the index of the VRF's device to the unit's runtime directory, and fails
+// without a device or a runtime directory.
+func TestRecordDevice(t *testing.T) {
+	netDir := t.TempDir()
+	touch(t, filepath.Join(netDir, "access", "ifindex"), "7\n")
+	dir := t.TempDir()
+	if err := RecordDevice(netDir, "kea-dhcp4", "access", dir); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "kea-dhcp4-access.ifindex")); err != nil || string(got) != "7\n" {
+		t.Errorf("record = %q, %v", got, err)
+	}
+	if err := RecordDevice(netDir, "kea-dhcp4", "gone", dir); err == nil {
+		t.Error("recorded the device of a VRF without one")
+	}
+	if err := RecordDevice(netDir, "kea-dhcp4", "access", ""); err == nil {
+		t.Error("recorded without a runtime directory")
+	}
+}
+
+// ResolverVRFsReady holds without resolvers of VRFs and once each one's VRF has its rendered
+// table, asks to wait while one does not, and fails without the VRF's unit or table.
+func TestResolverVRFsReady(t *testing.T) {
+	links := []kernel.Link{{Name: "guest", Kind: "vrf", Table: 300}, {Name: "iot", Kind: "dummy"}}
+	for name, c := range map[string]struct {
+		vrf, netdev string
+		want        error
+	}{
+		"no resolver of a VRF": {"", "", nil},
+		"ready":                {"guest", "[NetDev]\nKind=vrf\nName=guest\n\n[VRF]\nTable=300\n", nil},
+		"another table":        {"guest", "[NetDev]\nKind=vrf\nName=guest\n\n[VRF]\nTable=301\n", ErrNotReady},
+		"no VRF":               {"iot", "[NetDev]\nKind=vrf\nName=iot\n\n[VRF]\nTable=400\n", ErrNotReady},
+		"no table":             {"guest", "[NetDev]\nKind=vrf\nName=guest\n", errors.New("")},
+		"no unit":              {"guest", "", errors.New("")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resolvers, networkd := t.TempDir(), t.TempDir()
+			touch(t, filepath.Join(resolvers, "unbound.conf"), "")
+			if c.vrf != "" {
+				touch(t, filepath.Join(resolvers, "unbound-"+c.vrf+".conf"), "")
+			}
+			if c.netdev != "" {
+				touch(t, filepath.Join(networkd, "00-vrf-"+c.vrf+".netdev"), c.netdev)
+			}
+			err := ResolverVRFsReady(resolvers, networkd, func() ([]kernel.Link, error) { return links, nil })
+			switch {
+			case c.want == nil && err != nil, c.want != nil && err == nil:
+				t.Errorf("error %v, want %v", err, c.want)
+			case errors.Is(c.want, ErrNotReady) != errors.Is(err, ErrNotReady):
+				t.Errorf("error %v, want %v", err, c.want)
+			}
 		})
 	}
 }
