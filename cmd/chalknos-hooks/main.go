@@ -1,11 +1,12 @@
 // Command chalknos-hooks is the router flavor's hook program, which chalkd runs in a transient unit
 // per call:
 //
-//	chalknos-hooks [-vtysh PATH] [-systemctl PATH] [-marker PATH]
+//	chalknos-hooks [-vtysh PATH] [-systemctl PATH] [-marker PATH] [-jool PATH -nsenter PATH -nat64-dir DIR]
 //
 // -vtysh names FRR's vtysh on an image that runs FRR; without it the hooks ask FRR nothing.
 // -systemctl names systemctl, which reloads frr.service, and -marker the file of a graceful
-// shutdown, which chalknos-frr fill reads.
+// shutdown, which chalknos-frr fill reads. -jool, -nsenter and -nat64-dir name Jool's tool, nsenter
+// and the output jool's directory on an image with NAT64, whose instances the status shows.
 package main
 
 import (
@@ -20,6 +21,10 @@ func main() {
 	vtysh := flag.String("vtysh", "", "FRR's vtysh; empty on an image without FRR")
 	systemctl := flag.String("systemctl", "systemctl", "systemctl, which reloads frr.service")
 	marker := flag.String("marker", hooks.DefaultMarker, "the file of a graceful shutdown")
+	jool := flag.String("jool", "", "Jool's tool; empty on an image without NAT64")
+	nsenter := flag.String("nsenter", "nsenter", "nsenter, which runs jool in a NAT64's namespace")
+	nat64Dir := flag.String("nat64-dir", "", "the output jool's directory; empty on an image without NAT64")
 	flag.Parse()
-	hook.Serve(hooks.New(hooks.Options{Run: tool.ExecRunner{}, Vtysh: *vtysh, Systemctl: *systemctl, Marker: *marker}).Handlers()...)
+	hook.Serve(hooks.New(hooks.Options{Run: tool.ExecRunner{}, Vtysh: *vtysh, Systemctl: *systemctl, Marker: *marker,
+		Jool: *jool, Nsenter: *nsenter, NAT64Dir: *nat64Dir}).Handlers()...)
 }

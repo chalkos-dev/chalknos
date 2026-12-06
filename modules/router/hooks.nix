@@ -15,6 +15,8 @@
 let
   chalknos-hooks = pkgs.callPackage ../../nix/packages/chalknos-hooks.nix { };
   frr = config.chalknos.frr.enable;
+  nat64 = config.chalknos.nat64.enable;
+  joolDir = config.chalkos.outputs.jool.dir;
   marker = "/run/chalknos/bgp-shutdown";
   program = [
     (lib.getExe chalknos-hooks)
@@ -26,6 +28,14 @@ let
   ++ lib.optionals frr [
     "-vtysh"
     "${config.chalknos.frr.package}/bin/vtysh"
+  ]
+  ++ lib.optionals nat64 [
+    "-jool"
+    "${pkgs.jool-cli}/bin/jool"
+    "-nsenter"
+    "${pkgs.util-linux}/bin/nsenter"
+    "-nat64-dir"
+    joolDir
   ];
   # Netlink for the kernel's routes, and FRR's sockets on an image that runs FRR.
   sandbox =
@@ -41,6 +51,24 @@ let
     inherit program sandbox;
     role = "reader";
   };
+  # The status asks Jool about each NAT64 instance in the instance's network namespace, which
+  # nsenter enters: setns takes CAP_SYS_ADMIN and a namespace of that type, and Jool's statistics
+  # CAP_NET_ADMIN. The output jool's files, below the hidden /run/chalkos, tell the instances; the
+  # path may be missing, as in maintenance mode.
+  status = chalkosLib.hook {
+    inherit program;
+    role = "reader";
+    sandbox =
+      sandbox
+      // lib.optionalAttrs nat64 {
+        CapabilityBoundingSet = [
+          "CAP_SYS_ADMIN"
+          "CAP_NET_ADMIN"
+        ];
+        RestrictNamespaces = "net";
+        BindReadOnlyPaths = [ "-${joolDir}" ];
+      };
+  };
   # The shutdown's hooks write the marker and ask systemd to reload frr.service, as root over its
   # private socket; they take the operator role, as every write hook does by default.
   writer = chalkosLib.hook {
@@ -53,7 +81,7 @@ in
 {
   chalkos.hooks = {
     facts = reader;
-    status = reader;
+    inherit status;
     routes = reader;
     routing = reader;
     peer-carries = reader;

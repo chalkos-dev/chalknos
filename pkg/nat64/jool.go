@@ -1,4 +1,4 @@
-package router
+package nat64
 
 import (
 	"bytes"
@@ -6,26 +6,29 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+
+	"github.com/chalkos-dev/chalknos/pkg/services"
 )
 
 // JoolInstancesArgs are jool's arguments that list its instances.
 var JoolInstancesArgs = []string{"instance", "display", "--csv", "--no-headers"}
 
 // JoolMissingInstance is what jool says, after the kernel module's error, of an instance that does
-// not exist in its network namespace, such as one removed while chalkd asks about it.
+// not exist in its network namespace, such as one removed while the status hook asks about it.
 const JoolMissingInstance = "This namespace lacks an instance named"
 
-// nat64Namespace is the path of the network namespace in which chalkos-nat64 runs the Jool
+// nat64Namespace is the path of the network namespace in which chalknos-nat64 runs the Jool
 // instance of the NAT64 document of the name, which ShortName matched.
 func nat64Namespace(instance string) string { return "/run/netns/nat64-" + instance }
 
 // NamespaceMissing is what nsenter says of a namespace that does not exist, such as that of an
-// instance removed while chalkd asks about it.
+// instance removed while the status hook asks about it.
 const NamespaceMissing = "nsenter: cannot open /run/netns/"
 
-// InNamespace are nsenter's arguments that run jool with args in the instance's namespace.
-func InNamespace(instance string, args []string) []string {
-	return append([]string{"--net=" + nat64Namespace(instance), "jool"}, args...)
+// InNamespace are nsenter's arguments that run jool, the program of that path, with args in the
+// instance's namespace.
+func InNamespace(jool, instance string, args []string) []string {
+	return append([]string{"--net=" + nat64Namespace(instance), jool}, args...)
 }
 
 // JoolStatsArgs are jool's arguments that list all of an instance's statistics, also those that
@@ -64,7 +67,7 @@ func ParseJoolInstances(data []byte) ([]string, error) {
 		if len(row) != 3 {
 			return nil, fmt.Errorf("jool lists an instance as %q, not namespace, name and framework", row)
 		}
-		if ShortName.MatchString(row[1]) {
+		if services.ShortName.MatchString(row[1]) {
 			names = append(names, row[1])
 		}
 	}

@@ -1,6 +1,8 @@
-package router
+package nat64
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -66,4 +68,14 @@ func TestParseJoolPool4(t *testing.T) {
 			t.Errorf("%q: no error", data)
 		}
 	}
+}
+
+// readTestdata is the recording testdata/name.
+func readTestdata(t *testing.T, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

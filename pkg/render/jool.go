@@ -1,11 +1,14 @@
-package main
+package render
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 
-	"github.com/trevex/chalkos/pkg/router/derive"
+	"github.com/chalkos-dev/chalknos/pkg/derive"
 )
 
 // nat64UnitPrefix starts the name of the files of a NAT64 link's .network of networkd,
@@ -34,12 +37,12 @@ type joolPool4 struct {
 	PortRange string `json:"port range"`
 }
 
-// renderJool writes Jool's out/<name>.json per NAT64 document, an instance in netfilter mode with
+// Jool writes Jool's out/<name>.json per NAT64 document, an instance in netfilter mode with
 // the document's prefix as pool6 and an entry per protocol of its pool as pool4, and
-// out/<name>.veth, from which chalkos-nat64.service joins the instance's namespace to its VRF.
+// out/<name>.veth, from which chalknos-nat64.service joins the instance's namespace to its VRF.
 // Without NAT64 documents it writes nothing.
-func renderJool(in map[string]any, out string) error {
-	d, err := derive.Build(documents(in))
+func Jool(in derive.Input, out string) error {
+	d, err := derive.Build(in)
 	if err != nil {
 		return err
 	}
@@ -79,7 +82,7 @@ func joolOf(n derive.NAT64Instance) joolInstance {
 	return inst
 }
 
-// linkOf is the file of the NAT64 n's link, which names the default VRF by null, as chalkos-nat64
+// linkOf is the file of the NAT64 n's link, which names the default VRF by null, as chalknos-nat64
 // reads it.
 func linkOf(n derive.NAT64Instance) nat64Link {
 	var vrf *string
@@ -102,4 +105,13 @@ type nat64Link struct {
 	Outer  string   `json:"outer"`
 	Inner  string   `json:"inner"`
 	Routes []string `json:"routes"`
+}
+
+// writeJSON writes v to out/name as indented JSON with a final line break.
+func writeJSON(out, name string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(out, name), append(data, '\n'), 0o644)
 }

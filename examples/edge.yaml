@@ -2,8 +2,8 @@
 # to the WAN, masquerade out of the WAN and a web server behind a destination NAT. It peers
 # unnumbered with the fabric's leaves on eth1 and eth2, with BFD and a password, sends them a
 # default route while the WAN's router advertises one, and takes IPv4 routes from a transit peer
-# on the WAN. It announces the well-known NAT64 prefix with a community and the 192.0.2.0/24, and
-# its resolver answers the fabric with DNS64.
+# on the WAN. Its NAT64 translates the well-known prefix, which it announces, from addresses of
+# the 192.0.2.0/24 it announces too, and its resolver answers the fabric with DNS64.
 apiVersion: nos.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
@@ -187,6 +187,12 @@ kind: Secret
 metadata: {name: bgp}
 spec:
   data: {fabric: example-password}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: NAT64
+metadata: {name: edge}
+spec:
+  pool4: [{prefix: 192.0.2.252/30}]
 ---
 apiVersion: nos.chalkos.dev/v1alpha1
 kind: Resolver

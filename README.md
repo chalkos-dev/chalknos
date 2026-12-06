@@ -20,7 +20,8 @@ The flavor is being rebuilt, one feature per pull request. This is what the repo
 | BGP: `BGP`, `BGPPeer`, `PrefixList`, `CommunityList`, `RoutingPolicy`, the output `frr` and the firewall's BGP and BFD ports, behind `chalknos.bgp.enable` | rebuilt |
 | VRFs and policy routing: `VRF`, `PolicyRoute`, `NextHop`, zones of VRFs, a BGP instance per VRF with its imports, the output `networkd` through chalkos's networkd renderer, and `chalknos-vrf` | rebuilt |
 | The resolver: `Resolver`, Unbound per VRF with DNS64 and local zones, the output `unbound` and its DNS ports, and the per-VRF services' units and `chalknos services` that runs them | rebuilt |
-| NAT64, DHCP, DHCP relays, WireGuard, time server | still in `frozen/` |
+| NAT64: `NAT64`, Jool's instances in namespaces of their own through `chalknos-nat64`, the output `jool`, its firewall and networkd lines, the `nat64-sessions` diagnostic and the NAT64 block of the status | rebuilt |
+| DHCP, DHCP relays, WireGuard, time server | still in `frozen/` |
 | The hooks `facts`, `status`, `routes` and `routing` of `chalknos-hooks`: the router's section of `chalkctl status` and the console, and `chalkctl router routes --node <node>` | rebuilt |
 | Holding BGP around reboots: the descriptor's order, health and phases, the hooks `peer-carries`, `bgp-shutdown` and `bgp-restore`, and their simulations in `sim/` | rebuilt |
 

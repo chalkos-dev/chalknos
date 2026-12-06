@@ -18,8 +18,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chalkos-dev/chalknos/pkg/derive"
 	"github.com/chalkos-dev/chalknos/pkg/frr/status"
 	"github.com/chalkos-dev/chalknos/pkg/kernel"
+	"github.com/chalkos-dev/chalknos/pkg/nat64"
+	"github.com/chalkos-dev/chalknos/pkg/services"
 	"github.com/chalkos-dev/chalkos/pkg/hook"
 	"github.com/chalkos-dev/chalkos/pkg/hook/display"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
@@ -39,6 +42,10 @@ type Options struct {
 	// Marker is the file whose presence has chalknos-frr fill announce a graceful shutdown;
 	// DefaultMarker when empty.
 	Marker string
+	// Jool is Jool's tool, run in each NAT64 instance's namespace through Nsenter, and NAT64Dir the
+	// output jool's directory, which holds <name>.json per NAT64 document; empty on an image
+	// without NAT64, whose status shows none.
+	Jool, Nsenter, NAT64Dir string
 }
 
 // DefaultMarker is the marker of a graceful shutdown, in /run, which a reboot clears.
@@ -139,7 +146,8 @@ func established(peers []*status.Peer) int {
 }
 
 // Status is the router's section of a node's status: its BGP sessions, a problem while one is not
-// established. An image without FRR, or a router without sessions, shows none.
+// established, and its NAT64 instances' sessions, bindings and pools. An image without FRR or
+// NAT64, or a router without sessions or instances, shows none of them.
 func (h *Hooks) Status(ctx context.Context, _ hook.Call, _ hook.None) hook.Result[display.Status] {
 	s := display.Status{Blocks: []display.Block{}}
 	peers, err := h.peers(ctx)
@@ -158,7 +166,95 @@ func (h *Hooks) Status(ctx context.Context, _ hook.Call, _ hook.None) hook.Resul
 		}
 		s.Blocks = append(s.Blocks, display.Block{Line: "bgp:", Table: t, Problem: established(peers) < len(peers)})
 	}
+	switch instances, err := h.nat64(ctx); {
+	case err != nil:
+		s.Blocks = append(s.Blocks, display.Block{Line: "nat64: unknown: " + err.Error(), Problem: true})
+	case len(instances) > 0:
+		t := &display.Table{Columns: []string{"NAME", "SESSIONS", "BINDINGS", "TCP", "UDP", "ICMP"}}
+		for _, n := range instances {
+			row := []string{n.name, strconv.FormatUint(n.sessions, 10), strconv.FormatUint(n.bindings, 10)}
+			for _, size := range n.pools {
+				row = append(row, strconv.FormatUint(size, 10))
+			}
+			t.Rows = append(t.Rows, row)
+		}
+		s.Blocks = append(s.Blocks, display.Block{Line: "nat64:", Table: t})
+	}
 	return hook.OK(s, "")
+}
+
+// nat64Instance is the state of one of Jool's instances: its counters of sessions and bindings
+// and the size of each protocol's pool, in derive.PoolProtocols' order.
+type nat64Instance struct {
+	name               string
+	sessions, bindings uint64
+	pools              []uint64
+}
+
+// errInstanceGone is a Jool instance removed while the hook asks about it.
+var errInstanceGone = errors.New("the instance is gone")
+
+// nat64 is the state of the Jool instances of the node's NAT64 documents; an instance removed
+// meanwhile is left out. Jool answers about the instances of the network namespace it runs in, so
+// each is asked in its own, through nsenter.
+func (h *Hooks) nat64(ctx context.Context) ([]nat64Instance, error) {
+	if h.o.NAT64Dir == "" {
+		return nil, nil
+	}
+	entries, err := os.ReadDir(h.o.NAT64Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []nat64Instance
+	for _, e := range entries {
+		name, ok := strings.CutSuffix(e.Name(), ".json")
+		if !ok || !e.Type().IsRegular() || !services.ShortName.MatchString(name) {
+			continue
+		}
+		n, err := h.nat64Instance(ctx, name)
+		if errors.Is(err, errInstanceGone) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+// nat64Instance asks Jool for the state of the instance of the NAT64 document name.
+func (h *Hooks) nat64Instance(ctx context.Context, name string) (nat64Instance, error) {
+	jool := func(args []string) ([]byte, error) {
+		out, err := tool.Run(ctx, h.o.Run, h.o.Nsenter, nat64.InNamespace(h.o.Jool, name, args)...)
+		if te, ok := errors.AsType[*tool.Error](err); ok && (strings.Contains(te.Stderr, nat64.JoolMissingInstance) || strings.Contains(te.Stderr, nat64.NamespaceMissing)) {
+			return nil, errInstanceGone
+		}
+		return out, err
+	}
+	n := nat64Instance{name: name}
+	out, err := jool(nat64.JoolStatsArgs(name))
+	if err != nil {
+		return n, err
+	}
+	if n.sessions, n.bindings, err = nat64.ParseJoolStats(out); err != nil {
+		return n, fmt.Errorf("instance %s: %w", name, err)
+	}
+	for _, protocol := range derive.PoolProtocols {
+		out, err := jool(nat64.JoolPool4Args(name, protocol))
+		if err != nil {
+			return n, err
+		}
+		size, err := nat64.ParseJoolPool4(out)
+		if err != nil {
+			return n, fmt.Errorf("instance %s: %w", name, err)
+		}
+		n.pools = append(n.pools, size)
+	}
+	return n, nil
 }
 
 // RoutesArgs are what routes lists: the kernel's routes or BGP's selected paths, within a prefix,

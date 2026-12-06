@@ -10,7 +10,13 @@
         "-marker",
         "/run/chalknos/bgp-shutdown",
         "-vtysh",
-        "<store>/bin/vtysh"
+        "<store>/bin/vtysh",
+        "-jool",
+        "<store>/bin/jool",
+        "-nsenter",
+        "<store>/bin/nsenter",
+        "-nat64-dir",
+        "/run/chalkos/outputs/jool"
       ],
       "role": "operator",
       "sandbox": {
@@ -76,7 +82,13 @@
         "-marker",
         "/run/chalknos/bgp-shutdown",
         "-vtysh",
-        "<store>/bin/vtysh"
+        "<store>/bin/vtysh",
+        "-jool",
+        "<store>/bin/jool",
+        "-nsenter",
+        "<store>/bin/nsenter",
+        "-nat64-dir",
+        "/run/chalkos/outputs/jool"
       ],
       "role": "operator",
       "sandbox": {
@@ -142,7 +154,13 @@
         "-marker",
         "/run/chalknos/bgp-shutdown",
         "-vtysh",
-        "<store>/bin/vtysh"
+        "<store>/bin/vtysh",
+        "-jool",
+        "<store>/bin/jool",
+        "-nsenter",
+        "<store>/bin/nsenter",
+        "-nat64-dir",
+        "/run/chalkos/outputs/jool"
       ],
       "role": "reader",
       "sandbox": {
@@ -256,7 +274,13 @@
         "-marker",
         "/run/chalknos/bgp-shutdown",
         "-vtysh",
-        "<store>/bin/vtysh"
+        "<store>/bin/vtysh",
+        "-jool",
+        "<store>/bin/jool",
+        "-nsenter",
+        "<store>/bin/nsenter",
+        "-nat64-dir",
+        "/run/chalkos/outputs/jool"
       ],
       "role": "reader",
       "sandbox": {
@@ -331,7 +355,13 @@
         "-marker",
         "/run/chalknos/bgp-shutdown",
         "-vtysh",
-        "<store>/bin/vtysh"
+        "<store>/bin/vtysh",
+        "-jool",
+        "<store>/bin/jool",
+        "-nsenter",
+        "<store>/bin/nsenter",
+        "-nat64-dir",
+        "/run/chalkos/outputs/jool"
       ],
       "role": "reader",
       "sandbox": {
@@ -437,7 +467,13 @@
         "-marker",
         "/run/chalknos/bgp-shutdown",
         "-vtysh",
-        "<store>/bin/vtysh"
+        "<store>/bin/vtysh",
+        "-jool",
+        "<store>/bin/jool",
+        "-nsenter",
+        "<store>/bin/nsenter",
+        "-nat64-dir",
+        "/run/chalkos/outputs/jool"
       ],
       "role": "reader",
       "sandbox": {
@@ -500,12 +536,22 @@
         "-marker",
         "/run/chalknos/bgp-shutdown",
         "-vtysh",
-        "<store>/bin/vtysh"
+        "<store>/bin/vtysh",
+        "-jool",
+        "<store>/bin/jool",
+        "-nsenter",
+        "<store>/bin/nsenter",
+        "-nat64-dir",
+        "/run/chalkos/outputs/jool"
       ],
       "role": "reader",
       "sandbox": {
+        "BindReadOnlyPaths": [
+          "-/run/chalkos/outputs/jool"
+        ],
         "CapabilityBoundingSet": [
-          ""
+          "CAP_SYS_ADMIN",
+          "CAP_NET_ADMIN"
         ],
         "ExecPaths": [
           "/nix/store"
@@ -530,7 +576,7 @@
           "AF_UNIX",
           "AF_NETLINK"
         ],
-        "RestrictNamespaces": true,
+        "RestrictNamespaces": "net",
         "RestrictRealtime": true,
         "RestrictSUIDSGID": true,
         "SupplementaryGroups": [
