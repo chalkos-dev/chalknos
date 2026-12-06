@@ -44,7 +44,11 @@ in
     ./orchestration.nix
   ];
 
-  _module.args = { inherit chalknos routerTypes; };
+  _module.args = {
+    inherit chalknos routerTypes;
+    # The image tests of each feature's refusal cases, from its tests/refusals.json.
+    refusalTests = import ./refusal-tests.nix { inherit lib pkgs; };
+  };
 
   chalkos.flavor = "router";
   chalkos.forwarding.enable = true;

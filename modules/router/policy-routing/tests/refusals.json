@@ -1,0 +1,892 @@
+{
+  "about": "Next hops and a LAN's policies, and per case a NextHop or PolicyRoute document that their rules\nrefuse.",
+  "base": [
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "Router",
+      "metadata": {
+        "name": "router"
+      },
+      "spec": {
+        "management": {
+          "interfaces": [
+            "lan0"
+          ]
+        }
+      }
+    },
+    {
+      "apiVersion": "networkd.chalkos.dev/v1alpha1",
+      "kind": "Network",
+      "metadata": {
+        "name": "10-lan"
+      },
+      "spec": {
+        "match": {
+          "name": "lan0"
+        }
+      }
+    },
+    {
+      "apiVersion": "networkd.chalkos.dev/v1alpha1",
+      "kind": "Network",
+      "metadata": {
+        "name": "20-wanb"
+      },
+      "spec": {
+        "match": {
+          "name": "wanb0"
+        }
+      }
+    },
+    {
+      "apiVersion": "networkd.chalkos.dev/v1alpha1",
+      "kind": "Network",
+      "metadata": {
+        "name": "30-transit"
+      },
+      "spec": {
+        "match": {
+          "name": "vt0"
+        }
+      }
+    },
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "FirewallZone",
+      "metadata": {
+        "name": "lan"
+      },
+      "spec": {
+        "interfaces": [
+          "lan0"
+        ]
+      }
+    },
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "AddressSet",
+      "metadata": {
+        "name": "guests"
+      },
+      "spec": {
+        "family": "ipv4",
+        "prefixes": [
+          "192.0.2.64/26"
+        ]
+      }
+    },
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "VRF",
+      "metadata": {
+        "name": "transit"
+      },
+      "spec": {
+        "table": 100,
+        "interfaces": [
+          "vt0"
+        ]
+      }
+    },
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "NextHop",
+      "metadata": {
+        "name": "b4"
+      },
+      "spec": {
+        "address": "198.51.100.130",
+        "interface": "wanb0",
+        "table": 200
+      }
+    },
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "NextHop",
+      "metadata": {
+        "name": "b6"
+      },
+      "spec": {
+        "address": "2001:db8:b::2",
+        "interface": "wanb0",
+        "table": 201
+      }
+    }
+  ],
+  "cases": {
+    "next-hop-on-lo": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NextHop",
+          "metadata": {
+            "name": "spare"
+          },
+          "spec": {
+            "interface": "lo",
+            "table": 204,
+            "address": "198.51.100.131"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NextHop",
+          "name": "spare",
+          "path": "spec.interface",
+          "message": "the interface is lo, which no next hop is on; name the link the next hop is on"
+        }
+      ]
+    },
+    "next-hop-in-the-main-table": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NextHop",
+          "metadata": {
+            "name": "spare"
+          },
+          "spec": {
+            "interface": "wanb0",
+            "table": 253,
+            "address": "198.51.100.131"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NextHop",
+          "name": "spare",
+          "path": "spec.table",
+          "message": "the table is 253, 254 or 255, the kernel's own; give the NextHop a table of its own"
+        }
+      ]
+    },
+    "next-hop-in-a-vrfs-table": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NextHop",
+          "metadata": {
+            "name": "spare"
+          },
+          "spec": {
+            "interface": "wanb0",
+            "table": 100,
+            "address": "198.51.100.131"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NextHop",
+          "name": "spare",
+          "path": "spec.table",
+          "message": "the table is that of VRF transit; give the NextHop a table of its own"
+        }
+      ]
+    },
+    "zone-and-interfaces": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PolicyRoute",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "in": {
+              "zone": "lan",
+              "interfaces": [
+                "lan0"
+              ]
+            },
+            "rules": [
+              {
+                "match": {
+                  "dscp": [
+                    46
+                  ]
+                },
+                "to": {
+                  "vrf": "transit"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "PolicyRoute",
+          "message": "PolicyRoute lan: in names a zone or interfaces, one of them; leave in out for traffic from every link"
+        }
+      ]
+    },
+    "empty-in": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PolicyRoute",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "in": {},
+            "rules": [
+              {
+                "match": {
+                  "dscp": [
+                    46
+                  ]
+                },
+                "to": {
+                  "vrf": "transit"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "PolicyRoute",
+          "message": "PolicyRoute lan: in names a zone or interfaces, one of them; leave in out for traffic from every link"
+        }
+      ]
+    },
+    "empty-match": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PolicyRoute",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "rules": [
+              {
+                "match": {},
+                "to": {
+                  "vrf": "transit"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "PolicyRoute",
+          "name": "lan",
+          "path": "spec.rules",
+          "message": "a rule has an empty match, which would take every packet; to send every packet, say so, such as with source: {cidrs: [0.0.0.0/0]}"
+        }
+      ]
+    },
+    "set-beside-ranges": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PolicyRoute",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "rules": [
+              {
+                "match": {
+                  "source": {
+                    "set": "guests",
+                    "cidrs": [
+                      "192.0.2.0/24"
+                    ]
+                  }
+                },
+                "to": {
+                  "vrf": "transit"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "PolicyRoute",
+          "name": "lan",
+          "path": "spec.rules",
+          "message": "a rule's source or destination names both set and cidrs, or neither; give one, or leave the field out to match every address"
+        }
+      ]
+    },
+    "family-and-a-set-of-the-other": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PolicyRoute",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "rules": [
+              {
+                "match": {
+                  "family": "ipv6",
+                  "source": {
+                    "set": "guests"
+                  }
+                },
+                "to": {
+                  "vrf": "transit"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "PolicyRoute",
+          "name": "lan",
+          "path": "spec.rules",
+          "message": "a rule has addresses or a set of another family than its own"
+        },
+        {
+          "kind": "PolicyRoute",
+          "name": "lan",
+          "path": "spec.rules",
+          "message": "a rule matches no packet: its family, protocol, addresses and sets leave neither IPv4 nor IPv6"
+        }
+      ]
+    },
+    "ports-without-a-protocol": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PolicyRoute",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "rules": [
+              {
+                "match": {
+                  "destinationPorts": [
+                    443
+                  ]
+                },
+                "to": {
+                  "vrf": "transit"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "PolicyRoute",
+          "name": "lan",
+          "path": "spec.rules",
+          "message": "a rule has ports without the protocol tcp, udp or sctp"
+        }
+      ]
+    },
+    "no-target": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PolicyRoute",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "rules": [
+              {
+                "match": {
+                  "dscp": [
+                    46
+                  ]
+                },
+                "to": {}
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "PolicyRoute",
+          "name": "lan",
+          "path": "spec.rules",
+          "message": "a rule's to names a VRF, a table or a next hop, one of them"
+        }
+      ]
+    },
+    "two-targets": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PolicyRoute",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "rules": [
+              {
+                "match": {
+                  "dscp": [
+                    46
+                  ]
+                },
+                "to": {
+                  "vrf": "transit",
+                  "nextHop": "b4"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "PolicyRoute",
+          "name": "lan",
+          "path": "spec.rules",
+          "message": "a rule's to names a VRF, a table or a next hop, one of them"
+        }
+      ]
+    },
+    "next-hop-of-the-other-family": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PolicyRoute",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "rules": [
+              {
+                "match": {
+                  "source": {
+                    "cidrs": [
+                      "2001:db8:1::/64"
+                    ]
+                  }
+                },
+                "to": {
+                  "nextHop": "b4"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "PolicyRoute",
+          "name": "lan",
+          "path": "spec.rules",
+          "message": "a rule's next hop is of another family than the packets the rule matches"
+        }
+      ]
+    },
+    "next-hop-of-a-family-the-match-leaves-out": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PolicyRoute",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "rules": [
+              {
+                "match": {
+                  "protocol": "icmp"
+                },
+                "to": {
+                  "nextHop": "b6"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "PolicyRoute",
+          "name": "lan",
+          "path": "spec.rules",
+          "message": "a rule's next hop is of another family than the packets the rule matches"
+        }
+      ]
+    },
+    "local-table": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PolicyRoute",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "rules": [
+              {
+                "match": {
+                  "dscp": [
+                    46
+                  ]
+                },
+                "to": {
+                  "table": 255
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "PolicyRoute",
+          "name": "lan",
+          "path": "spec.rules",
+          "message": "a rule's table is 255, the kernel's local table, or a VRF's table; name the VRF in vrf, or take another table"
+        }
+      ]
+    },
+    "vrfs-table": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PolicyRoute",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "rules": [
+              {
+                "match": {
+                  "dscp": [
+                    46
+                  ]
+                },
+                "to": {
+                  "table": 100
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "PolicyRoute",
+          "name": "lan",
+          "path": "spec.rules",
+          "message": "a rule's table is 255, the kernel's local table, or a VRF's table; name the VRF in vrf, or take another table"
+        }
+      ]
+    },
+    "next-hops-table": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PolicyRoute",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "rules": [
+              {
+                "match": {
+                  "dscp": [
+                    46
+                  ]
+                },
+                "to": {
+                  "table": 201
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "PolicyRoute",
+          "name": "lan",
+          "path": "spec.rules",
+          "message": "a rule's table 201 is the table of NextHop b6; name the NextHop in nextHop, or take another table"
+        }
+      ]
+    },
+    "next-hop-of-0.0.0.0": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NextHop",
+          "metadata": {
+            "name": "spare"
+          },
+          "spec": {
+            "interface": "wanb0",
+            "table": 204,
+            "address": "0.0.0.0"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NextHop",
+          "name": "spare",
+          "path": "spec.address",
+          "message": "the next hop 0.0.0.0 is no unicast address of a router, or is an IPv4-mapped IPv6 address; give the router's address, an IPv4 one as IPv4"
+        }
+      ]
+    },
+    "next-hop-of-ipv6-unspecified": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NextHop",
+          "metadata": {
+            "name": "spare"
+          },
+          "spec": {
+            "interface": "wanb0",
+            "table": 204,
+            "address": "::"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NextHop",
+          "name": "spare",
+          "path": "spec.address",
+          "message": "the next hop :: is no unicast address of a router, or is an IPv4-mapped IPv6 address; give the router's address, an IPv4 one as IPv4"
+        }
+      ]
+    },
+    "next-hop-of-127.0.0.1": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NextHop",
+          "metadata": {
+            "name": "spare"
+          },
+          "spec": {
+            "interface": "wanb0",
+            "table": 204,
+            "address": "127.0.0.1"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NextHop",
+          "name": "spare",
+          "path": "spec.address",
+          "message": "the next hop 127.0.0.1 is no unicast address of a router, or is an IPv4-mapped IPv6 address; give the router's address, an IPv4 one as IPv4"
+        }
+      ]
+    },
+    "next-hop-of-127.1.2.3": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NextHop",
+          "metadata": {
+            "name": "spare"
+          },
+          "spec": {
+            "interface": "wanb0",
+            "table": 204,
+            "address": "127.1.2.3"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NextHop",
+          "name": "spare",
+          "path": "spec.address",
+          "message": "the next hop 127.1.2.3 is no unicast address of a router, or is an IPv4-mapped IPv6 address; give the router's address, an IPv4 one as IPv4"
+        }
+      ]
+    },
+    "next-hop-of-ipv6-loopback": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NextHop",
+          "metadata": {
+            "name": "spare"
+          },
+          "spec": {
+            "interface": "wanb0",
+            "table": 204,
+            "address": "::1"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NextHop",
+          "name": "spare",
+          "path": "spec.address",
+          "message": "the next hop ::1 is no unicast address of a router, or is an IPv4-mapped IPv6 address; give the router's address, an IPv4 one as IPv4"
+        }
+      ]
+    },
+    "next-hop-of-224.0.0.1": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NextHop",
+          "metadata": {
+            "name": "spare"
+          },
+          "spec": {
+            "interface": "wanb0",
+            "table": 204,
+            "address": "224.0.0.1"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NextHop",
+          "name": "spare",
+          "path": "spec.address",
+          "message": "the next hop 224.0.0.1 is no unicast address of a router, or is an IPv4-mapped IPv6 address; give the router's address, an IPv4 one as IPv4"
+        }
+      ]
+    },
+    "next-hop-of-239.255.255.250": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NextHop",
+          "metadata": {
+            "name": "spare"
+          },
+          "spec": {
+            "interface": "wanb0",
+            "table": 204,
+            "address": "239.255.255.250"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NextHop",
+          "name": "spare",
+          "path": "spec.address",
+          "message": "the next hop 239.255.255.250 is no unicast address of a router, or is an IPv4-mapped IPv6 address; give the router's address, an IPv4 one as IPv4"
+        }
+      ]
+    },
+    "next-hop-of-ff02-1": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NextHop",
+          "metadata": {
+            "name": "spare"
+          },
+          "spec": {
+            "interface": "wanb0",
+            "table": 204,
+            "address": "ff02::1"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NextHop",
+          "name": "spare",
+          "path": "spec.address",
+          "message": "the next hop ff02::1 is no unicast address of a router, or is an IPv4-mapped IPv6 address; give the router's address, an IPv4 one as IPv4"
+        }
+      ]
+    },
+    "next-hop-of-255.255.255.255": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NextHop",
+          "metadata": {
+            "name": "spare"
+          },
+          "spec": {
+            "interface": "wanb0",
+            "table": 204,
+            "address": "255.255.255.255"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NextHop",
+          "name": "spare",
+          "path": "spec.address",
+          "message": "the next hop 255.255.255.255 is no unicast address of a router, or is an IPv4-mapped IPv6 address; give the router's address, an IPv4 one as IPv4"
+        }
+      ]
+    },
+    "next-hop-of-ffff-198.51.100.130": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NextHop",
+          "metadata": {
+            "name": "spare"
+          },
+          "spec": {
+            "interface": "wanb0",
+            "table": 204,
+            "address": "::ffff:198.51.100.130"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NextHop",
+          "name": "spare",
+          "path": "spec.address",
+          "message": "the next hop ::ffff:198.51.100.130 is no unicast address of a router, or is an IPv4-mapped IPv6 address; give the router's address, an IPv4 one as IPv4"
+        }
+      ]
+    },
+    "next-hop-of-ffff-127.0.0.1": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NextHop",
+          "metadata": {
+            "name": "spare"
+          },
+          "spec": {
+            "interface": "wanb0",
+            "table": 204,
+            "address": "::ffff:127.0.0.1"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NextHop",
+          "name": "spare",
+          "path": "spec.address",
+          "message": "the next hop ::ffff:127.0.0.1 is no unicast address of a router, or is an IPv4-mapped IPv6 address; give the router's address, an IPv4 one as IPv4"
+        }
+      ]
+    }
+  }
+}

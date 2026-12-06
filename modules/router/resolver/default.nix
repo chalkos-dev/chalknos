@@ -9,6 +9,7 @@
   config,
   lib,
   pkgs,
+  refusalTests,
   routerTypes,
   ...
 }:
@@ -176,34 +177,37 @@ in
         RuntimeDirectoryMode = "0750";
       };
     };
-    # The Resolver kind's rules, and the renderer's refusal of a listen address of another VRF.
-    chalkos.tests.resolver-refused = {
-      node = "r1";
-      config = ./tests/refused.yaml;
-      refusals = [
-        {
-          kind = "Resolver";
-          message = "Resolver resolver listens on no address of a family its clients' ranges are of, so it would answer no one; give listen and allow a family in common";
-        }
-        {
-          kind = "Resolver";
-          name = "resolver";
-          path = "spec.dns64";
-          message = "the prefix 64:ff9b::/95 is no NAT64 prefix; give an IPv6 range of 32, 40, 48, 56, 64 or 96 bits, such as 64:ff9b::/96";
-        }
-      ];
-    };
-    chalkos.tests.resolver-other-vrf = {
-      node = "r1";
-      config = ./tests/other-vrf.yaml;
-      refusals = [
-        {
-          kind = "Resolver";
-          name = "guest";
-          path = "spec.listen[0]";
-          message = "the address 2001:db8:1::1 of listen belongs to links of Network 10-lan in VRF default alone, so the resolver of VRF guest never receives its queries; listen on an address of the VRF's links";
-        }
-      ];
+    # The Resolver kind's rules, the renderer's refusal of a listen address of another VRF, and a
+    # case of the Resolver's schema or rules per document of tests/refusals.json.
+    chalkos.tests = refusalTests "resolver" ./tests/refusals.json // {
+      resolver-refused = {
+        node = "r1";
+        config = ./tests/refused.yaml;
+        refusals = [
+          {
+            kind = "Resolver";
+            message = "Resolver resolver listens on no address of a family its clients' ranges are of, so it would answer no one; give listen and allow a family in common";
+          }
+          {
+            kind = "Resolver";
+            name = "resolver";
+            path = "spec.dns64";
+            message = "the prefix 64:ff9b::/95 is no NAT64 prefix; give an IPv6 range of 32, 40, 48, 56, 64 or 96 bits, such as 64:ff9b::/96";
+          }
+        ];
+      };
+      resolver-other-vrf = {
+        node = "r1";
+        config = ./tests/other-vrf.yaml;
+        refusals = [
+          {
+            kind = "Resolver";
+            name = "guest";
+            path = "spec.listen[0]";
+            message = "the address 2001:db8:1::1 of listen belongs to links of Network 10-lan in VRF default alone, so the resolver of VRF guest never receives its queries; listen on an address of the VRF's links";
+          }
+        ];
+      };
     };
 
     systemd.services.chalknos-resolvers = perVRF.reconciler {

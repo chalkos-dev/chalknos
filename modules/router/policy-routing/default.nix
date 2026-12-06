@@ -8,6 +8,7 @@
 {
   chalkosLib,
   lib,
+  refusalTests,
   routerTypes,
   ...
 }:
@@ -18,4 +19,7 @@ in
   chalkos.kinds = kinds;
   chalkos.outputs.router-nftables.inputs = lib.attrNames kinds;
   chalkos.outputs.networkd.inputs = lib.attrNames kinds;
+
+  # A case of the NextHop and PolicyRoute rules per document of tests/refusals.json.
+  chalkos.tests = refusalTests "policy-routing" ./tests/refusals.json;
 }

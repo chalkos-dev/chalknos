@@ -1,0 +1,2164 @@
+{
+  "about": "A valid fabric peer, and per case a document of the BGP kinds that their schemas or rules refuse.",
+  "base": [
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "Router",
+      "metadata": {
+        "name": "router"
+      },
+      "spec": {
+        "management": {
+          "interfaces": [
+            "eth0"
+          ]
+        }
+      }
+    },
+    {
+      "apiVersion": "networkd.chalkos.dev/v1alpha1",
+      "kind": "Network",
+      "metadata": {
+        "name": "10-eth0"
+      },
+      "spec": {
+        "match": {
+          "name": "eth0"
+        }
+      }
+    },
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "BGP",
+      "metadata": {
+        "name": "bgp"
+      },
+      "spec": {
+        "asn": 64512,
+        "routerID": "192.0.2.1"
+      }
+    },
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "BGPPeer",
+      "metadata": {
+        "name": "fabric"
+      },
+      "spec": {
+        "interfaces": [
+          "eth1"
+        ],
+        "remoteAS": "external",
+        "families": {
+          "ipv6": {
+            "import": "from-fabric",
+            "export": "to-fabric"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "RoutingPolicy",
+      "metadata": {
+        "name": "from-fabric"
+      },
+      "spec": {
+        "terms": [
+          {
+            "match": {
+              "prefixList": "fabric"
+            },
+            "then": {
+              "action": "accept"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "RoutingPolicy",
+      "metadata": {
+        "name": "to-fabric"
+      },
+      "spec": {
+        "terms": [
+          {
+            "match": {
+              "prefixList": "edge"
+            },
+            "then": {
+              "action": "accept"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "PrefixList",
+      "metadata": {
+        "name": "fabric"
+      },
+      "spec": {
+        "family": "ipv6",
+        "entries": [
+          {
+            "prefix": "2001:db8::/32",
+            "le": 128
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "PrefixList",
+      "metadata": {
+        "name": "edge"
+      },
+      "spec": {
+        "family": "ipv6",
+        "entries": [
+          {
+            "prefix": "2001:db8:ffff::/48",
+            "le": 128
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "PrefixList",
+      "metadata": {
+        "name": "v4"
+      },
+      "spec": {
+        "family": "ipv4",
+        "entries": [
+          {
+            "prefix": "192.0.2.0/24"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "chalkos.dev/v1alpha1",
+      "kind": "Secret",
+      "metadata": {
+        "name": "bgp"
+      },
+      "spec": {
+        "data": {
+          "upstream": "example-password"
+        }
+      }
+    }
+  ],
+  "cases": {
+    "no-family": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "198.51.100.1"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "upstream",
+          "path": "spec.families",
+          "message": "the peer exchanges the routes of no family; give families.ipv4 or families.ipv6, an empty one accepting and sending every route"
+        }
+      ]
+    },
+    "policy-of-the-other-family": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "198.51.100.1",
+            "families": {
+              "ipv4": {
+                "import": "from-fabric"
+              }
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "upstream",
+          "path": "spec.families",
+          "message": "the ipv4 family's RoutingPolicy from-fabric matches a PrefixList of another family"
+        }
+      ]
+    },
+    "policy-of-both-families": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "RoutingPolicy",
+          "metadata": {
+            "name": "from-fabric"
+          },
+          "spec": {
+            "terms": [
+              {
+                "match": {
+                  "prefixList": "fabric"
+                },
+                "then": {
+                  "action": "accept"
+                }
+              },
+              {
+                "match": {
+                  "prefixList": "v4"
+                },
+                "then": {
+                  "action": "accept"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "RoutingPolicy",
+          "name": "from-fabric",
+          "path": "spec.terms",
+          "message": "the terms match PrefixLists of both families; a policy serves the routes of one family, so give each family a policy of its own"
+        }
+      ]
+    },
+    "long-as-path": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "RoutingPolicy",
+          "metadata": {
+            "name": "to-fabric"
+          },
+          "spec": {
+            "terms": [
+              {
+                "match": {
+                  "prefixList": "edge",
+                  "asPath": "_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512_64512"
+                },
+                "then": {
+                  "action": "accept"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "RoutingPolicy",
+          "name": "to-fabric",
+          "path": "spec.terms",
+          "message": "a term's asPath holds more than 200 characters"
+        }
+      ]
+    },
+    "ipv4-from-an-ipv6-range": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "hosts"
+          },
+          "spec": {
+            "listen": {
+              "range": "2001:db8:1::/64"
+            },
+            "remoteAS": 65001,
+            "families": {
+              "ipv4": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "message": "BGPPeer hosts exchanges IPv4 routes from the IPv6 listen range 2001:db8:1::/64 without extendedNextHop: true; the routes' next hops are IPv6 addresses, which a session carries with extendedNextHop alone"
+        }
+      ]
+    },
+    "network-policy-of-the-other-family": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "bgp"
+          },
+          "spec": {
+            "asn": 64512,
+            "routerID": "192.0.2.1",
+            "networks": [
+              {
+                "prefix": "192.0.2.0/24",
+                "policy": "to-fabric"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGP",
+          "name": "bgp",
+          "path": "spec.networks",
+          "message": "the RoutingPolicy to-fabric of the network 192.0.2.0/24 matches PrefixLists of another family"
+        }
+      ]
+    },
+    "interface-named-as-an-address": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "interface": "198.51.100.1",
+            "families": {
+              "ipv4": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "upstream",
+          "path": "spec.interface",
+          "message": "the interface 198.51.100.1 is named like an address, which FRR cannot tell from a neighbour's; give the peer its address, or rename the interface"
+        }
+      ]
+    },
+    "interfaces-named-as-addresses": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "fabric"
+          },
+          "spec": {
+            "interfaces": [
+              "eth1",
+              "fe80::1"
+            ],
+            "remoteAS": "external",
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "fabric",
+          "path": "spec.interfaces",
+          "message": "the interface fe80::1 is named like an address, which FRR cannot tell from a neighbour's; give the peer its address, or rename the interface"
+        }
+      ]
+    },
+    "password-no-credential": {
+      "documents": [
+        {
+          "apiVersion": "chalkos.dev/v1alpha1",
+          "kind": "Secret",
+          "metadata": {
+            "name": "bgp"
+          },
+          "spec": {
+            "data": {
+              "up stream": "example-password"
+            }
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "198.51.100.1",
+            "password": {
+              "secretRef": {
+                "name": "bgp",
+                "key": "up stream"
+              }
+            },
+            "families": {
+              "ipv4": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "upstream",
+          "path": "spec.password",
+          "message": "the Secret's name and key hold letters, digits, '.', '_' and '-' alone, as the names of frr.service's credentials do"
+        }
+      ]
+    },
+    "long-description": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "198.51.100.1",
+            "description": "transit transit transit transit transit transit transit transit transit transit x",
+            "families": {
+              "ipv4": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "upstream",
+          "path": "spec.description",
+          "message": "the description holds more than 80 characters"
+        }
+      ]
+    },
+    "rejecting-term-that-sets": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "RoutingPolicy",
+          "metadata": {
+            "name": "from-fabric"
+          },
+          "spec": {
+            "terms": [
+              {
+                "match": {
+                  "prefixList": "fabric"
+                },
+                "then": {
+                  "action": "reject",
+                  "med": 10
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "RoutingPolicy",
+          "name": "from-fabric",
+          "path": "spec.terms",
+          "message": "a term that rejects routes sets local preference, MED, communities or a prepend, which no route it rejects keeps; drop them or accept"
+        }
+      ]
+    },
+    "ge-below-the-length": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PrefixList",
+          "metadata": {
+            "name": "edge"
+          },
+          "spec": {
+            "family": "ipv6",
+            "entries": [
+              {
+                "prefix": "2001:db8:ffff::/48",
+                "ge": 40
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "PrefixList",
+          "message": "PrefixList edge has an entry of another family, or a ge or le outside its range: both lie from the prefix length to 32 for IPv4 or 128 for IPv6, and ge no higher than le"
+        }
+      ]
+    },
+    "le-below-ge": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PrefixList",
+          "metadata": {
+            "name": "edge"
+          },
+          "spec": {
+            "family": "ipv6",
+            "entries": [
+              {
+                "prefix": "2001:db8:ffff::/48",
+                "ge": 64,
+                "le": 56
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "PrefixList",
+          "message": "PrefixList edge has an entry of another family, or a ge or le outside its range: both lie from the prefix length to 32 for IPv4 or 128 for IPv6, and ge no higher than le"
+        }
+      ]
+    },
+    "le-past-ipv4": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PrefixList",
+          "metadata": {
+            "name": "v4"
+          },
+          "spec": {
+            "family": "ipv4",
+            "entries": [
+              {
+                "prefix": "192.0.2.0/24",
+                "le": 64
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "PrefixList",
+          "message": "PrefixList v4 has an entry of another family, or a ge or le outside its range: both lie from the prefix length to 32 for IPv4 or 128 for IPv6, and ge no higher than le"
+        }
+      ]
+    },
+    "entry-of-another-family": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PrefixList",
+          "metadata": {
+            "name": "fabric"
+          },
+          "spec": {
+            "family": "ipv4",
+            "entries": [
+              {
+                "prefix": "2001:db8::/32"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "fabric",
+          "path": "spec.families",
+          "message": "the ipv6 family's RoutingPolicy from-fabric matches a PrefixList of another family"
+        },
+        {
+          "kind": "PrefixList",
+          "message": "PrefixList fabric has an entry of another family, or a ge or le outside its range: both lie from the prefix length to 32 for IPv4 or 128 for IPv6, and ge no higher than le"
+        }
+      ]
+    },
+    "standard-and-large-communities": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "CommunityList",
+          "metadata": {
+            "name": "blackhole"
+          },
+          "spec": {
+            "communities": [
+              "64512:666",
+              "64512:666:1"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "CommunityList",
+          "message": "CommunityList blackhole holds standard and large communities; give each kind a list of its own"
+        }
+      ]
+    },
+    "default-when-alone": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "fabric"
+          },
+          "spec": {
+            "interfaces": [
+              "eth1"
+            ],
+            "remoteAS": "external",
+            "families": {
+              "ipv6": {
+                "defaultOriginateWhen": "fabric"
+              }
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "fabric",
+          "path": "spec.families",
+          "message": "the ipv6 family names defaultOriginateWhen without defaultOriginate: true; defaultOriginateWhen says when the router sends the default route that defaultOriginate originates"
+        }
+      ]
+    },
+    "default-when-of-the-other-family": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "198.51.100.1",
+            "families": {
+              "ipv4": {
+                "defaultOriginate": true,
+                "defaultOriginateWhen": "fabric"
+              }
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "upstream",
+          "path": "spec.families",
+          "message": "the ipv4 family's defaultOriginateWhen names the PrefixList fabric of ipv6; it tracks routes of the family whose default route it sends"
+        }
+      ]
+    },
+    "router-id-0.0.0.0": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "bgp"
+          },
+          "spec": {
+            "asn": 64512,
+            "routerID": "0.0.0.0"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGP",
+          "name": "bgp",
+          "path": "spec.routerID",
+          "message": "the router ID 0.0.0.0 is no IPv4 unicast address; give one that is neither 0.0.0.0, multicast nor 255.255.255.255"
+        }
+      ]
+    },
+    "router-id-224.0.0.5": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "bgp"
+          },
+          "spec": {
+            "asn": 64512,
+            "routerID": "224.0.0.5"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGP",
+          "name": "bgp",
+          "path": "spec.routerID",
+          "message": "the router ID 224.0.0.5 is no IPv4 unicast address; give one that is neither 0.0.0.0, multicast nor 255.255.255.255"
+        }
+      ]
+    },
+    "router-id-255.255.255.255": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "bgp"
+          },
+          "spec": {
+            "asn": 64512,
+            "routerID": "255.255.255.255"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGP",
+          "name": "bgp",
+          "path": "spec.routerID",
+          "message": "the router ID 255.255.255.255 is no IPv4 unicast address; give one that is neither 0.0.0.0, multicast nor 255.255.255.255"
+        }
+      ]
+    },
+    "neighbour-0.0.0.0": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "0.0.0.0",
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "upstream",
+          "path": "spec.address",
+          "message": "the address 0.0.0.0 is no neighbour's: give a unicast address beyond the router, neither loopback, link-local nor IPv4-mapped; a neighbour on a link takes interface or interfaces"
+        }
+      ]
+    },
+    "neighbour-ipv6-unspecified": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "::",
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "upstream",
+          "path": "spec.address",
+          "message": "the address :: is no neighbour's: give a unicast address beyond the router, neither loopback, link-local nor IPv4-mapped; a neighbour on a link takes interface or interfaces"
+        }
+      ]
+    },
+    "neighbour-127.0.0.1": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "127.0.0.1",
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "upstream",
+          "path": "spec.address",
+          "message": "the address 127.0.0.1 is no neighbour's: give a unicast address beyond the router, neither loopback, link-local nor IPv4-mapped; a neighbour on a link takes interface or interfaces"
+        }
+      ]
+    },
+    "neighbour-ipv6-loopback": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "::1",
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "upstream",
+          "path": "spec.address",
+          "message": "the address ::1 is no neighbour's: give a unicast address beyond the router, neither loopback, link-local nor IPv4-mapped; a neighbour on a link takes interface or interfaces"
+        }
+      ]
+    },
+    "neighbour-169.254.0.1": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "169.254.0.1",
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "upstream",
+          "path": "spec.address",
+          "message": "the address 169.254.0.1 is no neighbour's: give a unicast address beyond the router, neither loopback, link-local nor IPv4-mapped; a neighbour on a link takes interface or interfaces"
+        }
+      ]
+    },
+    "neighbour-fe80-1": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "fe80::1",
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "upstream",
+          "path": "spec.address",
+          "message": "the address fe80::1 is no neighbour's: give a unicast address beyond the router, neither loopback, link-local nor IPv4-mapped; a neighbour on a link takes interface or interfaces"
+        }
+      ]
+    },
+    "neighbour-224.0.0.1": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "224.0.0.1",
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "upstream",
+          "path": "spec.address",
+          "message": "the address 224.0.0.1 is no neighbour's: give a unicast address beyond the router, neither loopback, link-local nor IPv4-mapped; a neighbour on a link takes interface or interfaces"
+        }
+      ]
+    },
+    "neighbour-ff02-1": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "ff02::1",
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "upstream",
+          "path": "spec.address",
+          "message": "the address ff02::1 is no neighbour's: give a unicast address beyond the router, neither loopback, link-local nor IPv4-mapped; a neighbour on a link takes interface or interfaces"
+        }
+      ]
+    },
+    "neighbour-255.255.255.255": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "255.255.255.255",
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "upstream",
+          "path": "spec.address",
+          "message": "the address 255.255.255.255 is no neighbour's: give a unicast address beyond the router, neither loopback, link-local nor IPv4-mapped; a neighbour on a link takes interface or interfaces"
+        }
+      ]
+    },
+    "neighbour-ffff-198.51.100.1": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "::ffff:198.51.100.1",
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "upstream",
+          "path": "spec.address",
+          "message": "the address ::ffff:198.51.100.1 is no neighbour's: give a unicast address beyond the router, neither loopback, link-local nor IPv4-mapped; a neighbour on a link takes interface or interfaces"
+        }
+      ]
+    },
+    "listen-fe80-64": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "hosts"
+          },
+          "spec": {
+            "listen": {
+              "range": "fe80::/64"
+            },
+            "remoteAS": 65001,
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "hosts",
+          "path": "spec.listen",
+          "message": "the listen range fe80::/64 starts in link-local, loopback, multicast or IPv4-mapped space, where no neighbour's address lies; give the neighbours' prefix. FRR accepts no link-local range"
+        }
+      ]
+    },
+    "listen-127.0.0.0-8": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "hosts"
+          },
+          "spec": {
+            "listen": {
+              "range": "127.0.0.0/8"
+            },
+            "remoteAS": 65001,
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "hosts",
+          "path": "spec.listen",
+          "message": "the listen range 127.0.0.0/8 starts in link-local, loopback, multicast or IPv4-mapped space, where no neighbour's address lies; give the neighbours' prefix. FRR accepts no link-local range"
+        }
+      ]
+    },
+    "listen-224.0.0.0-4": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "hosts"
+          },
+          "spec": {
+            "listen": {
+              "range": "224.0.0.0/4"
+            },
+            "remoteAS": 65001,
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "hosts",
+          "path": "spec.listen",
+          "message": "the listen range 224.0.0.0/4 starts in link-local, loopback, multicast or IPv4-mapped space, where no neighbour's address lies; give the neighbours' prefix. FRR accepts no link-local range"
+        }
+      ]
+    },
+    "listen-ff02-16": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "hosts"
+          },
+          "spec": {
+            "listen": {
+              "range": "ff02::/16"
+            },
+            "remoteAS": 65001,
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "hosts",
+          "path": "spec.listen",
+          "message": "the listen range ff02::/16 starts in link-local, loopback, multicast or IPv4-mapped space, where no neighbour's address lies; give the neighbours' prefix. FRR accepts no link-local range"
+        }
+      ]
+    },
+    "listen-ffff-198.51.100.0-120": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "hosts"
+          },
+          "spec": {
+            "listen": {
+              "range": "::ffff:198.51.100.0/120"
+            },
+            "remoteAS": 65001,
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "hosts",
+          "path": "spec.listen",
+          "message": "the listen range ::ffff:198.51.100.0/120 starts in link-local, loopback, multicast or IPv4-mapped space, where no neighbour's address lies; give the neighbours' prefix. FRR accepts no link-local range"
+        }
+      ]
+    },
+    "listen-ipv6-default": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "hosts"
+          },
+          "spec": {
+            "listen": {
+              "range": "::/0"
+            },
+            "remoteAS": 65001,
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "hosts",
+          "path": "spec.listen",
+          "message": "a listen range of length 0, ::/0, accepts a session from every address; give the neighbours' prefix"
+        }
+      ]
+    },
+    "listen-ipv4-default": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "hosts"
+          },
+          "spec": {
+            "listen": {
+              "range": "0.0.0.0/0"
+            },
+            "remoteAS": 65001,
+            "families": {
+              "ipv6": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGPPeer",
+          "name": "hosts",
+          "path": "spec.listen",
+          "message": "a listen range of length 0, 0.0.0.0/0, accepts a session from every address; give the neighbours' prefix"
+        }
+      ]
+    },
+    "import-of-its-own-vrf": {
+      "documents": [
+        {
+          "apiVersion": "networkd.chalkos.dev/v1alpha1",
+          "kind": "Network",
+          "metadata": {
+            "name": "20-eth2"
+          },
+          "spec": {
+            "match": {
+              "name": "eth2"
+            }
+          }
+        },
+        {
+          "apiVersion": "networkd.chalkos.dev/v1alpha1",
+          "kind": "Network",
+          "metadata": {
+            "name": "30-eth3"
+          },
+          "spec": {
+            "match": {
+              "name": "eth3"
+            }
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "table": 100,
+            "interfaces": [
+              "eth2"
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "table": 200,
+            "interfaces": [
+              "eth3"
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "vrf": "tenant",
+            "asn": 64512,
+            "routerID": "192.0.2.1",
+            "import": {
+              "ipv6": {
+                "vrfs": [
+                  "default",
+                  "tenant"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PrefixList",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "family": "ipv6",
+            "entries": [
+              {
+                "prefix": "2001:db8:100::/40",
+                "le": 64
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "RoutingPolicy",
+          "metadata": {
+            "name": "from-tenant"
+          },
+          "spec": {
+            "terms": [
+              {
+                "match": {
+                  "prefixList": "tenant"
+                },
+                "then": {
+                  "action": "accept"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGP",
+          "message": "BGP tenant imports the routes of its own VRF; name other VRFs"
+        }
+      ]
+    },
+    "import-of-a-vrf-without-bgp": {
+      "documents": [
+        {
+          "apiVersion": "networkd.chalkos.dev/v1alpha1",
+          "kind": "Network",
+          "metadata": {
+            "name": "20-eth2"
+          },
+          "spec": {
+            "match": {
+              "name": "eth2"
+            }
+          }
+        },
+        {
+          "apiVersion": "networkd.chalkos.dev/v1alpha1",
+          "kind": "Network",
+          "metadata": {
+            "name": "30-eth3"
+          },
+          "spec": {
+            "match": {
+              "name": "eth3"
+            }
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "table": 100,
+            "interfaces": [
+              "eth2"
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "table": 200,
+            "interfaces": [
+              "eth3"
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "vrf": "tenant",
+            "asn": 64512,
+            "routerID": "192.0.2.1"
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PrefixList",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "family": "ipv6",
+            "entries": [
+              {
+                "prefix": "2001:db8:100::/40",
+                "le": 64
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "RoutingPolicy",
+          "metadata": {
+            "name": "from-tenant"
+          },
+          "spec": {
+            "terms": [
+              {
+                "match": {
+                  "prefixList": "tenant"
+                },
+                "then": {
+                  "action": "accept"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "bgp"
+          },
+          "spec": {
+            "asn": 64512,
+            "routerID": "192.0.2.1",
+            "import": {
+              "ipv4": {
+                "vrfs": [
+                  "lab"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGP",
+          "name": "bgp",
+          "path": "spec.import",
+          "message": "the import names the VRF lab, which no BGP document serves; leaking takes routes from BGP alone"
+        }
+      ]
+    },
+    "import-policy-of-the-other-family": {
+      "documents": [
+        {
+          "apiVersion": "networkd.chalkos.dev/v1alpha1",
+          "kind": "Network",
+          "metadata": {
+            "name": "20-eth2"
+          },
+          "spec": {
+            "match": {
+              "name": "eth2"
+            }
+          }
+        },
+        {
+          "apiVersion": "networkd.chalkos.dev/v1alpha1",
+          "kind": "Network",
+          "metadata": {
+            "name": "30-eth3"
+          },
+          "spec": {
+            "match": {
+              "name": "eth3"
+            }
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "table": 100,
+            "interfaces": [
+              "eth2"
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "table": 200,
+            "interfaces": [
+              "eth3"
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "vrf": "tenant",
+            "asn": 64512,
+            "routerID": "192.0.2.1"
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PrefixList",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "family": "ipv6",
+            "entries": [
+              {
+                "prefix": "2001:db8:100::/40",
+                "le": 64
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "RoutingPolicy",
+          "metadata": {
+            "name": "from-tenant"
+          },
+          "spec": {
+            "terms": [
+              {
+                "match": {
+                  "prefixList": "tenant"
+                },
+                "then": {
+                  "action": "accept"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "bgp"
+          },
+          "spec": {
+            "asn": 64512,
+            "routerID": "192.0.2.1",
+            "import": {
+              "ipv4": {
+                "vrfs": [
+                  "tenant"
+                ],
+                "policy": "from-tenant"
+              }
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGP",
+          "name": "bgp",
+          "path": "spec.import",
+          "message": "the ipv4 import's RoutingPolicy matches PrefixLists of another family"
+        }
+      ]
+    },
+    "default-network-in-a-vrf": {
+      "documents": [
+        {
+          "apiVersion": "networkd.chalkos.dev/v1alpha1",
+          "kind": "Network",
+          "metadata": {
+            "name": "20-eth2"
+          },
+          "spec": {
+            "match": {
+              "name": "eth2"
+            }
+          }
+        },
+        {
+          "apiVersion": "networkd.chalkos.dev/v1alpha1",
+          "kind": "Network",
+          "metadata": {
+            "name": "30-eth3"
+          },
+          "spec": {
+            "match": {
+              "name": "eth3"
+            }
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "table": 100,
+            "interfaces": [
+              "eth2"
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "table": 200,
+            "interfaces": [
+              "eth3"
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "vrf": "tenant",
+            "asn": 64512,
+            "routerID": "192.0.2.1",
+            "networks": [
+              {
+                "prefix": "::/0"
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PrefixList",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "family": "ipv6",
+            "entries": [
+              {
+                "prefix": "2001:db8:100::/40",
+                "le": 64
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "RoutingPolicy",
+          "metadata": {
+            "name": "from-tenant"
+          },
+          "spec": {
+            "terms": [
+              {
+                "match": {
+                  "prefixList": "tenant"
+                },
+                "then": {
+                  "action": "accept"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGP",
+          "message": "BGP tenant announces the network ::/0 in VRF tenant, which would always be announced, as a VRF's table ends in an unreachable default route; use a peer family's defaultOriginate"
+        }
+      ]
+    },
+    "ipv4-default-network-in-a-vrf": {
+      "documents": [
+        {
+          "apiVersion": "networkd.chalkos.dev/v1alpha1",
+          "kind": "Network",
+          "metadata": {
+            "name": "20-eth2"
+          },
+          "spec": {
+            "match": {
+              "name": "eth2"
+            }
+          }
+        },
+        {
+          "apiVersion": "networkd.chalkos.dev/v1alpha1",
+          "kind": "Network",
+          "metadata": {
+            "name": "30-eth3"
+          },
+          "spec": {
+            "match": {
+              "name": "eth3"
+            }
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "table": 100,
+            "interfaces": [
+              "eth2"
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "table": 200,
+            "interfaces": [
+              "eth3"
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "vrf": "tenant",
+            "asn": 64512,
+            "routerID": "192.0.2.1",
+            "networks": [
+              {
+                "prefix": "10.0.0.0/0"
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "PrefixList",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "family": "ipv6",
+            "entries": [
+              {
+                "prefix": "2001:db8:100::/40",
+                "le": 64
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "RoutingPolicy",
+          "metadata": {
+            "name": "from-tenant"
+          },
+          "spec": {
+            "terms": [
+              {
+                "match": {
+                  "prefixList": "tenant"
+                },
+                "then": {
+                  "action": "accept"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "BGP",
+          "message": "BGP tenant announces the network 10.0.0.0/0 in VRF tenant, which would always be announced, as a VRF's table ends in an unreachable default route; use a peer family's defaultOriginate"
+        }
+      ]
+    },
+    "router-id-of-a-leading-zero": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "bgp"
+          },
+          "spec": {
+            "asn": 64512,
+            "routerID": "192.0.2.01"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "BGP \"bgp\": - at '/spec/routerID': '192.0.2.01' does not match pattern '^(?:(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])([.](25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3})$'"
+        }
+      ]
+    },
+    "community-65536-1": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "CommunityList",
+          "metadata": {
+            "name": "blackhole"
+          },
+          "spec": {
+            "communities": [
+              "65536:1"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "CommunityList \"blackhole\": - at '/spec/communities/0': '65536:1' does not match pattern '^(?:([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]):([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])|([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]))$'"
+        }
+      ]
+    },
+    "community-64512-70000": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "CommunityList",
+          "metadata": {
+            "name": "blackhole"
+          },
+          "spec": {
+            "communities": [
+              "64512:70000"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "CommunityList \"blackhole\": - at '/spec/communities/0': '64512:70000' does not match pattern '^(?:([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]):([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])|([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]))$'"
+        }
+      ]
+    },
+    "community-64512-0100": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "CommunityList",
+          "metadata": {
+            "name": "blackhole"
+          },
+          "spec": {
+            "communities": [
+              "64512:0100"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "CommunityList \"blackhole\": - at '/spec/communities/0': '64512:0100' does not match pattern '^(?:([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]):([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])|([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]))$'"
+        }
+      ]
+    },
+    "community-1-2-03": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "CommunityList",
+          "metadata": {
+            "name": "blackhole"
+          },
+          "spec": {
+            "communities": [
+              "1:2:03"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "CommunityList \"blackhole\": - at '/spec/communities/0': '1:2:03' does not match pattern '^(?:([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]):([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])|([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]))$'"
+        }
+      ]
+    },
+    "community-4294967296-1-1": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "CommunityList",
+          "metadata": {
+            "name": "blackhole"
+          },
+          "spec": {
+            "communities": [
+              "4294967296:1:1"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "CommunityList \"blackhole\": - at '/spec/communities/0': '4294967296:1:1' does not match pattern '^(?:([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]):([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])|([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]))$'"
+        }
+      ]
+    },
+    "community-64512-1-9999999999": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "CommunityList",
+          "metadata": {
+            "name": "blackhole"
+          },
+          "spec": {
+            "communities": [
+              "64512:1:9999999999"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "CommunityList \"blackhole\": - at '/spec/communities/0': '64512:1:9999999999' does not match pattern '^(?:([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]):([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])|([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]))$'"
+        }
+      ]
+    },
+    "added-community-past-16-bits": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "RoutingPolicy",
+          "metadata": {
+            "name": "tag"
+          },
+          "spec": {
+            "terms": [
+              {
+                "then": {
+                  "action": "accept",
+                  "addCommunities": [
+                    "64512:65536"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "RoutingPolicy \"tag\": - at '/spec/terms/0/then/addCommunities/0': '64512:65536' does not match pattern '^(?:([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]):([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])|([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]))$'"
+        }
+      ]
+    },
+    "added-community-of-a-leading-zero": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "RoutingPolicy",
+          "metadata": {
+            "name": "tag"
+          },
+          "spec": {
+            "terms": [
+              {
+                "then": {
+                  "action": "accept",
+                  "addCommunities": [
+                    "64512:0100"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "RoutingPolicy \"tag\": - at '/spec/terms/0/then/addCommunities/0': '64512:0100' does not match pattern '^(?:([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]):([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])|([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]))$'"
+        }
+      ]
+    },
+    "removed-large-community-past-32-bits": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "RoutingPolicy",
+          "metadata": {
+            "name": "tag"
+          },
+          "spec": {
+            "terms": [
+              {
+                "then": {
+                  "action": "accept",
+                  "removeCommunities": [
+                    "64512:1:4294967296"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "RoutingPolicy \"tag\": - at '/spec/terms/0/then/removeCommunities/0': '64512:1:4294967296' does not match pattern '^(?:([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]):([0-9]|[1-9][0-9]{1,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])|([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]):([0-9]|[1-9][0-9]{1,8}|[1-3][0-9]{9}|4[01][0-9]{8}|42[0-8][0-9]{7}|429[0-3][0-9]{6}|4294[0-8][0-9]{5}|42949[0-5][0-9]{4}|429496[0-6][0-9]{3}|4294967[01][0-9]{2}|42949672[0-8][0-9]|429496729[0-5]))$'"
+        }
+      ]
+    },
+    "as-path-of-two-spaces": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "RoutingPolicy",
+          "metadata": {
+            "name": "tag"
+          },
+          "spec": {
+            "terms": [
+              {
+                "match": {
+                  "asPath": "^64512  64513$"
+                },
+                "then": {
+                  "action": "accept"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "RoutingPolicy \"tag\": - at '/spec/terms/0/match/asPath': '^64512  64513$' does not match pattern '^(?:[0-9_^$.*+?()|{},-]+( [0-9_^$.*+?()|{},-]+)*)$'"
+        }
+      ]
+    },
+    "as-path-of-a-leading-space": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "RoutingPolicy",
+          "metadata": {
+            "name": "tag"
+          },
+          "spec": {
+            "terms": [
+              {
+                "match": {
+                  "asPath": " ^64512$"
+                },
+                "then": {
+                  "action": "accept"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "RoutingPolicy \"tag\": - at '/spec/terms/0/match/asPath': ' ^64512$' does not match pattern '^(?:[0-9_^$.*+?()|{},-]+( [0-9_^$.*+?()|{},-]+)*)$'"
+        }
+      ]
+    },
+    "description-of-two-spaces": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "198.51.100.1",
+            "description": "transit  of AS 64496",
+            "families": {
+              "ipv4": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "BGPPeer \"upstream\": - at '/spec/description': 'transit  of AS 64496' does not match pattern '^(?:[!-?A-~]+( [!-?A-~]+)*)$'"
+        }
+      ]
+    },
+    "description-of-a-trailing-space": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "198.51.100.1",
+            "description": "transit ",
+            "families": {
+              "ipv4": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "BGPPeer \"upstream\": - at '/spec/description': 'transit ' does not match pattern '^(?:[!-?A-~]+( [!-?A-~]+)*)$'"
+        }
+      ]
+    },
+    "description-of-a-placeholder": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGPPeer",
+          "metadata": {
+            "name": "upstream"
+          },
+          "spec": {
+            "remoteAS": 64496,
+            "address": "198.51.100.1",
+            "description": "x password @secret_bgp.fabric@",
+            "families": {
+              "ipv4": {}
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "BGPPeer \"upstream\": - at '/spec/description': 'x password @secret_bgp.fabric@' does not match pattern '^(?:[!-?A-~]+( [!-?A-~]+)*)$'"
+        }
+      ]
+    }
+  }
+}

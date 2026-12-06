@@ -1,0 +1,465 @@
+{
+  "about": "Per case a NAT64 document that the NAT64 rules refuse.",
+  "base": [
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "Router",
+      "metadata": {
+        "name": "router"
+      },
+      "spec": {
+        "management": {
+          "interfaces": [
+            "eth0"
+          ]
+        }
+      }
+    },
+    {
+      "apiVersion": "networkd.chalkos.dev/v1alpha1",
+      "kind": "Network",
+      "metadata": {
+        "name": "10-eth0"
+      },
+      "spec": {
+        "match": {
+          "name": "eth0"
+        }
+      }
+    }
+  ],
+  "cases": {
+    "name-past-11-characters": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "abcdefghijkl"
+          },
+          "spec": {
+            "prefix": "2001:db8:64::/96"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "message": "NAT64 abcdefghijkl has a name of more than 11 characters, which its link n64-<name> does not take as an interface's name; give it a shorter one"
+        }
+      ]
+    },
+    "prefix-of-95-bits": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "prefix": "2001:db8:64::/95"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "name": "lab",
+          "path": "spec.prefix",
+          "message": "the prefix 2001:db8:64::/95 is no NAT64 prefix; give an IPv6 range of 32, 40, 48, 56, 64 or 96 bits, such as 64:ff9b::/96"
+        }
+      ]
+    },
+    "ipv4-prefix": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "prefix": "192.0.2.0/24"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "name": "lab",
+          "path": "spec.prefix",
+          "message": "the prefix 192.0.2.0/24 is no NAT64 prefix; give an IPv6 range of 32, 40, 48, 56, 64 or 96 bits, such as 64:ff9b::/96"
+        }
+      ]
+    },
+    "ipv4-mapped-prefix": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "prefix": "::ffff:0:0/96"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "name": "lab",
+          "path": "spec.prefix",
+          "message": "the prefix ::ffff:0:0/96 is no NAT64 prefix; give an IPv6 range of 32, 40, 48, 56, 64 or 96 bits, such as 64:ff9b::/96"
+        }
+      ]
+    },
+    "prefix-that-sets-bits-64-to-71": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "prefix": "2001:db8:64:0:100::/96"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "name": "lab",
+          "path": "spec.prefix",
+          "message": "the prefix 2001:db8:64:0:100::/96 sets bits 64 to 71, which RFC 6052 keeps zero"
+        }
+      ]
+    },
+    "link-local-prefix": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "prefix": "fe80::/64"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "name": "lab",
+          "path": "spec.prefix",
+          "message": "the prefix fe80::/64 holds link-local, multicast or unspecified addresses"
+        }
+      ]
+    },
+    "multicast-prefix": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "prefix": "ff0e::/96"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "name": "lab",
+          "path": "spec.prefix",
+          "message": "the prefix ff0e::/96 holds link-local, multicast or unspecified addresses"
+        }
+      ]
+    },
+    "unspecified-prefix": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "prefix": "::/96"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "name": "lab",
+          "path": "spec.prefix",
+          "message": "the prefix ::/96 holds link-local, multicast or unspecified addresses"
+        }
+      ]
+    },
+    "link-local-pool": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "prefix": "2001:db8:64::/96",
+            "pool4": [
+              {
+                "prefix": "169.254.64.0/30"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "name": "lab",
+          "path": "spec.pool4",
+          "message": "the pool entry 169.254.64.0/30 holds link-local addresses, which the NAT64s' links take"
+        }
+      ]
+    },
+    "ipv6-pool": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "prefix": "2001:db8:64::/96",
+            "pool4": [
+              {
+                "prefix": "2001:db8::/64"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "name": "lab",
+          "path": "spec.pool4",
+          "message": "the pool entry 2001:db8::/64 is no IPv4 range of 16 bits or more"
+        }
+      ]
+    },
+    "pool-of-a-15": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "prefix": "2001:db8:64::/96",
+            "pool4": [
+              {
+                "prefix": "198.18.0.0/15"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "name": "lab",
+          "path": "spec.pool4",
+          "message": "the pool entry 198.18.0.0/15 is no IPv4 range of 16 bits or more"
+        }
+      ]
+    },
+    "ephemeral-ports": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "prefix": "2001:db8:64::/96",
+            "pool4": [
+              {
+                "prefix": "203.0.113.1/32",
+                "ports": "1-65535"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "name": "lab",
+          "path": "spec.pool4",
+          "message": "a pool entry takes the ports 1-65535, which touch the kernel's ephemeral ports, 32768 to 60999, which Jool refuses; give ports from 1 to 32767 or from 61000 to 65535"
+        }
+      ]
+    },
+    "one-ephemeral-port": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "prefix": "2001:db8:64::/96",
+            "pool4": [
+              {
+                "prefix": "203.0.113.1/32",
+                "ports": 40000
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "name": "lab",
+          "path": "spec.pool4",
+          "message": "a pool entry takes the ports 40000, which touch the kernel's ephemeral ports, 32768 to 60999, which Jool refuses; give ports from 1 to 32767 or from 61000 to 65535"
+        }
+      ]
+    },
+    "range-up-to-the-first-ephemeral-port": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "prefix": "2001:db8:64::/96",
+            "pool4": [
+              {
+                "prefix": "203.0.113.1/32",
+                "ports": "30000-32768"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "name": "lab",
+          "path": "spec.pool4",
+          "message": "a pool entry takes the ports 30000-32768, which touch the kernel's ephemeral ports, 32768 to 60999, which Jool refuses; give ports from 1 to 32767 or from 61000 to 65535"
+        }
+      ]
+    },
+    "loopback-pool": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "prefix": "2001:db8:64::/96",
+            "pool4": [
+              {
+                "prefix": "127.0.0.1/32"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "name": "lab",
+          "path": "spec.pool4",
+          "message": "the pool entry 127.0.0.1/32 holds addresses no connection leaves from: the unspecified address, loopback, multicast or broadcast"
+        }
+      ]
+    },
+    "broadcast-pool": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "prefix": "2001:db8:64::/96",
+            "pool4": [
+              {
+                "prefix": "255.255.0.0/16"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "name": "lab",
+          "path": "spec.pool4",
+          "message": "the pool entry 255.255.0.0/16 holds addresses no connection leaves from: the unspecified address, loopback, multicast or broadcast"
+        }
+      ]
+    },
+    "entries-sharing-addresses-and-ports": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "NAT64",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "prefix": "2001:db8:64::/96",
+            "pool4": [
+              {
+                "prefix": "203.0.113.0/30",
+                "ports": "61001-62000",
+                "protocols": [
+                  "tcp"
+                ]
+              },
+              {
+                "prefix": "203.0.113.1/32",
+                "ports": 61500,
+                "protocols": [
+                  "udp",
+                  "tcp"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "NAT64",
+          "name": "lab",
+          "path": "spec.pool4",
+          "message": "the pool entry 203.0.113.0/30 shares tcp addresses and ports with another; give each entry of a protocol addresses or ports of its own"
+        }
+      ]
+    }
+  }
+}

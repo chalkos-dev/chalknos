@@ -8,6 +8,7 @@
   config,
   lib,
   pkgs,
+  refusalTests,
   routerTypes,
   ...
 }:
@@ -128,5 +129,8 @@ in
           ];
         };
     };
+
+    # A case of the NAT64 rules per document of tests/refusals.json.
+    chalkos.tests = refusalTests "nat64" ./tests/refusals.json;
   };
 }
