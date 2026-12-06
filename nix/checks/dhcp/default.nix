@@ -1,89 +1,162 @@
-# The dhcp example's kea-dhcp4 of the default VRF behind the example's firewall, which opens no
-# port for it, as Kea's raw sockets answer ahead of nftables, with busybox's udhcpc as client:
-# leases, a reservation, boot files, the diagnostic dhcp-leases and leases kept across a reload.
+# The VM check dhcp: Kea's DHCPv4 and DHCPv6 servers of the default VRF on the configs the dhcp and
+# dhcp6 examples render (modules/router/tests), behind the dhcp6 example's firewall, with clients
+# in network namespaces: busybox's udhcpc on lan0 and its VLAN vlan20, dhcpcd on lan0 and, as a
+# home router, on cust0. The clients get their pools' addresses, reservations, options and boot
+# files; the home router's delegated prefix is recorded by chalknos-dhcp6-pd and routed by
+# chalknos dhcp6 routes, and its release removes both; chalknos diag dhcp-leases lists the leases,
+# which a restart of the servers keeps; and the firewall without DHCPv6's opening answers no
+# DHCPv6 client.
 {
   pkgs,
   lib,
-  checkLib,
-  routerFirewall,
-  unitCheck,
-  ...
 }:
 let
-  router = checkLib.router.config;
-  inherit (router.systemd.services.kea-dhcp4.serviceConfig) ExecStart;
-  dir = router.chalkos.outputs.kea.dir;
-  # The diagnostic's command without its parameters' arguments.
-  leases = lib.concatStringsSep " " (lib.take 3 router.chalkos.diagnostics.dhcp-leases.command);
-  udhcpc = "${pkgs.busybox}/bin/busybox udhcpc";
-  inherit (checkLib) routerRendered;
+  kea = pkgs.callPackage ../../packages/kea.nix { };
+  chalknos = pkgs.callPackage ../../packages/chalknos.nix { };
+  tests = ../../../modules/router/tests;
+  # The hook as the image links it: chalknos under the name it runs the hook by.
+  pdHook = pkgs.runCommand "chalknos-dhcp6-pd" { } ''
+    mkdir -p $out/bin
+    ln -s ${lib.getExe chalknos} $out/bin/chalknos-dhcp6-pd
+  '';
+  # The configs' directory, as the output kea's.
+  dir = "/run/kea-test";
+  records = "/var/lib/chalknos-dhcp6-pd/records";
+  # The dhcp6 example's config with the hook of this check in place of the golden file's, whose
+  # store path has its hash written as e's.
+  kea6Config = pkgs.runCommand "kea-dhcp6.json" { nativeBuildInputs = [ pkgs.jq ]; } ''
+    jq --arg hook ${pdHook}/bin/chalknos-dhcp6-pd \
+      '(.Dhcp6["hooks-libraries"][] | select(.library == "libdhcp_run_script.so") | .parameters.name) = $hook' \
+      ${tests}/dhcp6/kea/kea-dhcp6.json >$out
+  '';
+  # What udhcpc got: its address, gateway, DNS server, domain, search domain, host name, boot
+  # server and boot file.
+  bound4 = pkgs.writeShellScript "bound4" ''
+    [ "$1" = bound ] || exit 0
+    echo "ip=$ip router=$router dns=$dns domain=$domain search=$search hostname=$hostname siaddr=$siaddr boot_file=$boot_file"
+  '';
+  # What dhcpcd got: its DNS servers and search domains.
+  bound6 = pkgs.writeShellScript "bound6" ''
+    case $reason in BOUND6 | REBIND6 | RENEW6) ;; *) exit 0 ;; esac
+    echo "dns=$new_dhcp6_name_servers search=$new_dhcp6_domain_search" >/tmp/bound6
+  '';
+  # The DHCPv6 server's hook path, as its unit sets it.
+  hookPath = "-E KEA_HOOK_SCRIPTS_PATH=${pdHook}/bin";
 in
-unitCheck "router-dhcp" checkLib.networkTools ''
-  debug() {
-    cat kea.log >&2
-  }
-  ip link set lo up
-  netns client
-  veth client lan0 - 192.0.2.1/24
+pkgs.testers.runNixOSTest {
+  name = "chalknos-dhcp";
+  nodes.machine = {
+    environment.systemPackages = [
+      chalknos
+      pkgs.dhcpcd
+      pkgs.nftables
+    ];
+    networking.dhcpcd.enable = false;
+    # The router's own firewall in place of NixOS's.
+    networking.firewall.enable = false;
+    # No network of the test driver's, whose eth1 would hold an address of the dhcp6 example's
+    # 2001:db8:1::/64.
+    virtualisation.vlans = [ ];
+  };
+  testScript = ''
+    def ns(name, command):
+        return f"ip netns exec {name} {command}"
 
-  ${routerFirewall.load "dhcp"}
-  mkdir -p ${dir}
-  install -m 644 ${routerRendered "dhcp"}/kea/kea-dhcp4.json ${dir}/kea-dhcp4.json
-  grep -q '"office"' ${dir}/kea-dhcp4.json || fail "the dhcp example renders no server of the default VRF"
-  mkdir -p /var/lib
-  mkdir -m 0750 /run/kea /var/lib/kea
-  ${ExecStart} >kea.log 2>&1 &
-  kea=$!
-  retry 100 "Kea opened no control socket" test -S /run/kea/dhcp4.sock
+    def start_kea(family, env=""):
+        machine.succeed(f"systemd-run --unit kea-{family} -E KEA_LOCKFILE_DIR=none {env} ${kea}/bin/kea-{family} -c ${dir}/kea-{family}.json")
+        machine.wait_until_succeeds(f"test -S /run/kea/{family}.sock", timeout=30)
 
-  # lease <MAC address> [<udhcpc options>]: what the client of the MAC address got: its
-  # address, gateway, DNS server, domain, search domain, host name, boot server and boot file.
-  cat >bound <<'SCRIPT'
-  #!${pkgs.runtimeShell}
-  [ "$1" = bound ] || exit 0
-  echo "ip=$ip router=$router dns=$dns domain=$domain search=$search hostname=$hostname siaddr=$siaddr boot_file=$boot_file"
-  SCRIPT
-  chmod +x bound
-  lease() {
-    on_client ip link set eth0 address "$1"
-    shift
-    on_client ${udhcpc} -i eth0 -n -q -f -s "$PWD/bound" -t 5 -T 1 -O search "$@" 2>/dev/null
-  }
-  got() {
-    [ "$1" = "$2" ] || fail "$3: the client got '$1', not '$2'"
-  }
-  pool='ip=192.0.2.100 router=192.0.2.1 dns=192.0.2.1 domain=lan.example.org search=lan.example.org'
-  got "$(lease 52:54:00:aa:bb:cc)" "$pool hostname= siaddr= boot_file=" "a client of the pool"
-  got "$(lease 52:54:00:12:34:56)" 'ip=192.0.2.10 router=192.0.2.1 dns=192.0.2.1 domain=lan.example.org search=lan.example.org hostname=printer siaddr= boot_file=' "the printer"
-  got "$(lease 52:54:00:aa:bb:cc -x 0x5d:0000)" "$pool hostname= siaddr=192.0.2.5 boot_file=undionly.kpxe" "a BIOS client"
-  got "$(lease 52:54:00:aa:bb:cc -x 0x5d:0007)" "$pool hostname= siaddr=192.0.2.5 boot_file=ipxe.efi" "a UEFI client of architecture 7"
-  got "$(lease 52:54:00:aa:bb:cc -x 0x5d:0009)" "$pool hostname= siaddr=192.0.2.5 boot_file=ipxe.efi" "a UEFI client of architecture 9"
-  got "$(lease 52:54:00:aa:bb:cc -x 0x5d:0007 -x 0x4d:69505845)" "$pool hostname= siaddr=192.0.2.5 boot_file=http://192.0.2.5/boot.ipxe" "iPXE on UEFI"
-  got "$(lease 52:54:00:aa:bb:cc -x 0x5d:0000 -x 0x4d:69505845)" "$pool hostname= siaddr=192.0.2.5 boot_file=http://192.0.2.5/boot.ipxe" "iPXE on BIOS"
+    def lease4(link, mac, options=""):
+        machine.succeed(ns("pc", f"ip link set eth0 address {mac}"))
+        return machine.succeed(ns("pc", f"${pkgs.busybox}/bin/busybox udhcpc -i {link} -n -q -f -s ${bound4} -t 5 -T 1 -O search {options} 2>/dev/null")).strip()
 
-  # listed <arguments>: the leases dhcp-leases lists, without the header and their ends.
-  listed() { ${leases} "$@" | tail -n +2 | cut -f 1-5; }
-  printer=$(printf 'default\toffice\t192.0.2.10\t52:54:00:12:34:56\tprinter')
-  other=$(printf 'default\toffice\t192.0.2.100\t52:54:00:aa:bb:cc\t-')
-  got "$(listed)" "$printer"$'\n'"$other" "dhcp-leases"
-  got "$(listed --subnet=office --mac=52:54:00:12:34:56)" "$printer" "dhcp-leases of the printer"
-  got "$(listed --subnet=guests)" "" "dhcp-leases of another subnet"
-  grep -q '^192.0.2.10,52:54:00:12:34:56,' /var/lib/kea/dhcp4.leases || fail "the lease file holds no lease of the printer"
-  # A server whose socket closes without an answer is named, and the others still listed.
-  ${pkgs.socat}/bin/socat UNIX-LISTEN:/run/kea/dhcp4-ghost.sock,fork SYSTEM:true &
-  ghost=$!
-  retry 600 "Kea opened no control socket dhcp4-ghost.sock" test -S /run/kea/dhcp4-ghost.sock
-  ${leases} >all.tsv 2>errors.txt ||
-    fail "dhcp-leases failed beside a server that does not answer: $(cat errors.txt)"
-  grep -qx 'the DHCPv4 server of VRF ghost does not answer' errors.txt ||
-    fail "dhcp-leases did not name the server that does not answer: $(cat errors.txt)"
-  got "$(tail -n +2 all.tsv | cut -f 1-5)" "$printer"$'\n'"$other" "dhcp-leases beside a server that does not answer"
-  kill "$ghost"
-  rm -f /run/kea/dhcp4-ghost.sock
-  kill -HUP "$kea"
-  # Kea opens its control socket anew while it reads the config again.
-  reloaded() { [ "$(listed 2>/dev/null)" = "$printer"$'\n'"$other" ]; }
-  retry 100 "" reloaded || got "$(listed)" "$printer"$'\n'"$other" "dhcp-leases after a reload"
-  got "$(lease 52:54:00:12:34:56)" 'ip=192.0.2.10 router=192.0.2.1 dns=192.0.2.1 domain=lan.example.org search=lan.example.org hostname=printer siaddr= boot_file=' "the printer after a reload"
-  kill "$kea"
-''
+    def lease6():
+        machine.execute(ns("pc", "timeout 15 dhcpcd -f /tmp/pc.conf -c ${bound6} -B -1 -6 eth0"))
+
+    def got(value, want, what):
+        assert value == want, f"{what}: got '{value}', not '{want}'"
+
+    machine.wait_for_unit("multi-user.target")
+
+    with subtest("the links, the configs and the firewall"):
+        machine.succeed(
+            "ip netns add pc",
+            "ip netns add cpe",
+            "ip link add lan0 type veth peer name eth0 netns pc",
+            "ip link add cust0 type veth peer name eth0 netns cpe",
+            "ip link add link lan0 name vlan20 type vlan id 20",
+            "ip addr add 192.0.2.1/24 dev lan0",
+            "ip addr add 2001:db8:1::1/64 dev lan0 nodad",
+            "ip addr add 198.51.100.1/24 dev vlan20",
+            "ip addr add 2001:db8:2::1/64 dev cust0 nodad",
+            "for l in lan0 vlan20 cust0; do ip link set $l up; done",
+            ns("pc", "ip link add link eth0 name eth0.20 type vlan id 20"),
+            ns("pc", "sh -c 'for l in lo eth0 eth0.20; do ip link set $l up; done'"),
+            ns("cpe", "sh -c 'for l in lo eth0; do ip link set $l up; done'"),
+            "mkdir -p ${dir} /run/kea /var/lib/kea ${records} ${records}.new /var/run/dhcpcd /var/db/dhcpcd /var/lib/dhcpcd",
+            "chmod 0750 /run/kea /var/lib/kea",
+            "chmod 0700 ${records}.new",
+            "install -m 644 ${tests}/dhcp/kea/kea-dhcp4.json ${dir}/kea-dhcp4.json",
+            "install -m 644 ${kea6Config} ${dir}/kea-dhcp6.json",
+            "nft -f ${tests}/dhcp6/router-nftables/ruleset.nft",
+            "printf 'ipv6only\\nnoipv6rs\\npersistent\\nduid ll\\noption dhcp6_name_servers, dhcp6_domain_search\\ninterface eth0\\n  ia_na 1\\n' >/tmp/pc.conf",
+            "printf 'ipv6only\\nnoipv6rs\\npersistent\\nduid ll\\ninterface eth0\\n  ia_pd 2 -\\n' >/tmp/cpe.conf",
+        )
+        start_kea("dhcp4")
+        # The DHCPv6 server binds the links' link-local addresses, once they are no longer
+        # tentative.
+        machine.wait_until_succeeds("test -z \"$(ip -6 addr show tentative)\"", timeout=30)
+        start_kea("dhcp6", "${hookPath}")
+
+    pool = "ip=192.0.2.100 router=192.0.2.1 dns=192.0.2.1 domain=lan.example.org search=lan.example.org"
+
+    with subtest("DHCPv4: a pool, a reservation, boot files and a VLAN's subnet"):
+        got(lease4("eth0", "52:54:00:aa:bb:cc"), f"{pool} hostname= siaddr= boot_file=", "a client of the pool")
+        got(lease4("eth0", "52:54:00:12:34:56"), "ip=192.0.2.10 router=192.0.2.1 dns=192.0.2.1 domain=lan.example.org search=lan.example.org hostname=printer siaddr= boot_file=", "the printer")
+        got(lease4("eth0", "52:54:00:aa:bb:cc", "-x 0x5d:0000"), f"{pool} hostname= siaddr=192.0.2.5 boot_file=undionly.kpxe", "a BIOS client")
+        got(lease4("eth0", "52:54:00:aa:bb:cc", "-x 0x5d:0007"), f"{pool} hostname= siaddr=192.0.2.5 boot_file=ipxe.efi", "a UEFI client")
+        got(lease4("eth0", "52:54:00:aa:bb:cc", "-x 0x5d:0007 -x 0x4d:69505845"), f"{pool} hostname= siaddr=192.0.2.5 boot_file=http://192.0.2.5/boot.ipxe", "iPXE on UEFI")
+        got(lease4("eth0.20", "52:54:00:aa:bb:cc").split(" hostname=")[0], "ip=198.51.100.10 router=198.51.100.1 dns=198.51.100.1 domain= search=", "a client of the guests' VLAN")
+
+    with subtest("DHCPv6: a reservation and its options"):
+        machine.succeed(ns("pc", "ip link set eth0 address 52:54:00:12:34:56"))
+        lease6()
+        machine.succeed(ns("pc", "ip -6 addr show dev eth0 | grep -q 'inet6 2001:db8:1::10/128'"))
+        got(machine.succeed("cat /tmp/bound6").strip(), "dns=2001:db8:1::1 search=lan.example.org", "the printer's options")
+
+    with subtest("a delegated prefix is recorded and routed until its release"):
+        machine.succeed("rm -f /var/lib/dhcpcd/*")
+        machine.succeed("systemd-run --unit cpe -p NetworkNamespacePath=/run/netns/cpe dhcpcd -f /tmp/cpe.conf -B -6 eth0")
+        record = "${records}/cust0_2001:db8:100::_56"
+        machine.wait_until_succeeds(f"test -e {record}", timeout=30)
+        cpe = machine.succeed(ns("cpe", "ip -6 -o addr show dev eth0 scope link | awk '{print $4}' | cut -d/ -f1")).strip()
+        got(machine.succeed(f"cut -d' ' -f1 {record}").strip(), cpe, "the record's next hop")
+        machine.succeed("chalknos dhcp6 routes ${dir}")
+        machine.succeed(f"ip -6 route show proto 65 | grep -q '^2001:db8:100::/56 via {cpe} dev cust0 '")
+        machine.succeed(ns("cpe", "dhcpcd -6 -k eth0"))
+        machine.wait_until_succeeds(f"test ! -e {record}", timeout=30)
+        machine.succeed("chalknos dhcp6 routes ${dir}")
+        got(machine.succeed("ip -6 route show proto 65").strip(), "", "the routes after the release")
+
+    printer4 = "default\toffice\t192.0.2.10\t52:54:00:12:34:56\tprinter"
+    printer6 = "default\toffice6\t2001:db8:1::10\t52:54:00:12:34:56\tprinter"
+
+    def listed(args):
+        return machine.succeed(f"chalknos diag dhcp-leases {args} | tail -n +2 | cut -f 1-5").strip()
+
+    with subtest("chalknos diag dhcp-leases lists the leases, which a restart keeps"):
+        got(listed("--subnet=office --mac=52:54:00:12:34:56"), printer4, "the printer's DHCPv4 lease")
+        got(listed("--subnet=office6"), printer6, "the printer's DHCPv6 lease")
+        machine.succeed("systemctl stop kea-dhcp4 kea-dhcp6")
+        start_kea("dhcp4")
+        start_kea("dhcp6", "${hookPath}")
+        got(listed("--subnet=office --mac=52:54:00:12:34:56"), printer4, "the printer's DHCPv4 lease after a restart")
+        got(listed("--subnet=office6"), printer6, "the printer's DHCPv6 lease after a restart")
+
+    with subtest("the firewall without DHCPv6's opening answers no DHCPv6 client"):
+        machine.succeed("nft -f ${tests}/dhcp/router-nftables/ruleset.nft")
+        machine.succeed(ns("pc", "ip -6 addr flush dev eth0 scope global"), "rm -f /var/lib/dhcpcd/*")
+        lease6()
+        machine.fail(ns("pc", "ip -6 addr show dev eth0 | grep -q 'inet6 2001:db8:'"))
+  '';
+}

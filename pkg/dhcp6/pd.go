@@ -1,4 +1,4 @@
-package router
+package dhcp6
 
 import (
 	"fmt"
@@ -20,13 +20,13 @@ var (
 	pdNumber = regexp.MustCompile(`^[0-9]+$`)
 )
 
-// dhcp6PD is Kea's run_script hook for the hook point hook, run with the leases' variables alone
-// in env. It records each prefix a DHCPv6 server delegates in a file <link>_<prefix>_<length> of
-// PDDir, readable by every user, that holds the link-local address that asked for it and when
+// PD is Kea's run_script hook for the hook point hook, run with the leases' variables alone in
+// env. It records each prefix a DHCPv6 server delegates in a file <link>_<prefix>_<length> of
+// dir, PDRecordDir on a router, readable by every user, that holds the link-local address that asked for it and when
 // its lease ends; release, decline or expiry removes it. Values reach a file name only once they
-// match the forms of a link, an IPv6 address and a length; chalkd router dhcp6-routes checks them
+// match the forms of a link, an IPv6 address and a length; chalknos dhcp6 routes checks them
 // again. Other hook points change nothing.
-func (p *Plugin) dhcp6PD(hook string, env func(string) string) error {
+func PD(dir, hook string, env func(string) string) error {
 	link := env("QUERY6_IFACE_NAME")
 	if !pdLink.MatchString(link) {
 		link = ""
@@ -37,7 +37,7 @@ func (p *Plugin) dhcp6PD(hook string, env func(string) string) error {
 		if link == "" || !pdAddress.MatchString(address) || !pdLength.MatchString(length) {
 			return "", false
 		}
-		return filepath.Join(p.PDDir, link+"_"+address+"_"+length), true
+		return filepath.Join(dir, link+"_"+address+"_"+length), true
 	}
 	isPD := func(v string) bool { return env(v) == "IA_PD" }
 	switch hook {
@@ -66,7 +66,7 @@ func (p *Plugin) dhcp6PD(hook string, env func(string) string) error {
 			if err1 != nil || err2 != nil {
 				continue
 			}
-			if err := p.writeRecord(f, fmt.Sprintf("%s %d\n", via, from+lifetime)); err != nil {
+			if err := writeRecord(dir, f, fmt.Sprintf("%s %d\n", via, from+lifetime)); err != nil {
 				return err
 			}
 		}
@@ -83,7 +83,7 @@ func (p *Plugin) dhcp6PD(hook string, env func(string) string) error {
 		if !isPD("LEASE6_TYPE") || !pdAddress.MatchString(address) || !pdLength.MatchString(length) {
 			return nil
 		}
-		records, _ := filepath.Glob(filepath.Join(p.PDDir, "*_"+address+"_"+length))
+		records, _ := filepath.Glob(filepath.Join(dir, "*_"+address+"_"+length))
 		for _, f := range records {
 			removeRecord(f)
 		}
@@ -103,11 +103,11 @@ func count(v string) int {
 // removeRecord removes the record f, which may be gone already.
 func removeRecord(f string) { _ = os.Remove(f) }
 
-// writeRecord writes the record f whole in PDDir.new, a directory of its own on the same file
-// system, then renames it into place, so that chalkd never reads half a record and the path unit
-// sees the record once.
-func (p *Plugin) writeRecord(f, content string) error {
-	tmp, err := os.CreateTemp(p.PDDir+".new", "")
+// writeRecord writes the record f whole in dir.new, a directory of its own on the same file
+// system, then renames it into place, so that chalknos dhcp6 routes never reads half a record and
+// the path unit sees the record once.
+func writeRecord(dir, f, content string) error {
+	tmp, err := os.CreateTemp(dir+".new", "")
 	if err != nil {
 		return err
 	}

@@ -61,10 +61,15 @@ type Model struct {
 	NextHops        []Named[NextHopSpec]
 	Resolvers       []Named[ResolverSpec]
 	NAT64           []Named[NAT64Spec]
+	// DHCPSubnets are the DHCPSubnet documents and DHCPRelays the DHCPRelay ones.
+	DHCPSubnets []Named[DHCPSubnetSpec]
+	DHCPRelays  []Named[DHCPRelaySpec]
 	// Links are the interface names the Network documents' [Match] sections name, sorted.
 	Links []string
 	// Addresses are the static addresses the Network documents give their links.
 	Addresses []NetworkAddress
+	// Networks are the Network documents' specs, by name.
+	Networks map[string]map[string]any
 	// Membership is the VRF of the links of Links and of the Network documents.
 	Membership Membership
 	// networkDocs are the Network documents in the input's order, which Units reads.
@@ -120,11 +125,18 @@ func Build(in Input) (Model, error) {
 	if m.NAT64, err = decodeKind[NAT64Spec](in, "NAT64"); err != nil {
 		return m, err
 	}
+	if m.DHCPSubnets, err = decodeKind[DHCPSubnetSpec](in, "DHCPSubnet"); err != nil {
+		return m, err
+	}
+	if m.DHCPRelays, err = decodeKind[DHCPRelaySpec](in, "DHCPRelay"); err != nil {
+		return m, err
+	}
 	if m.networkDocs, err = networkDocs(in); err != nil {
 		return m, err
 	}
 	m.Links = networkLinks(m.networkDocs)
 	m.Addresses = networkAddresses(m.networkDocs)
+	m.Networks = render.ByName(m.networkDocs)
 	m.Membership, err = vrfLinks(m.VRFs, m.Links, nil, m.networkDocs)
 	return m, err
 }

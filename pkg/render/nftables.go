@@ -105,6 +105,11 @@ func newFirewall(d derive.Model, port int, closed bool) (*firewall, error) {
 	if f.nat64, err = d.NAT64Instances(); err != nil {
 		return nil, err
 	}
+	dhcp, err := dhcpOpenings(d)
+	if err != nil {
+		return nil, err
+	}
+	f.openings = append(f.openings, dhcp...)
 	for _, v := range d.VRFs {
 		if v.Spec.ConntrackZone == nil {
 			continue
@@ -886,6 +891,28 @@ func resolverOpenings(resolvers []derive.Named[derive.ResolverSpec]) ([]opening,
 			x.protocol = proto
 			out = append(out, x)
 		}
+	}
+	return out, nil
+}
+
+// linkLocal are the IPv6 link-local addresses, which DHCPv6 clients send from.
+var linkLocal = netip.MustParsePrefix("fe80::/10")
+
+// dhcpOpenings are the ports of the DHCPv6 servers, in their links' VRF: UDP 547 from link-local
+// addresses on an IPv6 DHCPSubnet's link. Kea's DHCPv4 server uses raw sockets ahead of the
+// firewall.
+func dhcpOpenings(d derive.Model) ([]opening, error) {
+	subnets, err := d.Subnets()
+	if err != nil {
+		return nil, err
+	}
+	var out []opening
+	for _, s := range subnets {
+		if !s.Is6() {
+			continue
+		}
+		out = append(out, opening{comment: "DHCPSubnet " + s.Name, protocol: "udp", ports: []derive.PortRange{"547"},
+			interfaces: s.Links, vrf: derive.VRFDevice(s.VRF), sources: []netip.Prefix{linkLocal}})
 	}
 	return out, nil
 }

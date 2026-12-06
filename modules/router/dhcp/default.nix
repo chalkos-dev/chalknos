@@ -1,133 +1,109 @@
-# The router's DHCP servers: Kea's DHCPv4 and DHCPv6 servers, from the configs the output kea
-# renders: kea-dhcp4.json and kea-dhcp6.json for the default VRF (kea-dhcp4.service,
-# kea-dhcp6.service), kea-dhcp4-<vrf>.json and kea-dhcp6-<vrf>.json for a VRF
-# (kea-dhcp4@<vrf>.service, kea-dhcp6@<vrf>.service). Kea refuses a config naming a link that does
-# not exist and stops when a reload does, so chalkos-dhcp starts the servers once their links
-# exist. A reload keeps the leases.
+# DHCP on router images whose chalknos.dhcp.enable is true, the default: Kea's DHCPv4 and DHCPv6
+# servers of the default VRF, kea-dhcp4.service and kea-dhcp6.service, from the configs the output
+# kea renders, kea-dhcp4.json and kea-dhcp6.json. The renderer refuses a subnet of another VRF's
+# links until the router runs a server per VRF. Kea refuses a config naming a link that does not
+# exist, so the effect dhcp restarts the servers once networkd has made the links. A restart keeps
+# the leases, which Kea keeps in /var/lib/kea.
 #
-# Kea routes no prefix its DHCPv6 servers delegate: its run_script hook, chalkd router dhcp6-pd,
-# records each in /var/lib/chalkos-dhcp6-pd/records as kea, and chalkos-dhcp6-routes, which a change there
-# starts, routes each to the link-local address that asked for it. kea owns the records' directory but
-# cannot write /var/lib, so it cannot put another directory in its place; chalkd reads the records
-# as root and removes none.
+# Kea routes no prefix its DHCPv6 server delegates: its run_script hook, chalknos-dhcp6-pd, records
+# each in /var/lib/chalknos-dhcp6-pd/records as kea, and chalknos-dhcp6-routes, which a change
+# there starts, routes each to the link-local address that asked for it. kea owns the records'
+# directory but cannot write its parent, so it cannot put another directory in its place;
+# chalknos-dhcp6-routes reads the records as root and removes none.
 {
+  chalknos,
   chalkosLib,
   config,
   lib,
   pkgs,
-  routerLib,
+  routerTypes,
   ...
 }:
 let
-  cfg = config.chalkos.router.dhcp;
   inherit (chalkosLib.sandbox) hardened;
-  kinds = routerLib.kinds ./kinds.nix;
-  inherit (pkgs.chalkos) kea;
+  kinds = import ./kinds.nix { inherit chalkosLib lib routerTypes; };
+  kea = pkgs.callPackage ../../../nix/packages/kea.nix { };
   dir = config.chalkos.outputs.kea.dir;
   # The records and their staging directory share a parent, which root owns so that kea cannot
-  # put another directory in place of either, and which a DHCPv6 server's sandbox binds whole:
+  # put another directory in place of either, and which the DHCPv6 server's sandbox binds whole:
   # the hook writes each record in pdRecordsNew first and renames it into pdRecords, which must
   # stay on one mount, so that the path unit sees a record once it is whole.
-  pdState = "/var/lib/chalkos-dhcp6-pd";
+  pdState = "/var/lib/chalknos-dhcp6-pd";
   pdRecords = "${pdState}/records";
   pdRecordsNew = "${pdRecords}.new";
   # Kea's run_script hook, which Kea runs with the hook point's name and the leases' variables
-  # alone: chalkd router dhcp6-pd, through a link of chalkd whose name gives the command. A file per
-  # delegated prefix, <link>_<prefix>_<length>, readable by every user, holds the link-local address
-  # that asked for it and when its lease ends; release, decline or expiry removes it. Values reach
-  # a file name only once they match the patterns of a link, an IPv6 address and a length; chalkd
-  # router dhcp6-routes checks them again.
-  pdHook = pkgs.runCommand "chalkos-dhcp6-pd" { meta.mainProgram = "chalkd-router-dhcp6-pd"; } ''
+  # alone: chalknos, through a link whose name gives the command. A file per delegated prefix,
+  # <link>_<prefix>_<length>, readable by every user, holds the link-local address that asked for
+  # it and when its lease ends; release, decline or expiry removes it. Values reach a file name only
+  # once they match the patterns of a link, an IPv6 address and a length; chalknos-dhcp6-routes
+  # checks them again.
+  pdHook = pkgs.runCommand "chalknos-dhcp6-pd" { meta.mainProgram = "chalknos-dhcp6-pd"; } ''
     mkdir -p $out/bin
-    ln -s ${lib.getExe pkgs.chalkos.chalkd} $out/bin/chalkd-router-dhcp6-pd
+    ln -s ${lib.getExe chalknos} $out/bin/chalknos-dhcp6-pd
   '';
-  # A server's sandbox: user kea, port 67 or 547, sockets in /run/kea and leases in /var/lib/kea,
-  # which the servers share and which outlive them. DHCPv4 uses raw sockets; DHCPv6 uses UDP and
-  # runs pdHook, which Kea runs only from KEA_HOOK_SCRIPTS_PATH. A server that stops by
-  # itself, as when a link it serves goes away, starts again every 5 seconds.
+  # The server of a family, dhcp4 or dhcp6: user kea, port 67 or 547, sockets in /run/kea and
+  # leases in /var/lib/kea, which the servers share and which outlive them. DHCPv4 uses raw
+  # sockets; DHCPv6 uses UDP and runs pdHook, which Kea runs only from KEA_HOOK_SCRIPTS_PATH. A
+  # server that stops by itself, as when a link it serves goes away, starts again every 5 seconds.
+  # Without a rendered config of its family, as in maintenance mode, it does not run.
   server =
     family:
     let
       v4 = family == "dhcp4";
       capabilities = [ "CAP_NET_BIND_SERVICE" ] ++ lib.optional v4 "CAP_NET_RAW";
     in
-    hardened
-    // {
-      ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
-      Restart = "on-failure";
-      RestartSec = 5;
-      User = "kea";
-      Group = "kea";
-      AmbientCapabilities = capabilities;
-      CapabilityBoundingSet = capabilities;
-      # Kea logs to the journal and needs no lock of a log file.
-      Environment = [
-        "KEA_LOCKFILE_DIR=none"
-      ]
-      ++ lib.optional (!v4) "KEA_HOOK_SCRIPTS_PATH=${pdHook}/bin";
-      RuntimeDirectory = "kea";
-      RuntimeDirectoryMode = "0750";
-      RuntimeDirectoryPreserve = true;
-      StateDirectory = "kea";
-      StateDirectoryMode = "0750";
-      ReadWritePaths = lib.optional (!v4) "-${pdState}";
-      UMask = "0027";
-      RestrictAddressFamilies = [
-        "AF_UNIX"
-        "AF_NETLINK"
-        "AF_INET"
-        "AF_INET6"
-      ]
-      ++ lib.optional v4 "AF_PACKET";
-    };
-  # The default VRF's server of a family and the template of a VRF's. DHCPv4's raw sockets work on
-  # the links themselves; its UDP sockets take the VRF's device to find the links' addresses.
-  servers =
-    family:
-    let
-      name = lib.toUpper (lib.removePrefix "dhcp" family);
-    in
     {
-      "kea-${family}" = {
-        description = "Kea's DHCPv${name} server of the default VRF";
-        after = [
-          "chalkos-config.service"
-          "chalkos-firewall.service"
-          "systemd-networkd.service"
-        ];
-        # Without a rendered config, as in maintenance mode, the node runs no server.
-        unitConfig.ConditionPathExists = "${dir}/kea-${family}.json";
-        serviceConfig = server family // {
-          ExecStart = "${kea}/bin/kea-${family} -c ${dir}/kea-${family}.json";
-        };
-      };
-      "kea-${family}@" = routerLib.vrfService {
-        name = "kea-${family}";
-        description = "Kea's DHCPv${name} server of the VRF %I";
-        after = [
-          "chalkos-config.service"
-          "chalkos-firewall.service"
-          "systemd-networkd.service"
-        ];
-        conf = "${dir}/kea-${family}-%I.json";
-        serviceConfig = server family // {
-          ExecStart = "${kea}/bin/kea-${family} -c ${dir}/kea-${family}-%I.json";
-        };
+      description = "Kea's DHCPv${lib.removePrefix "dhcp" family} server of the default VRF";
+      after = [
+        "chalkos-config.service"
+        "chalknos-firewall.service"
+        "systemd-networkd.service"
+      ];
+      wantedBy = [ "multi-user.target" ];
+      unitConfig.ConditionPathExists = "${dir}/kea-${family}.json";
+      serviceConfig = hardened // {
+        ExecStart = "${kea}/bin/kea-${family} -c ${dir}/kea-${family}.json";
+        Restart = "on-failure";
+        RestartSec = 5;
+        User = "kea";
+        Group = "kea";
+        AmbientCapabilities = capabilities;
+        CapabilityBoundingSet = capabilities;
+        # Kea logs to the journal and needs no lock of a log file.
+        Environment = [
+          "KEA_LOCKFILE_DIR=none"
+        ]
+        ++ lib.optional (!v4) "KEA_HOOK_SCRIPTS_PATH=${pdHook}/bin";
+        RuntimeDirectory = "kea";
+        RuntimeDirectoryMode = "0750";
+        RuntimeDirectoryPreserve = true;
+        StateDirectory = "kea";
+        StateDirectoryMode = "0750";
+        ReadWritePaths = lib.optional (!v4) "-${pdState}";
+        UMask = "0027";
+        RestrictAddressFamilies = [
+          "AF_UNIX"
+          "AF_NETLINK"
+          "AF_INET"
+          "AF_INET6"
+        ]
+        ++ lib.optional v4 "AF_PACKET";
       };
     };
 in
 {
   imports = [ ./diagnostics.nix ];
 
-  options.chalkos.router = routerLib.feature "dhcp" {
-    carries = "the DHCP server, Kea, which chalkos builds from source,";
-    kinds = lib.attrNames kinds;
+  options.chalknos.dhcp.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = "Whether the image carries Kea's DHCP servers, which chalknos builds from source, and accepts the kinds ${lib.concatStringsSep ", " (lib.attrNames kinds)}.";
   };
 
-  config = lib.mkIf (config.chalkos.router.enable && cfg.enable) {
+  config = lib.mkIf config.chalknos.dhcp.enable {
     chalkos.kinds = kinds;
 
-    # Pinned IDs, see router/default.nix; 328 is free in NixOS's ids.nix.
+    # Pinned IDs, as FRR's (../../frr); 328 is free in NixOS's ids.nix.
     users.users.kea = {
       isSystemUser = true;
       uid = 328;
@@ -138,68 +114,82 @@ in
 
     chalkos.outputs.kea = {
       # The VRFs and the Networks tell each link's VRF, its addresses and its router
-      # advertisements, and the NAT64s, on images with NAT64, the links no subnet may name.
+      # advertisements, and the NAT64s, on images with NAT64, the links no subnet may name and the
+      # prefixes no delegated range may hold.
       inputs =
         lib.attrNames kinds
         ++ [
           "VRF"
           "Network"
         ]
-        ++ routerLib.declared [ "NAT64" ];
-      render = "${lib.getExe pkgs.chalkos.chalkos-render} kea ${lib.getExe pdHook}";
+        ++ lib.optional config.chalknos.nat64.enable "NAT64";
+      render = "${lib.getExe chalknos} render kea ${lib.getExe pdHook}";
       # kea-dhcp4 -t and kea-dhcp6 -t refuse a config of links the check's network namespace
       # lacks, so it checks each config without them.
-      check = "${lib.getExe pkgs.chalkos.chalkos-render} check kea ${kea}/bin/kea-dhcp4 ${kea}/bin/kea-dhcp6";
+      check = "${lib.getExe chalknos} check kea ${kea}/bin/kea-dhcp4 ${kea}/bin/kea-dhcp6";
     };
-    # A subnet added, changed or removed, and a link or VRF networkd creates anew.
+    # The firewall opens the DHCPv6 server's port on an IPv6 subnet's links.
+    chalkos.outputs.router-nftables.inputs = [ "DHCPSubnet" ];
+    # A subnet added, changed or removed, and a link networkd creates anew: the servers restart
+    # once networkd has made their links and the firewall opened their ports, and start when a
+    # config of their family comes; one whose config went stays stopped.
     chalkos.effects.dhcp = {
       outputs = [
         "kea"
         "networkd"
       ];
-      reload = [ "chalkos-dhcp.service" ];
+      restart = [
+        "kea-dhcp4.service"
+        "kea-dhcp6.service"
+      ];
+      start = true;
       after = [
         "networkd"
-        "links"
         "router-nftables"
       ];
     };
 
-    systemd.services =
-      servers "dhcp4"
-      // servers "dhcp6"
-      // {
-        # Also starts chalkos-dhcp6-routes, which routes the configs' delegated prefixes.
-        chalkos-dhcp = routerLib.reconciler {
-          service = "kea";
-          description = "Run the router's DHCP servers";
-          groups = [ "kea" ];
-        };
-        # Runs at boot after chalkos-dhcp, which also starts it, and whenever chalkos-dhcp6-pd
-        # records or removes a prefix. Root with CAP_NET_ADMIN alone; it only reads the records,
-        # which every user may. The kernel removes a route whose lease ended without a renewal. A
-        # run takes 30 seconds at most; a burst of leases starts it as often as it comes, without
-        # systemd's start limit.
-        chalkos-dhcp6-routes = {
-          description = "Route the prefixes the router's DHCPv6 servers delegate";
-          after = [ "chalkos-dhcp.service" ];
-          unitConfig.StartLimitIntervalSec = 0;
-          wantedBy = [ "multi-user.target" ];
-          path = [ pkgs.chalkos.iproute2-ip ];
-          serviceConfig = hardened // {
-            Type = "oneshot";
-            ExecStart = "${lib.getExe pkgs.chalkos.chalkd} router dhcp6-routes";
-            CapabilityBoundingSet = [ "CAP_NET_ADMIN" ];
-            RestrictAddressFamilies = [
-              "AF_UNIX"
-              "AF_NETLINK"
-            ];
-            TimeoutStartSec = "30s";
-          };
+    # The renderer's refusal of a subnet of another VRF's links.
+    chalkos.tests.dhcp-vrf-refused = {
+      config = ./tests/vrf.yaml;
+      node = "r1";
+      refusals = [
+        {
+          kind = "DHCPSubnet";
+          name = "guests";
+          path = "spec.interfaces";
+          message = "its links are in VRF guest; the router's DHCP servers serve the default VRF's links alone until it runs a DHCP server per VRF";
+        }
+      ];
+    };
+
+    systemd.services = {
+      kea-dhcp4 = server "dhcp4";
+      kea-dhcp6 = server "dhcp6";
+      # Runs at boot after kea-dhcp6, and whenever chalknos-dhcp6-pd records or removes a prefix.
+      # Root with CAP_NET_ADMIN alone; it only reads the records, which every user may. The
+      # kernel removes a route whose lease ended without a renewal. A run takes 30 seconds at
+      # most; a burst of leases starts it as often as it comes, without systemd's start limit.
+      chalknos-dhcp6-routes = {
+        description = "Route the prefixes the router's DHCPv6 server delegates";
+        after = [ "kea-dhcp6.service" ];
+        unitConfig.StartLimitIntervalSec = 0;
+        wantedBy = [ "multi-user.target" ];
+        path = [ pkgs.chalkos.iproute2-ip ];
+        serviceConfig = hardened // {
+          Type = "oneshot";
+          ExecStart = "${lib.getExe chalknos} dhcp6 routes ${dir}";
+          CapabilityBoundingSet = [ "CAP_NET_ADMIN" ];
+          RestrictAddressFamilies = [
+            "AF_UNIX"
+            "AF_NETLINK"
+          ];
+          TimeoutStartSec = "30s";
         };
       };
-    systemd.paths.chalkos-dhcp6-routes = {
-      description = "Watch the prefixes the router's DHCPv6 servers delegate";
+    };
+    systemd.paths.chalknos-dhcp6-routes = {
+      description = "Watch the prefixes the router's DHCPv6 server delegates";
       wantedBy = [ "multi-user.target" ];
       pathConfig = {
         PathChanged = pdRecords;
@@ -209,15 +199,15 @@ in
     };
     # The kernel drops the routes of a link that goes down, and nothing records a change when it
     # comes up again, so the routes are made again every minute as well.
-    systemd.timers.chalkos-dhcp6-routes = {
-      description = "Route the prefixes the router's DHCPv6 servers delegate again";
+    systemd.timers.chalknos-dhcp6-routes = {
+      description = "Route the prefixes the router's DHCPv6 server delegates again";
       wantedBy = [ "timers.target" ];
       timerConfig = {
         OnBootSec = "1min";
         OnUnitActiveSec = "1min";
       };
     };
-    # The records' directory exists before a server or the path unit looks at it.
+    # The records' directory exists before the server or the path unit looks at it.
     systemd.tmpfiles.rules = [
       "d /var/lib/kea 0750 kea kea - -"
       "d ${pdState} 0755 root root - -"

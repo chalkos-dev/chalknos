@@ -1,24 +1,26 @@
-package main
+package render
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
-	"github.com/trevex/chalkos/pkg/jsonfile"
+	"github.com/chalkos-dev/chalkos/pkg/jsonfile"
 )
 
-// checkKea checks the output kea: kea-dhcp4 -t or kea-dhcp6 -t parses each config file. Both
+// KeaCheck checks the output kea in out: kea-dhcp4 -t or kea-dhcp6 -t parses each config file. Both
 // refuse a config of links the check's network namespace lacks, so each gets its config without
 // its links: no interfaces, and no subnet's interface.
-func checkKea(dhcp4, dhcp6, out string) error {
+func KeaCheck(dhcp4, dhcp6, out string) error {
 	files, err := filepath.Glob(filepath.Join(out, "*.json"))
 	if err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp("", "chalkos-check-kea-*")
+	dir, err := os.MkdirTemp("", "chalknos-check-kea-*")
 	if err != nil {
 		return err
 	}
@@ -72,4 +74,22 @@ func keaWithoutLinks(data []byte, key string) ([]byte, error) {
 		}
 	}
 	return json.Marshal(conf)
+}
+
+// maxCheckOutput caps the output of a refusing check that an error carries.
+const maxCheckOutput = 4096
+
+// runCheck runs argv, an error with its output when it fails.
+func runCheck(argv []string) error {
+	cmd := exec.Command(argv[0], argv[1:]...)
+	var printed bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &printed, &printed
+	if err := cmd.Run(); err != nil {
+		text := printed.Bytes()
+		if len(text) > maxCheckOutput {
+			text = text[:maxCheckOutput]
+		}
+		return fmt.Errorf("%s refused the files (%w): %s", filepath.Base(argv[0]), err, bytes.TrimSpace(text))
+	}
+	return nil
 }

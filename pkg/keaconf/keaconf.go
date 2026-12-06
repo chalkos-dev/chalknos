@@ -1,6 +1,6 @@
 // Package keaconf is the part of the configs of Kea's DHCPv4 and DHCPv6 servers that the output
-// kea writes: the renderer marshals these types, and chalkd reads the rendered files back into
-// them. Fields Kea takes in either server sit in the types both servers' sections embed.
+// kea writes: the renderer marshals these types, and chalknos reads the rendered files back
+// into them. Fields Kea takes in either server sit in the types both servers' sections embed.
 package keaconf
 
 import "net/netip"

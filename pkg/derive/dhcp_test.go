@@ -6,13 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trevex/chalkos/pkg/router/derive/derivetest"
+	"github.com/chalkos-dev/chalknos/pkg/derive/derivetest"
 )
 
 // relayDoc is a DHCPRelay document of the links and servers given in JSON.
 func relayDoc(t *testing.T, name, links, servers string) any {
 	t.Helper()
-	return derivetest.RouterDoc(t, "DHCPRelay", name, `{"interfaces": `+links+`, "servers": `+servers+`}`)
+	return routerDoc(t, "DHCPRelay", name, `{"interfaces": `+links+`, "servers": `+servers+`}`)
 }
 
 // The validator refuses what spans DHCPv4 subnets, and guards what dnsmasq's config and the
@@ -51,7 +51,7 @@ func TestSubnetRefusals(t *testing.T) {
 		"a pool of no address":        {[]any{pool("192.0.2.100", "192.0.2.x")}, `internal error: DHCPSubnet office: ParseAddr("192.0.2.x"): unexpected character`},
 		"a reservation of no address": {[]any{reserve("printer")}, `internal error: DHCPSubnet office: ParseAddr("printer"): unable to parse IP`},
 	} {
-		t.Run(name, func(t *testing.T) { refusedOrGuarded(t, derivetest.KeaDocs(t, c.subnets...), c.want) })
+		t.Run(name, func(t *testing.T) { dhcpRefused(t, derivetest.KeaDocs(t, c.subnets...), c.want) })
 	}
 }
 
@@ -82,18 +82,18 @@ func TestSubnet6Refusals(t *testing.T) {
 		"delegating no range": {[]any{office(`, "prefixDelegation": {"prefix": "2001:db8:100::", "length": 56}`)},
 			`internal error: DHCPSubnet office6: netip.ParsePrefix("2001:db8:100::"): no '/'`},
 	} {
-		t.Run(name, func(t *testing.T) { refusedOrGuarded(t, derivetest.Kea6Docs(t, c.subnets...), c.want) })
+		t.Run(name, func(t *testing.T) { dhcpRefused(t, derivetest.Kea6Docs(t, c.subnets...), c.want) })
 	}
 }
 
 // Each VRF's subnets are apart from the other VRFs': one range serves in two VRFs, and a delegated
 // range may hold the router's addresses on links of other VRFs.
 func TestSubnetsPerVRF(t *testing.T) {
-	accepted(t, derivetest.KeaDocs(t,
+	dhcpAccepted(t, derivetest.KeaDocs(t,
 		derivetest.SubnetDoc(t, "office", `{"interfaces": ["lan1", "lan0"], "subnet": "192.0.2.0/24", "pools": [{"first": "192.0.2.100", "last": "192.0.2.199"}]}`),
 		derivetest.SubnetDoc(t, "guests", `{"interfaces": ["vlan20"], "subnet": "192.0.2.0/24", "leaseTime": "1h"}`),
 	))
-	accepted(t, derivetest.Kea6Docs(t,
+	dhcpAccepted(t, derivetest.Kea6Docs(t,
 		derivetest.SubnetDoc(t, "guests6", `{"interfaces": ["vlan30"], "subnet": "2001:db8:1::/64", "prefixDelegation": {"prefix": "2001:db8:4::/48", "length": 56}}`),
 	))
 }
@@ -132,14 +132,14 @@ func TestSubnet6FormerAdvertisementNames(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			docs := map[string][]any{
-				"Network":    {derivetest.Doc(t, "Network", "10-lan0", `{"match": {"name": "lan0"}, "network": {"address": ["2001:db8:1::1/64"], `+c.network+`}`)},
+				"Network":    {doc(t, "Network", "10-lan0", `{"match": {"name": "lan0"}, "network": {"address": ["2001:db8:1::1/64"], `+c.network+`}`)},
 				"DHCPSubnet": {office},
 			}
 			if c.served {
-				accepted(t, docs)
+				dhcpAccepted(t, docs)
 				return
 			}
-			refused(t, docs, "DHCPSubnet/office6: spec.interfaces[0]: Network 10-lan0 sends no router advertisements on lan0 with Managed=yes, which tell its clients to ask the DHCPv6 server for addresses; give it ipv6SendRA: true in network and managed: true in ipv6SendRA")
+			dhcpRefused(t, docs, "DHCPSubnet/office6: spec.interfaces[0]: Network 10-lan0 sends no router advertisements on lan0 with Managed=yes, which tell its clients to ask the DHCPv6 server for addresses; give it ipv6SendRA: true in network and managed: true in ipv6SendRA")
 		})
 	}
 }
@@ -149,11 +149,11 @@ func TestSubnet6FormerAdvertisementNames(t *testing.T) {
 // or of another VRF, and a NAT64 of another VRF, may lie over it.
 func TestSubnet6DelegatesNoConfiguredRoute(t *testing.T) {
 	cpe := derivetest.SubnetDoc(t, "cpe", `{"interfaces": ["lan1"], "subnet": "2001:db8:2::/64", "prefixDelegation": {"prefix": "2001:db8:100::/40", "length": 56}}`)
-	route := func(name, link, destination string) any {
-		return derivetest.Doc(t, "Network", name, `{"match": {"name": "`+link+`"}, "network": {"address": ["2001:db8:9::1/64"]}, "route": [{"gateway": "2001:db8:9::2"}, {"destination": "`+destination+`", "gateway": "2001:db8:9::2"}]}`)
-	}
 	nat64 := func(vrf string) any {
-		return derivetest.RouterDoc(t, "NAT64", "nat64", `{"vrf": `+vrf+`, "prefix": "2001:db8:100:ff::/96", "pool4": []}`)
+		return routerDoc(t, "NAT64", "nat64", `{"vrf": `+vrf+`, "prefix": "2001:db8:100:ff::/96", "pool4": []}`)
+	}
+	route := func(name, link, destination string) any {
+		return doc(t, "Network", name, `{"match": {"name": "`+link+`"}, "network": {"address": ["2001:db8:9::1/64"]}, "route": [{"gateway": "2001:db8:9::2"}, {"destination": "`+destination+`", "gateway": "2001:db8:9::2"}]}`)
 	}
 	for name, c := range map[string]struct {
 		extra map[string][]any
@@ -161,9 +161,9 @@ func TestSubnet6DelegatesNoConfiguredRoute(t *testing.T) {
 	}{
 		"a static route":           {map[string][]any{"Network": {route("40-lan9", "lan9", "2001:db8:100:100::/56")}}, "DHCPSubnet/cpe: spec.prefixDelegation.prefix: prefixDelegation's prefix 2001:db8:100::/40 holds the route of 2001:db8:100:100::/56 that Network 40-lan9 gives a link of VRF default"},
 		"a static route's address": {map[string][]any{"Network": {route("40-lan9", "lan9", "2001:db8:100::5")}}, "DHCPSubnet/cpe: spec.prefixDelegation.prefix: prefixDelegation's prefix 2001:db8:100::/40 holds the route of 2001:db8:100::5/128 that Network 40-lan9 gives a link of VRF default"},
-		"a NAT64's prefix":         {map[string][]any{"NAT64": {nat64("null")}}, "DHCPSubnet/cpe: spec.prefixDelegation.prefix: prefixDelegation's prefix 2001:db8:100::/40 holds NAT64 nat64's prefix 2001:db8:100:ff::/96 of VRF default"},
 		"a wider route":            {map[string][]any{"Network": {route("40-lan9", "lan9", "2001:db8::/32")}}, ""},
-		"another VRF's route":      {map[string][]any{"Network": {route("40-lan9", "lan9", "2001:db8:100:100::/56")}, "VRF": {derivetest.RouterDoc(t, "VRF", "lab", `{"table": 400, "interfaces": ["lan9"]}`)}}, ""},
+		"another VRF's route":      {map[string][]any{"Network": {route("40-lan9", "lan9", "2001:db8:100:100::/56")}, "VRF": {routerDoc(t, "VRF", "lab", `{"table": 400, "interfaces": ["lan9"]}`)}}, ""},
+		"a NAT64's prefix":         {map[string][]any{"NAT64": {nat64("null")}}, "DHCPSubnet/cpe: spec.prefixDelegation.prefix: prefixDelegation's prefix 2001:db8:100::/40 holds NAT64 nat64's prefix 2001:db8:100:ff::/96 of VRF default"},
 		"another VRF's NAT64":      {map[string][]any{"NAT64": {nat64(`"guest"`)}}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -172,10 +172,10 @@ func TestSubnet6DelegatesNoConfiguredRoute(t *testing.T) {
 				docs[kind] = append(docs[kind], more...)
 			}
 			if c.want != "" {
-				refused(t, docs, c.want)
+				dhcpRefused(t, docs, c.want)
 				return
 			}
-			accepted(t, docs)
+			dhcpAccepted(t, docs)
 		})
 	}
 }
@@ -186,12 +186,12 @@ func TestSubnet6DelegatesAtMost65536(t *testing.T) {
 	cpe := func(name, link, subnet, prefix string, length int) any {
 		return derivetest.SubnetDoc(t, name, `{"interfaces": ["`+link+`"], "subnet": "`+subnet+`", "prefixDelegation": {"prefix": "`+prefix+`", "length": `+strconv.Itoa(length)+`}}`)
 	}
-	accepted(t, derivetest.Kea6Docs(t, cpe("cpe", "lan1", "2001:db8:2::/64", "2001:db8:100::/40", 56)))
-	refused(t, derivetest.Kea6Docs(t,
+	dhcpAccepted(t, derivetest.Kea6Docs(t, cpe("cpe", "lan1", "2001:db8:2::/64", "2001:db8:100::/40", 56)))
+	dhcpRefused(t, derivetest.Kea6Docs(t,
 		cpe("cpe", "lan1", "2001:db8:2::/64", "2001:db8:100::/40", 56),
 		cpe("guests6", "vlan30", "2001:db8:1::/64", "2001:db8:200::/48", 56),
 	), "DHCPSubnet/guests6: spec.prefixDelegation.length: the DHCPSubnet documents delegate more than 65536 prefixes, the most the router routes; delegate fewer")
-	refused(t, derivetest.Kea6Docs(t, cpe("cpe", "lan1", "2001:db8:2::/64", "2001:db9::/32", 128)),
+	dhcpRefused(t, derivetest.Kea6Docs(t, cpe("cpe", "lan1", "2001:db8:2::/64", "2001:db9::/32", 128)),
 		"DHCPSubnet/cpe: spec.prefixDelegation.length: the DHCPSubnet documents delegate more than 65536 prefixes, the most the router routes; delegate fewer")
 }
 
@@ -220,14 +220,14 @@ func TestRelayRefusals(t *testing.T) {
 			`internal error: DHCPRelay office: spec.servers[0]: "fe80::53%x\ndhcp-range=lan0" has a zone; chalkd checks the config against the schemas, the rules and the validators before it renders`},
 		"a server of no address": {[]any{relayDoc(t, "office", `["lan0"]`, `["dhcp.example.org"]`)}, nil, `internal error: DHCPRelay office: ParseAddr("dhcp.example.org"): unexpected character`},
 	} {
-		t.Run(name, func(t *testing.T) { refusedOrGuarded(t, derivetest.RelayDocs(t, c.relays, c.subnets...), c.want) })
+		t.Run(name, func(t *testing.T) { dhcpRefused(t, derivetest.RelayDocs(t, c.relays, c.subnets...), c.want) })
 	}
 }
 
 // A family relays in a VRF beside another VRF's server of the family, and beside a server of the
 // other family in any VRF.
 func TestRelaysBesideServers(t *testing.T) {
-	accepted(t, derivetest.RelayDocs(t,
+	dhcpAccepted(t, derivetest.RelayDocs(t,
 		[]any{
 			relayDoc(t, "office", `["lan1", "lan0"]`, `["198.51.100.53"]`),
 			relayDoc(t, "guests", `["lan2"]`, `["198.51.100.53", "2001:db8:ff::53", "2001:db8:ff::54"]`),
@@ -247,8 +247,8 @@ func TestRelayAddressRanges(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			docs := derivetest.RelayDocs(t, []any{relay})
-			docs["Network"] = append(docs["Network"], derivetest.Doc(t, "Network", "15-lan5", `{"match": {"name": "lan5"}, "network": {"address": [`+c.addresses+`]}}`))
-			refused(t, docs, c.want)
+			docs["Network"] = append(docs["Network"], doc(t, "Network", "15-lan5", `{"match": {"name": "lan5"}, "network": {"address": [`+c.addresses+`]}}`))
+			dhcpRefused(t, docs, c.want)
 		})
 	}
 }

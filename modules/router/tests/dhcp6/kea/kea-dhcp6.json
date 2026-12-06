@@ -2,6 +2,7 @@
   "Dhcp6": {
     "interfaces-config": {
       "interfaces": [
+        "cust0",
         "lan0"
       ],
       "service-sockets-retry-wait-time": 5000,
@@ -22,6 +23,12 @@
     "hooks-libraries": [
       {
         "library": "libdhcp_lease_cmds.so"
+      },
+      {
+        "library": "libdhcp_run_script.so",
+        "parameters": {
+          "name": "/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-chalknos-dhcp6-pd/bin/chalknos-dhcp6-pd"
+        }
       }
     ],
     "loggers": [
@@ -57,6 +64,29 @@
       }
     ],
     "subnet6": [
+      {
+        "id": 979616295,
+        "subnet": "2001:db8:2::/64",
+        "valid-lifetime": 86400,
+        "option-data": [
+          {
+            "name": "dns-servers",
+            "data": "2001:db8:2::1"
+          }
+        ],
+        "user-context": {
+          "name": "customers"
+        },
+        "interface": "cust0",
+        "preferred-lifetime": 86400,
+        "pd-pools": [
+          {
+            "prefix": "2001:db8:100::",
+            "prefix-len": 40,
+            "delegated-len": 56
+          }
+        ]
+      },
       {
         "id": 3216929172,
         "subnet": "2001:db8:1::/64",

@@ -6,6 +6,8 @@
 //	chalknos render frr
 //	chalknos render networkd SCHEMAS
 //	chalknos render unbound TRUSTANCHOR ZONEFILE
+//	chalknos render kea PDHOOK
+//	chalknos check kea KEA4 KEA6
 //	chalknos firewall load RULESET FALLBACK
 //	chalknos vrf prune NETDEVDIR...
 //	chalknos vrf record-device SERVICE VRF
@@ -14,6 +16,8 @@
 //	chalknos render jool
 //	chalknos nat64 apply DIR [stop]
 //	chalknos diag nat64-sessions JOOL INSTANCE
+//	chalknos dhcp6 routes KEADIR
+//	chalknos diag dhcp-leases [--subnet=SUBNET] [--mac=MAC]
 //
 // render renders an output from the documents on standard input into the directory $OUT; PORT is
 // chalkd's TCP port, which the firewall accepts on the management interfaces. firewall load loads
@@ -27,16 +31,27 @@
 // RESOLVERDIR lacks the table its .netdev of NETWORKDDIR gives. nat64 apply brings Jool's
 // instances, their namespaces and links and the routes to them to the output jool's files in DIR,
 // and removes them all with stop. diag nat64-sessions prints a NAT64 instance's sessions.
+//
+// render kea renders Kea's configs, whose DHCPv6 servers run PDHOOK for each delegated prefix, and
+// check kea checks them in $OUT with the programs KEA4 and KEA6. dhcp6 routes routes the prefixes
+// the hook recorded that the configs in KEADIR delegate. diag dhcp-leases prints the DHCP servers'
+// leases, of one subnet or MAC address when given. Run as chalknos-dhcp6-pd, chalknos is Kea's
+// run_script hook, which records the delegated prefixes: chalknos-dhcp6-pd HOOKPOINT.
 package main
 
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"time"
 
 	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalknos/pkg/dhcp"
+	"github.com/chalkos-dev/chalknos/pkg/dhcp6"
 	"github.com/chalkos-dev/chalknos/pkg/firewall"
 	"github.com/chalkos-dev/chalknos/pkg/kernel"
 	"github.com/chalkos-dev/chalknos/pkg/nat64"
@@ -54,6 +69,8 @@ const usage = `usage:
   chalknos render frr
   chalknos render networkd SCHEMAS
   chalknos render unbound TRUSTANCHOR ZONEFILE
+  chalknos render kea PDHOOK
+  chalknos check kea KEA4 KEA6
   chalknos firewall load RULESET FALLBACK
   chalknos vrf prune NETDEVDIR...
   chalknos vrf record-device SERVICE VRF
@@ -61,7 +78,11 @@ const usage = `usage:
   chalknos resolver vrfs-ready RESOLVERDIR NETWORKDDIR
   chalknos render jool
   chalknos nat64 apply DIR [stop]
-  chalknos diag nat64-sessions JOOL INSTANCE`
+  chalknos diag nat64-sessions JOOL INSTANCE
+
+  chalknos dhcp6 routes KEADIR
+  chalknos diag dhcp-leases [--subnet=SUBNET] [--mac=MAC]
+  chalknos-dhcp6-pd HOOKPOINT`
 
 // renderers are the outputs chalknos render writes, by name, with their arguments.
 var renderers = map[string]func(args []string, in derive.Input, out string) error{
@@ -97,7 +118,16 @@ var renderers = map[string]func(args []string, in derive.Input, out string) erro
 		}
 		return render.RouterNetworkd(args[0], in, out)
 	},
+	"kea": func(args []string, in derive.Input, out string) error {
+		if len(args) != 1 {
+			return fmt.Errorf("%s", usage)
+		}
+		return render.Kea(args[0], in, out)
+	},
 }
+
+// pdHookName is the name chalknos runs as when Kea's run_script hook runs it.
+const pdHookName = "chalknos-dhcp6-pd"
 
 // nftables renders the ruleset, closed for the fallback, which forwards nothing.
 func nftables(closed bool) func([]string, derive.Input, string) error {
@@ -109,13 +139,25 @@ func nftables(closed bool) func([]string, derive.Input, string) error {
 	}
 }
 
-// main prints the refusals of a refused config as a report on standard output, which chalkd reads,
-// and every error on standard error, which only the journal sees, since it can echo the documents.
-// Either fails the command, and so the output.
 // netDir holds the node's network devices, by name, each with its ifindex.
 const netDir = "/sys/class/net"
 
+// main prints the refusals of a refused config as a report on standard output, which chalkd reads,
+// and every error on standard error, which only the journal sees, since it can echo the documents.
+// Either fails the command, and so the output. Run as chalknos-dhcp6-pd, it is Kea's hook.
 func main() {
+	if filepath.Base(os.Args[0]) == pdHookName {
+		// Kea runs the hook with the hook point's name and the leases' variables alone.
+		if len(os.Args) != 2 {
+			fmt.Fprintln(os.Stderr, usage)
+			os.Exit(2)
+		}
+		if err := dhcp6.PD(dhcp6.PDRecordDir, os.Args[1], os.Getenv); err != nil {
+			fmt.Fprintln(os.Stderr, pdHookName+":", err)
+			os.Exit(1)
+		}
+		return
+	}
 	err := run(os.Args[1:])
 	if errors.Is(err, services.ErrNotReady) {
 		os.Exit(services.NotReady)
@@ -172,6 +214,16 @@ func run(args []string) error {
 		s.Dir = args[2]
 		h := &services.Host{Run: tool.ExecRunner{}, NetDir: netDir, RunDir: "/run"}
 		return h.RunServices(context.Background(), s, len(args) == 4)
+	case len(args) == 4 && args[0] == "check" && args[1] == "kea":
+		out := os.Getenv("OUT")
+		if out == "" {
+			return fmt.Errorf("OUT names no directory to check")
+		}
+		return render.KeaCheck(args[2], args[3], out)
+	case len(args) == 3 && args[0] == "dhcp6" && args[1] == "routes":
+		return dhcp6.Sync(context.Background(), tool.ExecRunner{}, kernel.KernelRoutes, args[2], dhcp6.PDRecordDir, time.Now(), os.Stderr)
+	case len(args) >= 2 && args[0] == "diag" && args[1] == "dhcp-leases":
+		return leases(args[2:])
 	}
 	return fmt.Errorf("%s", usage)
 }
@@ -190,4 +242,18 @@ func renderOutput(name string, args []string) error {
 		return err
 	}
 	return renderer(args, in, out)
+}
+
+// leases prints the DHCP servers' leases, of the subnet and MAC address the flags give, or all.
+func leases(args []string) error {
+	flags := flag.NewFlagSet("diag dhcp-leases", flag.ContinueOnError)
+	subnet := flags.String("subnet", "", "name of the DHCPSubnet document whose leases to print")
+	mac := flags.String("mac", "", "MAC address whose leases to print")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return fmt.Errorf("%s", usage)
+	}
+	return dhcp.Leases("/run/kea", *subnet, *mac, dhcp.AskTimeout, time.Now().Add(dhcp.Budget), os.Stdout, os.Stderr)
 }

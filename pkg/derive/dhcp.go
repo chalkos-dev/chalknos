@@ -9,7 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trevex/chalkos/pkg/refusals"
+	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
+	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )
 
 // The DHCPSubnet and DHCPRelay documents as the router serves and relays them. The kinds' rules
@@ -38,8 +39,8 @@ type Subnet struct {
 // refuse, is IPv6 to Kea, so the relays and the firewall take it as IPv6 too.
 func (s Subnet) Is6() bool { return s.Prefix.Addr().Is6() }
 
-// MaxDelegated is the number of delegated prefixes of all servers chalkd routes at most, one
-// record each (router.MaxPDRecords).
+// MaxDelegated is the number of delegated prefixes of all servers chalknos routes at most, one
+// record each (dhcp6.MaxPDRecords).
 const MaxDelegated = 65536
 
 // Subnets are the DHCPSubnet documents as the router serves them, in their order. It refuses each
@@ -59,8 +60,8 @@ func (d Model) Subnets() ([]Subnet, error) {
 	var errs []error
 	for _, s := range d.DHCPSubnets {
 		sub, err := d.serveSubnet(units, devices, s)
-		if isInternal(err) {
-			return nil, Within("DHCPSubnet "+s.Name, err)
+		if render.IsInternal(err) {
+			return nil, render.Within("DHCPSubnet "+s.Name, err)
 		}
 		if err != nil {
 			errs = append(errs, err)
@@ -142,7 +143,7 @@ func (d Model) serveSubnet(units []Unit, devices []string, s Named[DHCPSubnetSpe
 		// delegableWithin shifts by the bits a delegated prefix has beyond the range's, which a
 		// length no longer than the range's makes negative, a shift Go panics on.
 		if pd.Length <= pd.Prefix.Bits() {
-			return sub, InternalErrorf("prefixDelegation's prefix %s is no range shorter than its length %d", pd.Prefix, pd.Length)
+			return sub, render.InternalErrorf("prefixDelegation's prefix %s is no range shorter than its length %d", pd.Prefix, pd.Length)
 		}
 		sub.Delegated, sub.Length = pd.Prefix.Masked(), pd.Length
 		// A route of a delegated prefix would take the router's own address on a link of the VRF
@@ -165,12 +166,12 @@ func (d Model) serveSubnet(units []Unit, devices []string, s Named[DHCPSubnetSpe
 // as syntax.
 func (d Model) servedLinks(devices []string, kind, name string, interfaces []string, oneVRF string) ([]string, string, error) {
 	if len(interfaces) == 0 {
-		return nil, "", InternalErrorf("interfaces names no interface")
+		return nil, "", render.InternalErrorf("interfaces names no interface")
 	}
 	var links []string
 	for j, i := range interfaces {
 		if !PlainInterface.MatchString(i) {
-			return nil, "", InternalErrorf("interfaces: %q is no interface name", i)
+			return nil, "", render.InternalErrorf("interfaces: %q is no interface name", i)
 		}
 		at := fmt.Sprintf("spec.interfaces[%d]", j)
 		if slices.Contains(devices, i) {
@@ -279,9 +280,9 @@ func (d Model) delegatesNoRoute(sub Subnet) error {
 		if vrf != sub.VRF {
 			continue
 		}
-		for _, s := range OneOrMany(d.Networks[network]["route"]) {
+		for _, s := range render.OneOrMany(d.Networks[network]["route"]) {
 			sec, _ := s.(map[string]any)
-			for _, v := range OneOrMany(sec["destination"]) {
+			for _, v := range render.OneOrMany(sec["destination"]) {
 				p, ok := parseAddrOrPrefix(v)
 				if !ok {
 					continue
@@ -335,9 +336,9 @@ func (d Model) advertised(units []Unit, sub Subnet) error {
 func unitBool(spec map[string]any, keys ...[2]string) bool {
 	b := false
 	for _, k := range keys {
-		for _, s := range OneOrMany(spec[k[0]]) {
+		for _, s := range render.OneOrMany(spec[k[0]]) {
 			sec, _ := s.(map[string]any)
-			for _, v := range OneOrMany(sec[k[1]]) {
+			for _, v := range render.OneOrMany(sec[k[1]]) {
 				if parsed, ok := systemdBool(v); ok {
 					b = parsed
 				}
@@ -371,7 +372,7 @@ func systemdBool(v any) (bool, bool) {
 	return false, false
 }
 
-// delegableWithin refuses subnets that delegate more prefixes altogether than chalkd routes. It
+// delegableWithin refuses subnets that delegate more prefixes altogether than chalknos routes. It
 // counts the subnets in the order of their names and refuses the first whose prefixes take the
 // count beyond the most, so that the refusal names the same subnet each time.
 func delegableWithin(subs []Subnet) error {
@@ -431,8 +432,8 @@ func (d Model) Relays() ([]Relay, error) {
 	var errs []error
 	for _, r := range d.DHCPRelays {
 		relay, err := d.relay(units, devices, r)
-		if isInternal(err) {
-			return nil, Within("DHCPRelay "+r.Name, err)
+		if render.IsInternal(err) {
+			return nil, render.Within("DHCPRelay "+r.Name, err)
 		}
 		if err != nil {
 			errs = append(errs, err)

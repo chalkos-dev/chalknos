@@ -1,4 +1,4 @@
-package main
+package render
 
 import (
 	"encoding/binary"
@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trevex/chalkos/pkg/refusals"
-	"github.com/trevex/chalkos/pkg/router/derive"
-	"github.com/trevex/chalkos/pkg/router/keaconf"
-	"github.com/trevex/chalkos/pkg/router/services"
+	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalknos/pkg/keaconf"
+	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
+	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )
 
 // The output kea: Kea's DHCPv4 and DHCPv6 servers of each VRF whose links DHCPSubnet documents
@@ -35,18 +35,33 @@ func (s keaServer) family() string {
 	return "dhcp4"
 }
 
-// svc is the service of the server's family, whose name is its program's and its logger's.
-func (s keaServer) svc() services.Service {
-	if s.v6 {
-		return services.Kea6
+// name is the server's program and logger, kea-dhcp4 or kea-dhcp6.
+func (s keaServer) name() string { return "kea-" + s.family() }
+
+// stem names the server's files: its name for the default VRF's server, <name>-<vrf> for a VRF's.
+func (s keaServer) stem() string {
+	if s.vrf == derive.DefaultVRF {
+		return s.name()
 	}
-	return services.Kea4
+	return s.name() + "-" + s.vrf
 }
 
-// file is the server's config file: kea-dhcp4.json for the default VRF's DHCPv4 server,
+// File is the server's config file: kea-dhcp4.json for the default VRF's DHCPv4 server,
 // kea-dhcp6-<vrf>.json for a VRF's DHCPv6 server.
-func (s keaServer) file() string {
-	return s.svc().File(s.vrf)
+func (s keaServer) file() string { return s.stem() + ".json" }
+
+// instance names the server's control socket and leases, as dhcp4 or dhcp6-<vrf>.
+func (s keaServer) instance() string { return strings.TrimPrefix(s.stem(), "kea-") }
+
+// KeaFile is the config file of the server of the family, dhcp4 or dhcp6, of the default VRF, which
+// the output kea renders.
+func KeaFile(family string) string {
+	return keaServer{vrf: derive.DefaultVRF, v6: family == "dhcp6"}.file()
+}
+
+// KeaSocket is the control socket of the default VRF's server of the family, dhcp4 or dhcp6.
+func KeaSocket(family string) string {
+	return "/run/kea/" + keaServer{vrf: derive.DefaultVRF, v6: family == "dhcp6"}.instance() + ".sock"
 }
 
 // keaRetryWait and keaRetries are how often Kea tries again to open the sockets of a link that is
@@ -79,16 +94,16 @@ func (s servedSubnet) server() keaServer {
 	return keaServer{vrf: s.VRF, v6: s.Is6()}
 }
 
-// renderKea writes the configs of Kea's DHCPv4 and DHCPv6 servers of each VRF whose links
-// DHCPSubnet documents serve: out/kea-dhcp4.json and out/kea-dhcp6.json for the default VRF,
-// out/kea-dhcp4-<vrf>.json and out/kea-dhcp6-<vrf>.json for another. Without a DHCPSubnet it writes
-// nothing. pdHook is the program Kea's run_script hook runs for an IPv6 server that delegates
-// prefixes.
-func renderKea(pdHook string, in map[string]any, out string) error {
+// Kea writes the configs of Kea's DHCPv4 and DHCPv6 servers of the default VRF, whose links
+// DHCPSubnet documents serve: out/kea-dhcp4.json and out/kea-dhcp6.json. A subnet of another VRF's
+// links is refused until the router runs a server per VRF; the configs of a VRF's servers would be
+// out/kea-dhcp4-<vrf>.json and out/kea-dhcp6-<vrf>.json. Without a DHCPSubnet it writes nothing.
+// pdHook is the program Kea's run_script hook runs for an IPv6 server that delegates prefixes.
+func Kea(pdHook string, in derive.Input, out string) error {
 	if !strings.HasPrefix(pdHook, "/") {
 		return fmt.Errorf("%q is no absolute path of the program that records delegated prefixes", pdHook)
 	}
-	d, err := derive.Build(documents(in))
+	d, err := derive.Build(in)
 	if err != nil {
 		return err
 	}
@@ -98,9 +113,12 @@ func renderKea(pdHook string, in map[string]any, out string) error {
 	}
 	byServer := map[keaServer][]servedSubnet{}
 	for _, s := range subnets {
+		if s.VRF != derive.DefaultVRF {
+			return refusals.Errorf("DHCPSubnet", s.Name, "spec.interfaces", "its links are in VRF %s; the router's DHCP servers serve the default VRF's links alone until it runs a DHCP server per VRF", s.VRF)
+		}
 		sub, err := keaSubnetOf(s)
 		if err != nil {
-			return derive.Within("DHCPSubnet "+s.Name, err)
+			return render.Within("DHCPSubnet "+s.Name, err)
 		}
 		for _, other := range byServer[sub.server()] {
 			if err := numberedApart(other, sub); err != nil {
@@ -142,7 +160,7 @@ func numberedApart(a, b servedSubnet) error {
 func keaSubnetOf(s derive.Subnet) (servedSubnet, error) {
 	sub := servedSubnet{Subnet: s}
 	if dom := s.Spec.Domain; dom != nil && !dhcpName.MatchString(*dom) {
-		return sub, derive.InternalErrorf("%q is no domain", *dom)
+		return sub, render.InternalErrorf("%q is no domain", *dom)
 	}
 	// Kea's check refuses the number 0, of a subnet at 0.0.0.0, which the rules refuse first.
 	if s.Is6() {
@@ -161,7 +179,7 @@ func keaSubnetOf(s derive.Subnet) (servedSubnet, error) {
 func leaseSeconds(t string) (uint64, error) {
 	m := leaseTime.FindStringSubmatch(t)
 	if m == nil {
-		return 0, derive.InternalErrorf("leaseTime %q is no number and s, m, h or d", t)
+		return 0, render.InternalErrorf("leaseTime %q is no number and s, m, h or d", t)
 	}
 	n, _ := strconv.ParseUint(m[1], 10, 64)
 	return n * map[string]uint64{"s": 1, "m": 60, "h": 3600, "d": 86400}[m[2]], nil
@@ -198,8 +216,8 @@ func keaServerConfig(srv keaServer, links []string, hooks []keaconf.Hook) keacon
 			RetryWaitTime: keaRetryWait,
 			MaxRetries:    keaRetries,
 		},
-		ControlSockets: []keaconf.ControlSocket{{SocketType: "unix", SocketName: srv.svc().KeaSocket("/run", srv.vrf)}},
-		LeaseDatabase:  &keaconf.LeaseDatabase{Type: "memfile", Persist: true, Name: "/var/lib/kea/" + srv.svc().KeaInstance(srv.vrf) + ".leases", LFCInterval: 3600},
+		ControlSockets: []keaconf.ControlSocket{{SocketType: "unix", SocketName: "/run/kea/" + srv.instance() + ".sock"}},
+		LeaseDatabase:  &keaconf.LeaseDatabase{Type: "memfile", Persist: true, Name: "/var/lib/kea/" + srv.instance() + ".leases", LFCInterval: 3600},
 		HooksLibraries: append([]keaconf.Hook{{Library: "libdhcp_lease_cmds.so"}}, hooks...),
 		Loggers:        keaLoggers(srv),
 	}
@@ -207,9 +225,9 @@ func keaServerConfig(srv keaServer, links []string, hooks []keaconf.Hook) keacon
 
 // keaLoggers are the loggers of the server srv: Kea's messages go to the journal, which stamps
 // them. Each command on the control socket logs a warning of the dhcp logger, and the commands
-// logger names each, which chalkd's questions would fill the journal with.
+// logger names each, which the diagnostic dhcp-leases' questions would fill the journal with.
 func keaLoggers(srv keaServer) []keaconf.Logger {
-	name := srv.svc().Name
+	name := srv.name()
 	return []keaconf.Logger{
 		keaLogger(name, "INFO"),
 		keaLogger(name+".dhcp", "ERROR"),
@@ -242,7 +260,7 @@ func keaSubnet4(s servedSubnet) keaconf.Subnet4 {
 }
 
 // keaSubnet is what Kea's subnet4 and subnet6 take alike of the subnet s: its number, range,
-// lease time, pools, options and reservations. chalkd and the diagnostic dhcp-leases name a
+// lease time, pools, options and reservations. The diagnostic dhcp-leases names a
 // subnet by its document.
 func keaSubnet(s servedSubnet, options []keaconf.Option) keaconf.Subnet {
 	sub := keaconf.Subnet{

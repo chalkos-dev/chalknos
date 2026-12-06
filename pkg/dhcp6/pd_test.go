@@ -1,4 +1,4 @@
-package router
+package dhcp6
 
 import (
 	"os"
@@ -7,18 +7,18 @@ import (
 	"testing"
 )
 
-// pdHook runs the hook for the hook point with the variables vars, over p's records.
-func pdHook(t *testing.T, p *Plugin, hook string, vars map[string]string) {
+// pdHook runs the hook for the hook point with the variables vars, over the records of dir.
+func pdHook(t *testing.T, dir, hook string, vars map[string]string) {
 	t.Helper()
-	if err := p.dhcp6PD(hook, func(k string) string { return vars[k] }); err != nil {
+	if err := PD(dir, hook, func(k string) string { return vars[k] }); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// records are the names of p's records.
-func records(t *testing.T, p *Plugin) []string {
+// records are the names of the records of dir.
+func records(t *testing.T, dir string) []string {
 	t.Helper()
-	entries, err := os.ReadDir(p.PDDir)
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,12 +33,15 @@ func records(t *testing.T, p *Plugin) []string {
 // leases of other types, of malformed values, and the deleted leases of a commit are not, and a
 // release, decline or expiry removes the record.
 func TestDHCP6PD(t *testing.T) {
-	p, _ := routerNode(t)
-	if err := os.Mkdir(p.PDDir+".new", 0o700); err != nil {
+	dir := filepath.Join(t.TempDir(), "records")
+	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	touch(t, filepath.Join(p.PDDir, "cust0_2001:db8:100:100::_56"), "fe80::9 1\n")
-	pdHook(t, p, "leases6_committed", map[string]string{
+	if err := os.Mkdir(dir+".new", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	touch(t, filepath.Join(dir, "cust0_2001:db8:100:100::_56"), "fe80::9 1\n")
+	pdHook(t, dir, "leases6_committed", map[string]string{
 		"QUERY6_IFACE_NAME":              "cust0",
 		"QUERY6_REMOTE_ADDR":             "fe80::1",
 		"DELETED_LEASES6_SIZE":           "1",
@@ -67,17 +70,17 @@ func TestDHCP6PD(t *testing.T) {
 		"LEASES6_AT3_CLTT":               "soon",
 		"LEASES6_AT3_VALID_LIFETIME":     "600",
 	})
-	if got := records(t, p); !slices.Equal(got, []string{"cust0_2001:db8:100::_56"}) {
+	if got := records(t, dir); !slices.Equal(got, []string{"cust0_2001:db8:100::_56"}) {
 		t.Fatalf("records = %q", got)
 	}
-	f := filepath.Join(p.PDDir, "cust0_2001:db8:100::_56")
+	f := filepath.Join(dir, "cust0_2001:db8:100::_56")
 	if data, err := os.ReadFile(f); err != nil || string(data) != "fe80::1 1800000600\n" {
 		t.Errorf("record = %q, %v", data, err)
 	}
 	if fi, err := os.Stat(f); err != nil || fi.Mode().Perm() != 0o644 {
 		t.Errorf("record's mode = %v, %v", fi.Mode(), err)
 	}
-	if left, _ := os.ReadDir(p.PDDir + ".new"); len(left) != 0 {
+	if left, _ := os.ReadDir(dir + ".new"); len(left) != 0 {
 		t.Errorf("left %d files in the new records' directory", len(left))
 	}
 
@@ -90,29 +93,37 @@ func TestDHCP6PD(t *testing.T) {
 		for k, v := range map[string]string{"LEASES6_SIZE": "1", "LEASES6_AT0_TYPE": "IA_PD", "LEASES6_AT0_ADDRESS": "2001:db8:300::", "LEASES6_AT0_PREFIX_LEN": "56", "LEASES6_AT0_CLTT": "1", "LEASES6_AT0_VALID_LIFETIME": "1"} {
 			vars[k] = v
 		}
-		pdHook(t, p, "leases6_committed", vars)
+		pdHook(t, dir, "leases6_committed", vars)
 	}
-	if got := records(t, p); !slices.Equal(got, []string{"cust0_2001:db8:100::_56"}) {
+	if got := records(t, dir); !slices.Equal(got, []string{"cust0_2001:db8:100::_56"}) {
 		t.Fatalf("records = %q", got)
 	}
 
 	// A release of an address leaves the record, a release of the prefix removes it.
-	pdHook(t, p, "lease6_release", map[string]string{"QUERY6_IFACE_NAME": "cust0", "LEASE6_TYPE": "IA_NA", "LEASE6_ADDRESS": "2001:db8:100::", "LEASE6_PREFIX_LEN": "56"})
-	pdHook(t, p, "lease6_renew", map[string]string{"QUERY6_IFACE_NAME": "cust0", "LEASE6_TYPE": "IA_PD", "LEASE6_ADDRESS": "2001:db8:100::", "LEASE6_PREFIX_LEN": "56"})
-	if got := records(t, p); len(got) != 1 {
+	pdHook(t, dir, "lease6_release", map[string]string{"QUERY6_IFACE_NAME": "cust0", "LEASE6_TYPE": "IA_NA", "LEASE6_ADDRESS": "2001:db8:100::", "LEASE6_PREFIX_LEN": "56"})
+	pdHook(t, dir, "lease6_renew", map[string]string{"QUERY6_IFACE_NAME": "cust0", "LEASE6_TYPE": "IA_PD", "LEASE6_ADDRESS": "2001:db8:100::", "LEASE6_PREFIX_LEN": "56"})
+	if got := records(t, dir); len(got) != 1 {
 		t.Fatalf("records = %q", got)
 	}
-	pdHook(t, p, "lease6_decline", map[string]string{"QUERY6_IFACE_NAME": "cust0", "LEASE6_TYPE": "IA_PD", "LEASE6_ADDRESS": "2001:db8:100::", "LEASE6_PREFIX_LEN": "56"})
-	if got := records(t, p); len(got) != 0 {
+	pdHook(t, dir, "lease6_decline", map[string]string{"QUERY6_IFACE_NAME": "cust0", "LEASE6_TYPE": "IA_PD", "LEASE6_ADDRESS": "2001:db8:100::", "LEASE6_PREFIX_LEN": "56"})
+	if got := records(t, dir); len(got) != 0 {
 		t.Fatalf("records = %q", got)
 	}
 
 	// An expiry names no link: the prefix's records of every link go.
-	touch(t, filepath.Join(p.PDDir, "cust0_2001:db8:100::_56"), "fe80::1 1\n")
-	touch(t, filepath.Join(p.PDDir, "cust1_2001:db8:100::_56"), "fe80::1 1\n")
-	touch(t, filepath.Join(p.PDDir, "cust1_2001:db8:100::_48"), "fe80::1 1\n")
-	pdHook(t, p, "lease6_expire", map[string]string{"LEASE6_TYPE": "IA_PD", "LEASE6_ADDRESS": "2001:db8:100::", "LEASE6_PREFIX_LEN": "56"})
-	if got := records(t, p); !slices.Equal(got, []string{"cust1_2001:db8:100::_48"}) {
+	touch(t, filepath.Join(dir, "cust0_2001:db8:100::_56"), "fe80::1 1\n")
+	touch(t, filepath.Join(dir, "cust1_2001:db8:100::_56"), "fe80::1 1\n")
+	touch(t, filepath.Join(dir, "cust1_2001:db8:100::_48"), "fe80::1 1\n")
+	pdHook(t, dir, "lease6_expire", map[string]string{"LEASE6_TYPE": "IA_PD", "LEASE6_ADDRESS": "2001:db8:100::", "LEASE6_PREFIX_LEN": "56"})
+	if got := records(t, dir); !slices.Equal(got, []string{"cust1_2001:db8:100::_48"}) {
 		t.Errorf("records = %q", got)
+	}
+}
+
+// touch writes content to file.
+func touch(t *testing.T, file, content string) {
+	t.Helper()
+	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

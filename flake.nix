@@ -64,7 +64,7 @@
         };
 
       # The checks that boot a VM, which nix flake check leaves out:
-      # nix build .#vmChecks.frr or .#vmChecks.dataplane, and the end-to-end checks of nix/e2e.nix, such as
+      # nix build .#vmChecks.frr, .#vmChecks.dataplane or .#vmChecks.dhcp, and the end-to-end checks of nix/e2e.nix, such as
       # nix build .#e2e.router-pair
       legacyPackages.${system} = {
         vmChecks.frr = import ./nix/checks/frr {
@@ -76,6 +76,10 @@
           inherit pkgs;
           inherit (pkgs) lib;
           nixos = self.nixosConfigurations.router-kvm;
+        };
+        vmChecks.dhcp = import ./nix/checks/dhcp {
+          inherit pkgs;
+          inherit (pkgs) lib;
         };
         e2e = import ./nix/e2e.nix {
           inherit

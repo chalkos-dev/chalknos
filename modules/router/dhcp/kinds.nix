@@ -1,8 +1,7 @@
-# DHCP on router images whose chalkos.router.dhcp.enable is true: the subnets the router leases
-# addresses of, one document each, which the output kea renders for Kea's DHCPv4 or DHCPv6 server
-# of the VRF the subnet's links are in (default.nix). Kea reads and answers DHCPv4 on raw sockets
-# that the firewall does not see, so a subnet names each of its links: no glob serves a link by
-# chance.
+# DHCP on router images whose chalknos.dhcp.enable is true: the subnets the router leases addresses
+# of, one document each, which the output kea renders for Kea's DHCPv4 or DHCPv6 server of the
+# default VRF (default.nix). Kea reads and answers DHCPv4 on raw sockets that the firewall does not
+# see, so a subnet names each of its links: no glob serves a link by chance.
 #
 # CEL's cost limit (docs/reference/extension-runtime.md) allows two nested loops over a config's lists. It
 # costs every unbounded string as one of 256 characters and stops a rule at 10,000,000 on the config
@@ -12,17 +11,16 @@
 # ip().compare() orders them. The lists those rules pair are bounded: 32 pools, 512 reservations and
 # 16 DNS servers, at which the costliest rule, reservations against pools, costs about 330,000, and
 # its message as much. The reservations' MAC addresses and addresses are unique. Checks across
-# documents too costly for CEL live in the validator router (pkg/router/derive).
+# documents too costly for CEL live in the output kea's renderer (pkg/derive/dhcp.go).
 {
   chalkosLib,
   lib,
-  routerLib,
+  routerTypes,
 }:
 let
   inherit (lib) mkOption types;
-  inherit (chalkosLib.internal) builtin;
-  inherit (chalkosLib.internal.api) groups;
-  inherit (routerLib.types)
+  inherit (routerTypes)
+    group
     interfaceName
     prefix
     address
@@ -74,7 +72,7 @@ let
   reservation = r: ''"the reservation of " + ${r}.mac + ", " + ${r}.address + ","'';
 in
 {
-  DHCPSubnet = builtin groups.router // {
+  DHCPSubnet = group // {
     multiple = true;
     description = "A subnet the router's DHCP server leases IPv4 or IPv6 addresses of on its interfaces: pools and reservations, the options its clients get, the files PXE clients boot and, for IPv6, the prefixes it delegates to other routers.";
     specRules = [
@@ -199,7 +197,7 @@ in
           hint = "name each link once";
         };
         example = [ "lan0" ];
-        description = "Links the server answers on, each by its full name, without a glob, and once: links of one VRF, each of which a Network document matching it by Name= alone gives a static address in the subnet; one link for an IPv6 subnet. A link takes one subnet of each family.";
+        description = "Links the server answers on, each by its full name, without a glob, and once: links of the default VRF, each of which a Network document matching it by Name= alone gives a static address in the subnet; one link for an IPv6 subnet. A link takes one subnet of each family.";
       };
       subnet = chalkosLib.mkOption {
         type = prefix;

@@ -1,6 +1,7 @@
-package router
+package dhcp6
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -8,22 +9,23 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trevex/chalkos/pkg/router/derive"
+	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalknos/pkg/keaconf"
 )
 
 // Kea routes none of the prefixes its DHCPv6 servers delegate. Its run_script hook runs
-// chalkos-dhcp6-pd as the user kea, which records each delegated prefix in PDRecordDir as a file
+// chalknos-dhcp6-pd as the user kea, which records each delegated prefix in PDRecordDir as a file
 // <link>_<address>_<length> holding the client's link-local address and the lease's end in Unix
-// seconds, and removes the file when the lease ends. chalkd router dhcp6-routes runs as root,
+// seconds, and removes the file when the lease ends. chalknos dhcp6 routes runs as root,
 // routes each recorded prefix the rendered configs delegate on its link, removes the other routes
 // of protocol PDProtocol, and trusts no record: it follows no links, reads a few bytes of regular
 // files alone, and removes no file.
 
-// PDRecordDir is the directory chalkos-dhcp6-pd records the delegated prefixes in. The user kea
+// PDRecordDir is the directory chalknos-dhcp6-pd records the delegated prefixes in. The user kea
 // owns it, in a directory it cannot write, so that it cannot put another directory in its place.
 // That directory also holds PDRecordDir.new, where the hook writes a record before it renames it
 // in, and Kea's sandbox binds it whole, so that the rename stays on one mount.
-const PDRecordDir = "/var/lib/chalkos-dhcp6-pd/records"
+const PDRecordDir = "/var/lib/chalknos-dhcp6-pd/records"
 
 // MaxPDRecords caps the live records ReadPDRecords routes; the renderer keeps all pools within
 // it. maxPDRecordSize caps the bytes read of a record; a longer one is ignored.
@@ -48,9 +50,9 @@ type PDPool struct {
 // ParseKea6Pools reads the ranges of delegated prefixes of a DHCPv6 config of the output kea,
 // that of the server of vrf.
 func ParseKea6Pools(vrf string, data []byte) ([]PDPool, error) {
-	c, err := readKeaConfig(data)
-	if err != nil {
-		return nil, err
+	var c keaconf.Config
+	if err := json.Unmarshal(data, &c); err != nil {
+		return nil, fmt.Errorf("read Kea's config: %w", err)
 	}
 	if c.Dhcp6 == nil {
 		return nil, nil
