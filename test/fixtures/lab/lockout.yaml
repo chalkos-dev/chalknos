@@ -6,6 +6,7 @@ metadata: {name: lockout}
 spec:
   images:
     router-kvm: {source: {directory: images/router-kvm}}
+  files: [cluster/*.yaml]
 ---
 apiVersion: fleet.chalkos.dev/v1alpha1
 kind: Cluster

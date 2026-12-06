@@ -22,7 +22,7 @@
       ../../test/e2e
     ];
   };
-  vendorHash = "sha256-AZ6faVfrgiB8mBg5feWENmquon7wOqk+Ku0MdHv7YkE=";
+  vendorHash = "sha256-1m5Mnb9IM+APdeub7tc8qHci2EZETEdpTmbU0e1ncbQ=";
   subPackages = [ "cmd/chalknos" ];
   doCheck = false;
   env.CGO_ENABLED = 0;

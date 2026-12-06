@@ -3,7 +3,7 @@
 
   # chalkos pinned to a commit of its main branch, and its nixpkgs, which chalknos's images and
   # programs build with. go.mod requires the same commit; the two move together.
-  inputs.chalkos.url = "github:chalkos-dev/chalkos/671140eab63dad04631702fdb395576d359cb862";
+  inputs.chalkos.url = "github:chalkos-dev/chalkos/785ebb81300732ebaca0dd970ede33e794bcbe7e";
   inputs.nixpkgs.follows = "chalkos/nixpkgs";
 
   outputs =
