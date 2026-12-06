@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/chalkos-dev/chalknos/compare/v0.2.0...v0.3.0) (2026-12-06)
+
+
+### Features
+
+* per-VRF services and the resolver ([#17](https://github.com/chalkos-dev/chalknos/issues/17)) ([a11bf6b](https://github.com/chalkos-dev/chalknos/commit/a11bf6b0a7ec8f0c91d6d4ca5911aa29a9ecd9af))
+* VRFs and policy routing ([#16](https://github.com/chalkos-dev/chalknos/issues/16)) ([754108e](https://github.com/chalkos-dev/chalknos/commit/754108e75e780d4c30d09251e10383d29936854a))
+
 ## [0.2.0](https://github.com/chalkos-dev/chalknos/compare/v0.1.0...v0.2.0) (2026-12-06)
 
 
