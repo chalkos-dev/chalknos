@@ -19,11 +19,6 @@
       }
     ],
     "expect": "facts.peers.all(p, p.established)",
-    "node": [
-      {
-        "hook": "routing"
-      }
-    ],
     "settle": "30s"
   },
   "operations": {

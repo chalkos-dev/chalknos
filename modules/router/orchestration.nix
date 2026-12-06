@@ -4,8 +4,9 @@
 # and the router announces a graceful shutdown of its sessions, so its peers move to other paths
 # while the sessions stay up. Once it boots, it is ready when its sessions are up again, and the
 # shutdown it announced, which the reboot cleared, is ended in any case, also after a run stopped
-# before the reboot. The cluster is healthy while every router's sessions are up; a router's boot is
-# healthy once its own are.
+# before the reboot. The cluster is healthy while every router's sessions are up. A router's boot
+# is healthy whatever its sessions: one whose sessions stay down keeps its new image, and the run
+# pauses at its ready gate.
 {
   chalkosLib,
   config,
@@ -28,9 +29,9 @@ in
           maxParallel = 1;
         }
       ];
+      # A router's sessions are no part of its boot's health: a peer that stays down, as a dead
+      # upstream, pauses the run at the ready gate and never rolls the router back.
       health = {
-        # A boot waits until its sessions are up, and falls back when they stay down.
-        node = [ hooks.routing ];
         # Every router's sessions, joined into one list.
         cluster = [ (hooks.facts.on (on.each (cel "role.member")) { }) ];
         expect = cel "facts.peers.all(p, p.established)";
