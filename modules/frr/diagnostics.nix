@@ -3,7 +3,6 @@
 {
   config,
   lib,
-  pkgs,
   ...
 }:
 let
@@ -11,7 +10,7 @@ let
   vtysh = description: show: parameters: {
     inherit description parameters;
     command = [
-      "${pkgs.chalkos.frr}/bin/vtysh"
+      "${config.chalknos.frr.package}/bin/vtysh"
       "-c"
       show
     ];
@@ -20,8 +19,7 @@ let
     groups = [ "frrvty" ];
   };
   # The VRF a vtysh diagnostic asks about; FRR names the default VRF default. The regex is that of
-  # a VRF's name, ShortName in pkg/router, which chalkd checks a VRF document's name against;
-  # change both together.
+  # a VRF's name, as the router flavor's VRF documents are named.
   vrf = {
     type = "pattern";
     regex = "^[a-z0-9]([-a-z0-9.]{0,13}[a-z0-9])?$";
@@ -30,7 +28,7 @@ let
   };
 in
 {
-  config = lib.mkIf config.chalkos.frr.enable {
+  config = lib.mkIf config.chalknos.frr.enable {
     chalkos.diagnostics = {
       bgp-summary =
         vtysh "One VRF's BGP sessions of each address family, as show bgp summary prints them."

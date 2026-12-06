@@ -10,29 +10,21 @@ import (
 	"testing"
 )
 
-// goldens are the frr.conf files the renderers' tests and the image tests hold, by name.
+// goldens are the frr.conf files of testdata, by name: the router renderer's goldens of the
+// examples none, leaf, edge and vrf, and of a tracked default route, as FRR's own test fixtures.
 func goldens(t *testing.T) map[string]string {
 	t.Helper()
-	files := map[string]string{"router-tracked": "../../cmd/chalkos-render/testdata/router/tracked.frr"}
-	for prefix, pattern := range map[string]string{
-		"router-":     "../../modules/node/router/tests/*/frr/frr.conf",
-		"kubernetes-": "../../modules/node/kubernetes/bgp/tests/*/bgp/frr.conf",
-	} {
-		paths, err := filepath.Glob(pattern)
-		if err != nil || len(paths) == 0 {
-			t.Fatalf("no goldens %s: %v", pattern, err)
-		}
-		for _, p := range paths {
-			files[prefix+filepath.Base(filepath.Dir(filepath.Dir(p)))] = p
-		}
+	paths, err := filepath.Glob("testdata/*.conf")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no goldens in testdata: %v", err)
 	}
 	texts := map[string]string{}
-	for name, p := range files {
+	for _, p := range paths {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)
 		}
-		texts[name] = string(b)
+		texts["router-"+strings.TrimSuffix(filepath.Base(p), ".conf")] = string(b)
 	}
 	return texts
 }

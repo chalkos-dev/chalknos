@@ -1,14 +1,19 @@
-# FRR's units on a VM without /bin/sh, which FRR's own scripts and watchfrr would run. For pairs
-# of the renderers' goldens, frr.service starts FRR on one and its reload, chalkos-frr-reload,
+# The VM check frr: FRR's units of nixosModules.frr on a VM without /bin/sh, which FRR's own
+# scripts and watchfrr would run. For pairs of the configs of pkg/frr/testdata, frr.service starts
+# FRR on one and its reload, chalknos-frr reload,
 # applies the other in one pass that vtysh takes whole, after which FRR's running config is the
 # one FRR shows when it starts on the second, and for which the reload plans nothing. Then FRR
 # runs a BGP session with a password to a peer in a network namespace: after bgpd is killed, and
 # after zebra is killed, which stops its clients, systemd starts the daemons again, they load
 # their config again and the session, its route and a static route come back.
-{ pkgs, lib, ... }:
+{
+  pkgs,
+  lib,
+  chalkosLib,
+}:
 let
-  inherit (pkgs.chalkos) frr;
-  reload = "${lib.getExe pkgs.chalkos.chalkos-frr-reload} -vtysh vtysh";
+  frr = pkgs.callPackage ../../packages/frr.nix { };
+  reload = "${lib.getExe (pkgs.callPackage ../../packages/chalknos-frr.nix { })} reload -vtysh vtysh";
   # The daemons, each in a unit of its own that loads its config before it is active.
   daemons = [
     "mgmtd"
@@ -51,18 +56,14 @@ let
      exit-address-family
     exit
   '';
-  edge = ../../../modules/node/router/tests/edge/frr/frr.conf;
+  testdata = ../../../pkg/frr/testdata;
+  edge = testdata + "/edge.conf";
   goldens = {
-    router-none = ../../../modules/node/router/tests/none/frr/frr.conf;
-    router-leaf = ../../../modules/node/router/tests/leaf/frr/frr.conf;
+    router-none = testdata + "/none.conf";
+    router-leaf = testdata + "/leaf.conf";
     router-edge = edge;
-    router-vrf = ../../../modules/node/router/tests/vrf/frr/frr.conf;
-    router-tracked = ../../../cmd/chalkos-render/testdata/router/tracked.frr;
-    kubernetes-none = ../../../modules/node/kubernetes/bgp/tests/none/bgp/frr.conf;
-    kubernetes-mixed = ../../../modules/node/kubernetes/bgp/tests/mixed/bgp/frr.conf;
-    kubernetes-address = ../../../modules/node/kubernetes/bgp/tests/address/bgp/frr.conf;
-    kubernetes-address-interface = ../../../modules/node/kubernetes/bgp/tests/address-interface/bgp/frr.conf;
-    kubernetes-unnumbered = ../../../modules/node/kubernetes/bgp/tests/unnumbered/bgp/frr.conf;
+    router-vrf = testdata + "/vrf.conf";
+    router-tracked = testdata + "/tracked.conf";
     # A peer's new password and a route-map entry less.
     router-edge-changed = pkgs.runCommand "edge-changed.conf" { } ''
       sed -e 's/^\( neighbor peer-fabric password\) .*/\1 rotated/' \
@@ -102,8 +103,7 @@ let
     '';
   # Pairs of goldens, the first FRR starts on and the second it reloads to: peers, peer groups,
   # route-map entries, lists, address families, interfaces, BFD profiles and VRF instances that
-  # come and go, a renamed route-map, a community-list's entries that shift or reorder, and a new
-  # AS number.
+  # come and go, a renamed route-map and a community-list's entries that shift or reorder.
   transitions = [
     [
       "router-none"
@@ -157,38 +157,6 @@ let
       "router-vrf"
       "router-none"
     ]
-    [
-      "router-edge"
-      "kubernetes-mixed"
-    ]
-    [
-      "kubernetes-none"
-      "kubernetes-mixed"
-    ]
-    [
-      "kubernetes-mixed"
-      "kubernetes-unnumbered"
-    ]
-    [
-      "kubernetes-unnumbered"
-      "kubernetes-mixed"
-    ]
-    [
-      "kubernetes-mixed"
-      "kubernetes-address-interface"
-    ]
-    [
-      "kubernetes-address-interface"
-      "kubernetes-address"
-    ]
-    [
-      "kubernetes-address"
-      "kubernetes-mixed"
-    ]
-    [
-      "kubernetes-mixed"
-      "kubernetes-none"
-    ]
   ];
   # FRR's running config as lines that each name their contexts, sorted: FRR orders some
   # commands by when they were given. The hostname, which a plan sets and a start leaves as the
@@ -208,11 +176,11 @@ let
   '';
 in
 pkgs.testers.runNixOSTest {
-  name = "chalkos-frr-reload";
+  name = "chalknos-frr";
   nodes.machine =
     { lib, ... }:
     {
-      imports = [ ../../../modules/node/frr ];
+      imports = [ ../../../modules/frr ];
       # The runtime's option, which the FRR module's diagnostics set.
       options.chalkos.diagnostics = lib.mkOption {
         type = lib.types.attrsOf lib.types.anything;
@@ -220,8 +188,8 @@ pkgs.testers.runNixOSTest {
       };
       config = {
         # The module argument images get, whose sandbox the units take.
-        _module.args.chalkosLib = import ../../../lib/chalkos.nix { inherit lib; };
-        chalkos.frr = {
+        _module.args.chalkosLib = chalkosLib;
+        chalknos.frr = {
           enable = true;
           inherit rendered;
           fallback = goldens.router-none;
@@ -282,7 +250,7 @@ pkgs.testers.runNixOSTest {
             cursor = machine.succeed("journalctl -n 1 -o export | sed -n 's/^__CURSOR=//p'").strip()
             machine.succeed(f"install -m 644 {goldens[b]} ${rendered} && systemctl reload frr")
             journal = f"journalctl -u frr.service -o cat --after-cursor='{cursor}'"
-            machine.wait_until_succeeds(f"{journal} | grep -q 'chalkos-frr-reload: FRR runs frr.conf'", timeout=30)
+            machine.wait_until_succeeds(f"{journal} | grep -q 'chalknos-frr: FRR runs frr.conf'", timeout=30)
             out = machine.succeed(journal)
             print(out)
             if "vtysh refused commands" in out or "pass 2" in out:

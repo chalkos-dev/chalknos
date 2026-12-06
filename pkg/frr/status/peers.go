@@ -13,15 +13,31 @@ import (
 	"strings"
 	"time"
 
-	nodev1 "github.com/trevex/chalkos/pkg/api/node/v1"
-	"github.com/trevex/chalkos/pkg/tool"
+	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
+
+// Peer is a BGP session of the local FRR: its VRF, the name of its peer group without peer-, as a
+// renderer names the group after the session's document, and its neighbour, the interface or
+// address FRR keys it by.
+type Peer struct {
+	VRF      string `json:"vrf"`
+	Name     string `json:"name"`
+	Neighbor string `json:"neighbor"`
+	// State is FRR's state of the session, such as Established or Active.
+	State string `json:"state"`
+	// UptimeSeconds is how long an established session has been up; zero otherwise.
+	UptimeSeconds    uint64 `json:"uptimeSeconds"`
+	PrefixesReceived uint32 `json:"prefixesReceived"`
+	PrefixesSent     uint32 `json:"prefixesSent"`
+	// BFD is the session's BFD state, up, down, admin-down or unknown; empty without BFD.
+	BFD string `json:"bfd,omitempty"`
+}
 
 // NeighborsCommand lists the sessions of every VRF's instance.
 const NeighborsCommand = "show bgp vrf all neighbors json"
 
 // ReadPeers reads FRR's local sessions without involving the cluster.
-func ReadPeers(ctx context.Context, run tool.Runner) ([]*nodev1.BGPPeerStatus, error) {
+func ReadPeers(ctx context.Context, run tool.Runner) ([]*Peer, error) {
 	out, err := Query(ctx, run, NeighborsCommand)
 	if err != nil {
 		return nil, err
@@ -72,7 +88,7 @@ type neighbor struct {
 // vrfId, its vrfName and its sessions keyed by interface or address. It orders sessions by VRF,
 // default first, then by BGPPeer document and neighbour. A session of no
 // BGPPeer's peer group is left out; FRR prints {} without a BGP instance.
-func ParsePeers(data []byte) ([]*nodev1.BGPPeerStatus, error) {
+func ParsePeers(data []byte) ([]*Peer, error) {
 	if len(bytes.TrimSpace(data)) == 0 {
 		return nil, errors.New("bgpd did not answer")
 	}
@@ -80,7 +96,7 @@ func ParsePeers(data []byte) ([]*nodev1.BGPPeerStatus, error) {
 	if err := json.Unmarshal(data, &vrfs); err != nil {
 		return nil, fmt.Errorf("read FRR's BGP neighbours: %w", err)
 	}
-	var peers []*nodev1.BGPPeerStatus
+	var peers []*Peer
 	for vrf, entries := range vrfs {
 		for key, raw := range entries {
 			// vrfId and vrfName are no sessions.
@@ -95,7 +111,7 @@ func ParsePeers(data []byte) ([]*nodev1.BGPPeerStatus, error) {
 			if !ok {
 				continue
 			}
-			p := &nodev1.BGPPeerStatus{Vrf: vrf, Name: name, Neighbor: key, State: n.State}
+			p := &Peer{VRF: vrf, Name: name, Neighbor: key, State: n.State}
 			if n.State == "Established" {
 				p.UptimeSeconds = n.UpMsec / 1000
 			}
@@ -104,13 +120,13 @@ func ParsePeers(data []byte) ([]*nodev1.BGPPeerStatus, error) {
 				p.PrefixesSent += af.Sent
 			}
 			if n.BFD != nil {
-				p.Bfd = bfdState(n.BFD.Status)
+				p.BFD = bfdState(n.BFD.Status)
 			}
 			peers = append(peers, p)
 		}
 	}
-	slices.SortFunc(peers, func(a, b *nodev1.BGPPeerStatus) int {
-		return cmp.Or(strings.Compare(vrfOrder(a.Vrf), vrfOrder(b.Vrf)), strings.Compare(a.Name, b.Name), strings.Compare(a.Neighbor, b.Neighbor))
+	slices.SortFunc(peers, func(a, b *Peer) int {
+		return cmp.Or(strings.Compare(vrfOrder(a.VRF), vrfOrder(b.VRF)), strings.Compare(a.Name, b.Name), strings.Compare(a.Neighbor, b.Neighbor))
 	})
 	return peers, nil
 }

@@ -20,7 +20,7 @@
       ../../modules/router/tests
     ];
   };
-  vendorHash = "sha256-P1dwJRloDnz9BAZ3CY2HbwdFVxewT1+Yu/U0+XckyrY=";
+  vendorHash = "sha256-OM0MvE/xPCD2VZoEin9OgOSve7oISx8RGriSFiUb8zs=";
   subPackages = [ "cmd/chalknos" ];
   doCheck = false;
   env.CGO_ENABLED = 0;

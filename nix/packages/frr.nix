@@ -1,6 +1,6 @@
-# FRR without Python, SNMP, Lua, watchfrr or a shell script in its closure. modules/node/frr runs
+# FRR without Python, SNMP, Lua, watchfrr or a shell script in its closure. modules/frr runs
 # the daemons as units of their own, which systemd restarts, so watchfrr and the scripts that start
-# FRR, all of which run /bin/sh, go. The images reload FRR with chalkos-frr-reload, so frr-reload.py
+# FRR, all of which run /bin/sh, go. The images reload FRR with chalknos-frr reload, so frr-reload.py
 # and FRR's other Python scripts go, and libfrr and vtysh no longer name the build's Python, clippy
 # or the -dev outputs, which they hold in the configure arguments `show version` prints. The headers
 # and pkg-config files, which name them too, go as well. Without SNMP and Lua, net-snmp and Lua,

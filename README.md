@@ -15,6 +15,7 @@ The flavor is being rebuilt, one feature per pull request. This is what the repo
 | The `traceroute` diagnostic | rebuilt |
 | The zone firewall: `FirewallZone`, `FirewallPolicy`, `AddressSet`, `NATRule`, the Router's management interfaces | rebuilt |
 | The image `router-kvm` and its tests | rebuilt |
+| FRR as a module of its own: `nixosModules.frr`, the packages `frr` and `chalknos-frr` | rebuilt |
 | BGP, VRFs, policy routing, NAT64, resolver, DHCP, DHCP relays, WireGuard, time server | still in `frozen/` |
 | Status, routes and holding BGP around reboots | not built yet |
 
@@ -22,6 +23,38 @@ The flavor is being rebuilt, one feature per pull request. This is what the repo
 `go.mod` of its own, so the root module leaves it out, and it does not build. Each port moves the
 files it rebuilds out of `frozen/` with `git mv`, so `git log --follow` keeps their history. The
 last port deletes what is left.
+
+## FRR for other flavors
+
+`nixosModules.frr` runs FRR on any chalkos image, without the router flavor: its daemons, each a
+unit of its own, `frr.service`, which fills the peers' passwords in from its credentials with
+`chalknos-frr fill` and applies a changed config without a restart with `chalknos-frr reload`,
+and the `bgp-summary`, `bgp-neighbor`, `bgp-route` and `bfd-peers` diagnostics. The image renders
+`frr.conf` with an output of its own and names it:
+
+```nix
+{ chalknos, ... }:   # chalknos is a flake input
+{ config, ... }:
+{
+  imports = [ chalknos.nixosModules.frr ];
+  chalknos.frr = {
+    enable = true;
+    rendered = "${config.chalkos.outputs.my-frr.dir}/frr.conf";
+    # frr.conf of a node without a rendered one, as in maintenance mode.
+    fallback = ./frr-fallback.conf;
+  };
+  # The output's check: vtysh parses the rendered config as the daemons take it.
+  chalkos.outputs.my-frr.check = config.chalknos.frr.check;
+  # The kinds whose secretRefs hold the peers' passwords, as frr.service's credentials.
+  systemd.services.frr.chalkos.kinds = [ "MyPeer" ];
+}
+```
+
+A peer group `peer-<name>`'s password line holds the placeholder `@secret_<secret>.<key>@`, which
+the fill replaces with the credential of that name. The Go packages `pkg/frr` (config, diff and
+reload), `pkg/frr/credentials` and `pkg/frr/status` (the sessions FRR runs) are public too.
+`nix build .#vmChecks.frr` runs FRR's units in a VM: fills, reloads between configs in one pass,
+and daemons that restart after a crash with their config.
 
 ## Build and test
 

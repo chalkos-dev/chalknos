@@ -1,2 +1,4 @@
 github.com/chalkos-dev/chalkos v0.16.1-0.20261206202515-671140eab63d h1:hiM412grGCRNmHMiVtwkQp5MqObWrNlHC292MWbNlbA=
 github.com/chalkos-dev/chalkos v0.16.1-0.20261206202515-671140eab63d/go.mod h1:dGw5O1xR6I9dLY3s96siuIx2tlJCIhCmHW6N6ql2Nb8=
+golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=
+golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=

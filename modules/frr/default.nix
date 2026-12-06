@@ -1,13 +1,17 @@
-# FRR on images whose flavor runs BGP: mgmtd, zebra, staticd, bfdd and bgpd, whose whole config a
-# flavor's output renders as frr.conf. frr.service fills the peers' passwords in from its
-# credentials into /run/frr/frr.conf before the daemons start, and again on each reload, which
-# applies the changes with chalkos-frr-reload and keeps the sessions they leave alone. Each daemon
-# runs as a unit of its own, frr-<daemon>.service, which loads the daemon's part of the config once
-# it runs and which systemd restarts when it fails, as FRR's watchfrr would: a failed zebra stops
-# its clients, which frr.service starts again once zebra runs. No unit runs a shell. FRR is
-# chalkos's build, without Python, SNMP, Lua or watchfrr in its closure. A flavor's BGP feature
-# turns it on and names the rendered config, the config of a node without one and, if FRR runs only
-# on nodes whose config holds BGP, the marker that tells them.
+# FRR as a NixOS module of its own, nixosModules.frr, for any chalkos image that runs BGP: the
+# router flavor's BGP feature imports it, and so may another flavor, such as chalk8s for Kubernetes
+# BGP. It runs mgmtd, zebra, staticd, bfdd and bgpd, whose whole config an output of the image
+# renders as frr.conf. frr.service fills the peers' passwords in from its credentials into
+# /run/frr/frr.conf with chalknos-frr fill before the daemons start, and again on each reload,
+# which applies the changes with chalknos-frr reload and keeps the sessions they leave alone. Each
+# daemon runs as a unit of its own, frr-<daemon>.service, which loads the daemon's part of the
+# config once it runs and which systemd restarts when it fails, as FRR's watchfrr would: a failed
+# zebra stops its clients, which frr.service starts again once zebra runs. No unit runs a shell.
+# FRR is chalknos's build, without Python, SNMP, Lua or watchfrr in its closure. The image turns it
+# on and names the rendered config, the config of a node without one and, if FRR runs only on
+# nodes whose config holds BGP, the marker that tells them. The peers' passwords reach
+# frr.service as the credentials of the kinds the image grants it, through
+# systemd.services.frr.chalkos.kinds.
 {
   chalkosLib,
   config,
@@ -16,8 +20,11 @@
   ...
 }:
 let
-  cfg = config.chalkos.frr;
-  inherit (pkgs.chalkos) frr;
+  cfg = config.chalknos.frr;
+  # FRR and chalknos-frr, built from the image's own nixpkgs, so an image of another architecture
+  # gets binaries of its own.
+  frr = pkgs.callPackage ../../nix/packages/frr.nix { };
+  chalknos-frr = pkgs.callPackage ../../nix/packages/chalknos-frr.nix { };
   inherit (chalkosLib.sandbox) hardened;
   # vtysh reads vtysh.conf from its config directory; the check's own holds no more, so vtysh
   # checks the rendered file alone.
@@ -27,9 +34,9 @@ let
   # group's password line replaced by the unit's credential of that name; one elsewhere stays.
   # FRR takes 1 to 80 printable characters without white space; another password, or a missing
   # credential, fails the unit and leaves the file as it was.
-  fill = "${lib.getExe pkgs.chalkos.chalkd} frr-credentials ${cfg.rendered} ${cfg.fallback}";
+  fill = "${lib.getExe chalknos-frr} fill ${cfg.rendered} ${cfg.fallback}";
   # chalkd writes frr.service's credentials once the node has config; in maintenance mode, which
-  # loads none, the node runs no FRR. A flavor may name a marker besides, which its output writes
+  # loads none, the node runs no FRR. The image may name a marker besides, which its output writes
   # when the node runs BGP.
   condition = {
     ConditionPathIsDirectory = "/run/chalkos/credentials/frr";
@@ -99,32 +106,33 @@ in
 {
   imports = [ ./diagnostics.nix ];
 
-  options.chalkos.frr = {
+  options.chalknos.frr = {
     enable = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      internal = true;
-      description = "Whether the image runs FRR, which a flavor's BGP feature sets.";
+      description = "Whether the image runs FRR, as a BGP feature sets it.";
     };
     rendered = lib.mkOption {
       type = lib.types.str;
-      internal = true;
       description = "Path of the rendered frr.conf, an output's file, whose password lines of peer groups peer-<name> hold the placeholders @secret_<secret>.<key>@ that frr.service fills in.";
     };
     fallback = lib.mkOption {
       type = lib.types.path;
-      internal = true;
       description = "frr.conf of a node without a rendered one, as in maintenance mode, which runs no BGP.";
     };
     marker = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
-      internal = true;
       description = "Path of a file, an output's, without which FRR's units do not start, so a node whose config holds no BGP runs no FRR; null to start FRR on every node with config.";
+    };
+    package = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      default = frr;
+      description = "The FRR the module runs, whose vtysh asks the daemons as a member of frrvty.";
     };
     check = lib.mkOption {
       type = lib.types.str;
-      internal = true;
       readOnly = true;
       # vtysh parses the config as the daemons' commands take it, without the daemons.
       default = "${lib.getExe pkgs.chalkos.chalkos-render} check run ${frr}/bin/vtysh --dryrun --config_dir ${checkDir} -f $OUT/frr.conf";
@@ -164,9 +172,6 @@ in
           "d /var/lib/frr 0750 frr frr -"
         ];
 
-        # chalkd reads the speaker's sessions for the router and Kubernetes flavors.
-        systemd.services.chalkd.path = [ frr ];
-
         # frr.service fills the config in, and the daemons start after it: a stop or restart of
         # frr.service stops or restarts them all. It upholds them, so it starts the clients of zebra
         # again once zebra runs after a failure.
@@ -187,7 +192,7 @@ in
             "chalkos-node-addresses.target"
           ];
           unitConfig = condition;
-          # The fill and chalkos-frr-reload, which runs vtysh, run as root and write the config
+          # chalknos-frr's fill and reload, which runs vtysh, run as root and write the config
           # and vtysh's script into /run/frr, which is frr's, and vtysh talks to the daemons over
           # their sockets, which are frrvty's: both take CAP_DAC_OVERRIDE.
           serviceConfig = hardened // {
@@ -197,12 +202,12 @@ in
             RemainAfterExit = true;
             ExecStart = fill;
             # A reload loads the credentials again, so a rotated password reaches FRR without a
-            # restart. chalkos-frr-reload logs the commands it runs, without the passwords, to the
+            # restart. chalknos-frr reload logs the commands it runs, without the passwords, to the
             # journal; a config it cannot apply fails the reload, and a restart loads it whole.
             RefreshOnReload = "credentials";
             ExecReload = [
               fill
-              "${lib.getExe pkgs.chalkos.chalkos-frr-reload} -vtysh ${frr}/bin/vtysh /run/frr/frr.conf"
+              "${lib.getExe chalknos-frr} reload -vtysh ${frr}/bin/vtysh /run/frr/frr.conf"
             ];
           };
         };
