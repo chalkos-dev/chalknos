@@ -1,7 +1,8 @@
 # Runs nix flake check, which builds the image's tests, the Go tests and the lint, on every pull
-# request and every push to main, and the end-to-end checks of nix/e2e.nix, which boot VMs, on a
-# pull request whose labels name them: e2e names them all, and e2e:<check> one, such as
-# e2e:router-pair, as .github/labels.yml defines them; adding a label runs the workflow again. A
+# request and every push to main, and the checks that boot VMs on a pull request whose labels name
+# them: the end-to-end checks of nix/e2e.nix, which e2e names all of and e2e:<check> one, such as
+# e2e:router-pair, and the VM checks of nix/checks, which vm names all of and vm:<check> one, such
+# as vm:dataplane, as .github/labels.yml defines them; adding a label runs the workflow again. A
 # pull request's title, which a squash merge makes the subject of its commit on main, must be a
 # Conventional Commit, and each of its commits must carry its author's DCO sign-off. The job
 # result is the one check that branch protection requires.
@@ -38,7 +39,7 @@ jobs:
       - name: nix flake check
         run: nix flake check --print-build-logs --keep-going
 
-  # The end-to-end checks the pull request's labels name, each in a job of its own.
+  # The end-to-end and VM checks the pull request's labels name, each in a job of its own.
   e2e-checks:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -56,17 +57,21 @@ jobs:
         env:
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
-          all=$(nix eval --json .#legacyPackages.x86_64-linux.e2e --apply builtins.attrNames)
-          checks=$(jq -c --argjson labels "$LABELS" \
-            'if ($labels | any(. == "e2e")) then . else map(select(("e2e:" + .) as $l | $labels | any(. == $l))) end' \
-            <<<"$all")
+          all=$(nix eval --json .#legacyPackages.x86_64-linux \
+            --apply 'p: { e2e = builtins.attrNames p.e2e; vm = builtins.attrNames p.vmChecks; }')
+          # Each check by its attribute path: e2e.<check> for e2e and e2e:<check>, vmChecks.<check>
+          # for vm and vm:<check>.
+          checks=$(jq -c --argjson labels "$LABELS" '
+            def pick($group; $attr):
+              [.[$group][] as $n | select($labels | index([$group]) or index([$group + ":" + $n])) | "\($attr).\($n)"];
+            pick("e2e"; "e2e") + pick("vm"; "vmChecks")' <<<"$all")
           echo "checks=$checks" >>"$GITHUB_OUTPUT"
           echo "$checks"
 
   e2e:
     needs: e2e-checks
     if: needs.e2e-checks.outputs.checks != '[]'
-    name: e2e ${{ matrix.check }}
+    name: ${{ matrix.check }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -86,7 +91,7 @@ jobs:
       - name: Build ${{ matrix.check }}
         env:
           CHECK: ${{ matrix.check }}
-        run: nix build --print-build-logs --no-link ".#e2e.$CHECK"
+        run: nix build --print-build-logs --no-link ".#$CHECK"
 
   # A squash merge makes the pull request's title the subject of its commit on main.
   pr-title:

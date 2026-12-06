@@ -24,3 +24,14 @@
 - name: "e2e:router-pair"
   color: "5319e7"
   description: Runs the end-to-end check router-pair, TestRouterPair
+# The VM checks of nix/checks, which CI runs on a pull request with their label: vm runs them all,
+# and vm:<check> one.
+- name: vm
+  color: "1d76db"
+  description: Runs every VM check
+- name: "vm:frr"
+  color: "1d76db"
+  description: Runs the VM check frr, FRR's units and reload on one VM
+- name: "vm:dataplane"
+  color: "1d76db"
+  description: Runs the VM check dataplane, the firewall, VRFs, NAT64 and the status hook on one VM

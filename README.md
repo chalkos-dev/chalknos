@@ -70,11 +70,13 @@ and daemons that restart after a crash with their config.
 nix build .#router-kvm        # the router image for KVM
 nix flake check               # the image's tests, the Go tests and the lint
 nix develop -c go test ./...  # the Go tests alone
+nix build .#vmChecks.dataplane  # forwarding, VRFs, NAT64 and the status hook, one VM; needs KVM
 nix build .#e2e.router-pair   # the end-to-end test, two VMs; needs KVM
 ```
 
-A pull request runs the end-to-end checks of `nix/e2e.nix` that its labels name: `e2e` runs them
-all, and `e2e:<check>` one, such as `e2e:router-pair`.
+A pull request runs the checks that boot VMs when its labels name them: `e2e` runs every
+end-to-end check of `nix/e2e.nix` and `e2e:<check>` one, such as `e2e:router-pair`; `vm` runs
+every VM check of `nix/checks` and `vm:<check>` one, such as `vm:dataplane`.
 
 `flake.nix` pins chalkos to a commit, and `go.mod` requires the same commit. The `lint` check
 fails when they differ, so a change of the chalkos pin updates both files.

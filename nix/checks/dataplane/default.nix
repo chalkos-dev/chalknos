@@ -1,0 +1,194 @@
+# The VM check dataplane: the router's forwarding plane on one VM, with network namespaces as its
+# clients and server. The router image's own renderers render config.yaml, as the image's tests
+# render an example, and the VM runs what they rendered: networkd's units, with a VRF of its own,
+# the firewall's ruleset, which chalknos firewall load loads, and Jool's NAT64 instance, which
+# chalknos nat64 apply brings up with Jool's kernel module. The check shows:
+#   - forwarding through the zone firewall: the LAN reaches the WAN, the WAN not the LAN;
+#   - VRF separation: the tenant's client reaches the WAN only once routes leak between the VRF's
+#     table and the main one;
+#   - NAT64: an IPv6-only client reaches an IPv4 server at 64:ff9b::/96, masqueraded;
+#   - the status hook's NAT64 block, with chalknos-hooks run as chalkd runs a hook: a transient
+#     unit with chalkd's properties for hooks and the image's sandbox of the status hook.
+{
+  pkgs,
+  lib,
+  nixos,
+}:
+let
+  # The router image with a test of config.yaml, whose outputs the check runs.
+  tested = nixos.extendModules {
+    modules = [
+      {
+        chalkos.tests.dataplane = {
+          node = "r1";
+          config = ./config.yaml;
+        };
+      }
+    ];
+  };
+  outputs = "${tested.config.system.build.chalkosTestResults}/dataplane/outputs";
+  chalknos = lib.getExe (pkgs.callPackage ../../packages/chalknos.nix { });
+  status = tested.config.chalkos.hooks.status;
+  joolDir = tested.config.chalkos.outputs.jool.dir;
+  # A hook unit's properties, as chalkd's hook runner gives them: chalkos's pkg/command.Hardened,
+  # then pkg/hook/runner.Floor, then the hook's sandbox.
+  hardened = [
+    "NoNewPrivileges=yes"
+    "ProtectSystem=strict"
+    "ProtectHome=yes"
+    "ProtectProc=invisible"
+    "ProtectKernelTunables=yes"
+    "ProtectKernelModules=yes"
+    "ProtectKernelLogs=yes"
+    "ProtectControlGroups=yes"
+    "ProtectClock=yes"
+    "ProtectHostname=yes"
+    "RestrictRealtime=yes"
+    "LockPersonality=yes"
+    "MemoryDenyWriteExecute=yes"
+    "SystemCallArchitectures=native"
+    "SystemCallFilter=@system-service"
+    "SystemCallErrorNumber=EPERM"
+    "TemporaryFileSystem=/run/chalkos:ro"
+    "InaccessiblePaths=-/run/credentials"
+    "TasksMax=256"
+    "NoExecPaths=/"
+    "ExecPaths=/nix/store"
+  ];
+  floor = [
+    "PrivateTmp=yes"
+    "CapabilityBoundingSet="
+    "AmbientCapabilities="
+    "DevicePolicy=closed"
+  ];
+  value =
+    v:
+    if lib.isBool v then
+      (if v then "yes" else "no")
+    else if lib.isList v then
+      lib.concatStringsSep " " v
+    else
+      toString v;
+  sandbox = lib.mapAttrsToList (k: v: "${k}=${value v}") status.sandbox;
+  properties = lib.concatMapStringsSep " " (p: "--property=${lib.escapeShellArg p}") (
+    hardened ++ floor ++ sandbox
+  );
+  # The hook protocol's call of the status hook, as chalkd sends it on the program's stdin.
+  call = pkgs.writeText "status-call.json" (
+    builtins.toJSON {
+      apiVersion = "hook.chalkos.dev/v1";
+      method = "METHOD_RUN";
+      callId = "dataplane";
+      self = "r1";
+      run = {
+        hook = "status";
+        args = { };
+        attempt = 1;
+      };
+    }
+  );
+  runHook = pkgs.writeShellScript "run-status-hook" ''
+    systemd-run --pipe --wait --quiet --collect ${properties} -- \
+      ${lib.escapeShellArgs status.program} <${call}
+  '';
+in
+pkgs.testers.runNixOSTest {
+  name = "chalknos-dataplane";
+  nodes.machine =
+    { config, ... }:
+    {
+      virtualisation.memorySize = 512;
+      boot.extraModulePackages = [ config.boot.kernelPackages.jool ];
+      boot.kernelModules = [
+        "jool"
+        "vrf"
+      ];
+      boot.kernel.sysctl = {
+        "net.ipv4.ip_forward" = 1;
+        "net.ipv6.conf.all.forwarding" = 1;
+      };
+      # networkd runs the rendered units alone; the test driver's own interface stays as it is.
+      systemd.network.enable = true;
+      networking.useDHCP = false;
+      networking.firewall.enable = false;
+      # The status hook's sandbox asks for FRR's group, which the router image has and this VM not.
+      users.groups.frrvty = { };
+      environment.systemPackages = [
+        pkgs.nftables
+        pkgs.iproute2
+        pkgs.jool-cli
+        pkgs.socat
+        pkgs.util-linux
+        pkgs.procps
+        pkgs.jq
+      ];
+    };
+  testScript = ''
+    import json
+
+    machine.wait_for_unit("multi-user.target")
+    machine.wait_for_unit("systemd-networkd.service")
+
+    def client(ns, link, address, gateway, family="-4"):
+        machine.succeed(
+            f"ip netns add {ns}",
+            f"ip link add {link} type veth peer name eth0 netns {ns}",
+            f"ip -n {ns} link set lo up",
+            f"ip -n {ns} link set eth0 up",
+            f"ip -n {ns} addr add {address} dev eth0 nodad",
+            f"ip -n {ns} {family} route add default via {gateway}",
+        )
+
+    def connects(ns, target):
+        return machine.execute(f"ip netns exec {ns} timeout 5 socat -u /dev/null TCP:{target}")[0] == 0
+
+    # The clients and the server, each in a namespace of its own behind a link of the router.
+    client("lan", "lan0", "192.0.2.2/24", "192.0.2.1")
+    client("wan", "wan0", "203.0.113.2/24", "203.0.113.1")
+    client("tenant", "ten0", "198.51.100.2/24", "198.51.100.1")
+    client("v6", "v6c0", "2001:db8:64::2/64", "2001:db8:64::1", "-6")
+    machine.succeed("ip netns exec wan socat -u TCP-LISTEN:8080,fork,reuseaddr /dev/null >/dev/null 2>&1 &")
+    machine.succeed("ip netns exec lan socat -u TCP-LISTEN:8080,fork,reuseaddr /dev/null >/dev/null 2>&1 &")
+    machine.wait_until_succeeds("ip netns exec wan ss -ltn | grep -q :8080")
+
+    with subtest("the rendered units, ruleset and NAT64"):
+        machine.succeed(
+            "mkdir -p /run/systemd/network && cp ${outputs}/networkd/* /run/systemd/network/",
+            "networkctl reload",
+            "${chalknos} firewall load ${outputs}/router-nftables/ruleset.nft ${outputs}/router-nftables/ruleset.nft",
+            "mkdir -p ${joolDir} && cp ${outputs}/jool/* ${joolDir}/",
+        )
+        machine.wait_until_succeeds("ip -br addr show wan0 | grep -q 203.0.113.1")
+        machine.wait_until_succeeds("ip -br addr show v6c0 | grep -q 2001:db8:64::1")
+        machine.wait_until_succeeds("ip -d link show ten0 | grep -q 'vrf_slave'")
+        machine.succeed("PATH=${pkgs.jool-cli}/bin:$PATH ${chalknos} nat64 apply ${joolDir}")
+
+    with subtest("forwarding through the zone firewall"):
+        assert connects("lan", "203.0.113.2:8080"), "the LAN does not reach the WAN"
+        assert not connects("wan", "192.0.2.2:8080"), "the WAN reaches the LAN"
+
+    with subtest("VRF separation"):
+        # The VRF's table ends in unreachable defaults: the tenant reaches nothing of the main table.
+        assert not connects("tenant", "203.0.113.2:8080"), "the tenant reaches the WAN without a leak"
+        machine.succeed(
+            "ip route add 203.0.113.0/24 dev wan0 table 100",
+            "ip route add 198.51.100.0/24 dev ten0",
+        )
+        assert connects("tenant", "203.0.113.2:8080"), "the tenant does not reach the WAN through the leak"
+
+    with subtest("NAT64 from an IPv6 client to an IPv4 server"):
+        machine.wait_until_succeeds("ip netns exec v6 timeout 5 socat -u /dev/null 'TCP:[64:ff9b::203.0.113.2]:8080'")
+        # Jool's sessions, as the diagnostic shows them in the instance's namespace.
+        sessions = machine.succeed("ip netns exec nat64-edge ${chalknos} diag nat64-sessions ${pkgs.jool-cli}/bin/jool edge")
+        assert "203.0.113.2" in sessions, sessions
+
+    with subtest("the status hook's NAT64 block"):
+        # FRR runs on no VM here: the BGP block is unknown, the NAT64 block holds the session above.
+        out = machine.succeed("${runHook}")
+        blocks = json.loads(out)["run"]["facts"]["blocks"]
+        nat64 = [b for b in blocks if b["line"] == "nat64:"]
+        assert nat64, out
+        rows = nat64[0]["table"]["rows"]
+        assert rows[0][0] == "edge" and int(rows[0][1]) >= 1, out
+  '';
+}
