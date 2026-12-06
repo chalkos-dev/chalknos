@@ -33,3 +33,8 @@ nix develop -c go test ./...  # the Go tests alone
 `flake.nix` pins chalkos to a commit, and `go.mod` requires the same commit. The `lint` check
 fails when they differ, so a change of the chalkos pin updates both files.
 
+
+## Licence
+
+chalknos is licensed under the [Apache License 2.0](LICENSE). Its images also contain third-party
+software, each component under its own licence; [NOTICE](NOTICE) says where to get their source.
