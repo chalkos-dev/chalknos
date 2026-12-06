@@ -111,8 +111,10 @@ pkgs.testers.runNixOSTest {
       systemd.network.enable = true;
       networking.useDHCP = false;
       networking.firewall.enable = false;
-      # The status hook's sandbox asks for FRR's group, which the router image has and this VM not.
+      # The status hook's sandbox asks for FRR's and Kea's groups, which the router image has and
+      # this VM not.
       users.groups.frrvty = { };
+      users.groups.kea = { };
       environment.systemPackages = [
         pkgs.nftables
         pkgs.iproute2

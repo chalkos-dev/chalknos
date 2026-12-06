@@ -16,7 +16,9 @@
         "-nsenter",
         "<store>/bin/nsenter",
         "-nat64-dir",
-        "/run/chalkos/outputs/jool"
+        "/run/chalkos/outputs/jool",
+        "-kea-dir",
+        "/run/chalkos/outputs/kea"
       ],
       "role": "operator",
       "sandbox": {
@@ -88,7 +90,9 @@
         "-nsenter",
         "<store>/bin/nsenter",
         "-nat64-dir",
-        "/run/chalkos/outputs/jool"
+        "/run/chalkos/outputs/jool",
+        "-kea-dir",
+        "/run/chalkos/outputs/kea"
       ],
       "role": "operator",
       "sandbox": {
@@ -160,7 +164,9 @@
         "-nsenter",
         "<store>/bin/nsenter",
         "-nat64-dir",
-        "/run/chalkos/outputs/jool"
+        "/run/chalkos/outputs/jool",
+        "-kea-dir",
+        "/run/chalkos/outputs/kea"
       ],
       "role": "reader",
       "sandbox": {
@@ -280,7 +286,9 @@
         "-nsenter",
         "<store>/bin/nsenter",
         "-nat64-dir",
-        "/run/chalkos/outputs/jool"
+        "/run/chalkos/outputs/jool",
+        "-kea-dir",
+        "/run/chalkos/outputs/kea"
       ],
       "role": "reader",
       "sandbox": {
@@ -361,7 +369,9 @@
         "-nsenter",
         "<store>/bin/nsenter",
         "-nat64-dir",
-        "/run/chalkos/outputs/jool"
+        "/run/chalkos/outputs/jool",
+        "-kea-dir",
+        "/run/chalkos/outputs/kea"
       ],
       "role": "reader",
       "sandbox": {
@@ -473,7 +483,9 @@
         "-nsenter",
         "<store>/bin/nsenter",
         "-nat64-dir",
-        "/run/chalkos/outputs/jool"
+        "/run/chalkos/outputs/jool",
+        "-kea-dir",
+        "/run/chalkos/outputs/kea"
       ],
       "role": "reader",
       "sandbox": {
@@ -542,12 +554,15 @@
         "-nsenter",
         "<store>/bin/nsenter",
         "-nat64-dir",
-        "/run/chalkos/outputs/jool"
+        "/run/chalkos/outputs/jool",
+        "-kea-dir",
+        "/run/chalkos/outputs/kea"
       ],
       "role": "reader",
       "sandbox": {
         "BindReadOnlyPaths": [
-          "-/run/chalkos/outputs/jool"
+          "-/run/chalkos/outputs/jool",
+          "-/run/chalkos/outputs/kea"
         ],
         "CapabilityBoundingSet": [
           "CAP_SYS_ADMIN",
@@ -580,7 +595,8 @@
         "RestrictRealtime": true,
         "RestrictSUIDSGID": true,
         "SupplementaryGroups": [
-          "frrvty"
+          "frrvty",
+          "kea"
         ],
         "SystemCallArchitectures": "native",
         "SystemCallFilter": [

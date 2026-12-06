@@ -1,8 +1,10 @@
-package router
+package dhcp
 
 import (
 	"encoding/json"
 	"math"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -54,21 +56,12 @@ func TestParseKeaSubnets(t *testing.T) {
 	}
 }
 
-// The links of a DHCPv4 and of a DHCPv6 config and of one that lists none, and no links of a
-// config of no JSON or without its list of interfaces.
-func TestParseKeaInterfaces(t *testing.T) {
-	for data, want := range map[string][]string{
-		`{"Dhcp4": {"interfaces-config": {"interfaces": ["lan0", "vlan20"]}}}`: {"lan0", "vlan20"},
-		`{"Dhcp6": {"interfaces-config": {"interfaces": ["vlan31"]}}}`:         {"vlan31"},
-		`{"Dhcp4": {"interfaces-config": {"interfaces": []}}}`:                 {},
-	} {
-		if got, err := ParseKeaInterfaces([]byte(data)); err != nil || !reflect.DeepEqual(got, want) {
-			t.Errorf("ParseKeaInterfaces(%s) = %v, %v, want %v", data, got, err, want)
-		}
+// readTestdata reads the file of testdata.
+func readTestdata(t *testing.T, file string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", file))
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, data := range []string{"{", `{}`, `{"Dhcp4": {}}`, `{"Dhcp4": {"interfaces-config": {}}}`, `{"Dhcp6": {"interfaces-config": {"interfaces": null}}}`} {
-		if got, err := ParseKeaInterfaces([]byte(data)); err == nil {
-			t.Errorf("ParseKeaInterfaces(%s) = %v, want an error", data, got)
-		}
-	}
+	return data
 }
