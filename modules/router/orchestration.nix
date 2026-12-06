@@ -5,8 +5,10 @@
 # while the sessions stay up. Once it boots, it is ready when its sessions are up again, and the
 # shutdown it announced, which the reboot cleared, is ended in any case, also after a run stopped
 # before the reboot. The cluster is healthy while every router's sessions are up. A router's boot
-# is healthy whatever its sessions: one whose sessions stay down keeps its new image, and the run
-# pauses at its ready gate.
+# is healthy whatever its sessions: one whose sessions stay down for the ready phase's 5m keeps its
+# new image and stays held, and the run pauses at its ready gate, with the routing hook's answer,
+# until the sessions come up and the cluster's health settles; a pause longer than --max-pause
+# stops the run there, for --resume.
 {
   chalkosLib,
   config,
@@ -58,7 +60,13 @@ in
             for = "15m";
           };
         };
-        ready.gates = [ (hooks.routing.on on.target { }) ];
+        # Sessions that stay down past the timeout, as with a dead upstream, pause the run at the
+        # ready gate, holding the router on its new image, rather than failing it.
+        ready = {
+          gates = [ (hooks.routing.on on.target { }) ];
+          timeout = "5m";
+          onTimeout = "pause";
+        };
         afterReboot.actions = [ (hooks.bgp-restore.on on.target { completion = true; }) ];
       };
     };

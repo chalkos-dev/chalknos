@@ -11,5 +11,20 @@ r1: rebooting into router-2
 r1: ready gate routing on r1: RETRY 5s "sessions down"
 r1: routing on r1 answered RETRY 5s: sessions down
 r1: expected degradation: facts.peers.all(p, p.established), 10s of 15m
-r1: unreachable: deadline_exceeded: context deadline exceeded
-run Failed: r1: waiting for router-2 to be found healthy: r1: routing on r1 answered RETRY 5s: sessions down; it stays held by its flavor; run the command again to wait for it and release it
+run: paused: GateTimeout at a safe point (at r1's ready gate); resumes 30s after the cluster is healthy
+cluster: settle 30s: OK
+run: resumed
+r1: routing on r1 answered RETRY 5s: sessions down
+run: paused: GateTimeout at a safe point (at r1's ready gate); resumes 30s after the cluster is healthy
+cluster: settle 30s: OK
+run: resumed
+r1: routing on r1 answered RETRY 5s: sessions down
+run: paused: GateTimeout at a safe point (at r1's ready gate); resumes 30s after the cluster is healthy
+cluster: settle 30s: OK
+run: resumed
+r1: routing on r1 answered RETRY 5s: sessions down
+run: paused: GateTimeout at a safe point (at r1's ready gate); resumes 30s after the cluster is healthy
+cluster: settle 30s: OK
+run: resumed
+r1: routing on r1 answered RETRY 5s: sessions down
+run Paused (GateTimeout): paused edge-20000101-1 at r1's ready gate: RETRY "sessions down"
