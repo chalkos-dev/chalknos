@@ -29,6 +29,7 @@ in
     ./bgp
     ../frr
     ./diagnostics.nix
+    ./hooks.nix
   ];
 
   _module.args = { inherit chalknos routerTypes; };

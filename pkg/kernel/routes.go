@@ -1,4 +1,4 @@
-package router
+package kernel
 
 import (
 	"cmp"
@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // tables are the routing tables the kernel names, by name.
@@ -86,8 +87,8 @@ func NewFilter(prefix, protocol, table string) (Filter, error) {
 	return f, nil
 }
 
-// within reports whether the address range d lies within the filter's prefix.
-func (f Filter) within(d string) bool {
+// Within reports whether the address range d lies within the filter's prefix.
+func (f Filter) Within(d string) bool {
 	if !f.prefix.IsValid() {
 		return true
 	}
@@ -97,7 +98,7 @@ func (f Filter) within(d string) bool {
 
 // Keeps reports whether the filter keeps the kernel route.
 func (f Filter) Keeps(r *KernelRoute) bool {
-	return (f.allTables || r.Table == f.table) && (f.protocol == "" || r.Protocol == f.protocol) && f.within(r.Destination)
+	return (f.allTables || r.Table == f.table) && (f.protocol == "" || r.Protocol == f.protocol) && f.Within(r.Destination)
 }
 
 // Kernel keeps the kernel routes the filter keeps.
@@ -131,17 +132,6 @@ func (f Filter) WantsBGP() bool {
 	return f.protocol == "" || f.protocol == "bgp"
 }
 
-// BGP keeps the BGP paths within the filter's prefix.
-func (f Filter) BGP(routes []*BGPRoute) []*BGPRoute {
-	var kept []*BGPRoute
-	for _, r := range routes {
-		if f.within(r.Prefix) {
-			kept = append(kept, r)
-		}
-	}
-	return kept
-}
-
 // sortKernel orders kernel routes by table, family, destination and metric.
 func sortKernel(routes []*KernelRoute) {
 	slices.SortStableFunc(routes, func(a, b *KernelRoute) int {
@@ -153,4 +143,18 @@ func sortKernel(routes []*KernelRoute) {
 		}
 		return cmp.Compare(a.Metric, b.Metric)
 	})
+}
+
+// comparePrefixes orders address ranges by family, address and length, and other strings after
+// them.
+func comparePrefixes(a, b string) int {
+	pa, errA := netip.ParsePrefix(a)
+	pb, errB := netip.ParsePrefix(b)
+	switch {
+	case errA != nil || errB != nil:
+		return strings.Compare(a, b)
+	case pa.Addr() != pb.Addr():
+		return pa.Addr().Compare(pb.Addr())
+	}
+	return pa.Bits() - pb.Bits()
 }

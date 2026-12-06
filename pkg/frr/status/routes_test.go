@@ -1,22 +1,11 @@
-package router
+package status
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
-
-func readTestdata(t *testing.T, name string) []byte {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", name))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return data
-}
 
 // The selected paths of show bgp ipv6 unicast detail json, recorded from FRR 10.7 on an inner
 // router behind a fabric edge: the default route over both sessions, the best first, with its

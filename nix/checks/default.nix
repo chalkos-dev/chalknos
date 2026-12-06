@@ -4,8 +4,36 @@
   pkgs,
   chalknos,
   outPath,
+  orchestration,
 }:
+let
+  # A hook table or descriptor as the goldens hold it: store paths, which change with every build,
+  # as <store>.
+  normalize = ''walk(if type == "string" then gsub("/nix/store/[a-z0-9]{32}-[^/]*"; "<store>") else . end)'';
+in
 {
+  # The router image's hook table and orchestration descriptor, as chalkd and chalkctl read them,
+  # against their golden files; regenerate them with
+  # nix build .#checks.x86_64-linux.hooks 2>&1 | less, or with the jq of the check.
+  hooks =
+    pkgs.runCommand "chalknos-hooks-golden"
+      {
+        nativeBuildInputs = [
+          pkgs.jq
+          pkgs.diffutils
+        ];
+      }
+      ''
+        for f in hooks orchestration; do
+          jq -S '${normalize}' ${orchestration}/$f.json >$f.json
+          diff -u ${outPath}/modules/router/tests/$f.json $f.json || {
+            echo "error: the image's $f.json differs from modules/router/tests/$f.json" >&2
+            exit 1
+          }
+        done
+        touch $out
+      '';
+
   go-test = chalknos.overrideAttrs {
     pname = "chalknos-go-test";
     buildPhase = ''
