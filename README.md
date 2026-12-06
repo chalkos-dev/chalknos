@@ -38,3 +38,11 @@ fails when they differ, so a change of the chalkos pin updates both files.
 
 chalknos is licensed under the [Apache License 2.0](LICENSE). Its images also contain third-party
 software, each component under its own licence; [NOTICE](NOTICE) says where to get their source.
+
+## Releases
+
+release-please cuts the releases from the Conventional Commits on main. On each push to main, the
+`release` workflow opens or updates a draft release pull request with the next version and its
+changelog. A maintainer marks it ready for review and merges it, and release-please then tags the
+release, `vX.Y.Z`, and creates its GitHub release. `version.nix` holds the version, which
+release-please sets. Publishing images and assets with a release is not set up yet.
