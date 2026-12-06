@@ -137,7 +137,9 @@
           "hook": "routing",
           "on": "target"
         }
-      ]
+      ],
+      "onTimeout": "pause",
+      "timeout": "5m0s"
     }
   },
   "roles": {

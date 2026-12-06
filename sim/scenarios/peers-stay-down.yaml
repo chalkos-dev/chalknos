@@ -1,6 +1,7 @@
 # r1's sessions stay down after its reboot, as with a dead upstream: its boot is healthy all the
-# same, so it keeps the new image and is not rolled back, and the run ends at its ready gate,
-# holding r1, before r2's turn.
+# same, so it keeps the new image and is not rolled back. Its ready gate outlasts the ready
+# phase's 5m and pauses the run there, holding r1, with the routing hook's answer, until
+# --max-pause stops it Paused before r2's turn.
 apiVersion: sim.chalkos.dev/v1alpha1
 kind: Scenario
 name: peers-stay-down
@@ -11,7 +12,7 @@ clusters:
     nodes: [{name: r1}, {name: r2}]
 images: [{name: router-2}]
 runs:
-  - {name: upgrade, cluster: edge, kind: upgrade, image: router-2}
+  - {name: upgrade, cluster: edge, kind: upgrade, image: router-2, flags: {maxPause: 20m}}
 hooks:
   - {hook: routing, on: r1, answers: [RETRY 5s sessions down]}
 golden: peers-stay-down.golden
@@ -19,5 +20,8 @@ expect:
   - rebooted: [r1]
   - notRebooted: [r2]
   - notCalled: {hook: bgp-shutdown, on: r2}
-  - trail: {run: upgrade, has: ["r1: rebooting into router-2", "r1: ready gate routing on r1: RETRY 5s", "run Failed: r1: waiting for router-2 to be found healthy"]}
-  - run: {name: upgrade, state: Failed}
+  - trail: {run: upgrade, has: ["r1: rebooting into router-2", "r1: ready gate routing on r1: RETRY 5s", "run: paused: GateTimeout at a safe point (at r1's ready gate)"]}
+  - run: {name: upgrade, state: Paused, reason: GateTimeout}
+  - record: {run: upgrade, path: health.result, is: RETRY}
+  - record: {run: upgrade, path: health.message, is: sessions down}
+  - record: {run: upgrade, path: "plan[0].nodes.r1.held", is: true}
