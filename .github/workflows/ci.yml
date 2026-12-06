@@ -1,0 +1,98 @@
+# Runs nix flake check, which builds the image's tests, the Go tests and the lint, on every pull
+# request and every push to main. A pull request's title, which a squash merge makes the subject of
+# its commit on main, must be a Conventional Commit, and each of its commits must carry its
+# author's DCO sign-off. The job result is the one check that branch protection requires.
+name: ci
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  push:
+    branches: [main]
+
+# A pull request's newer run cancels its older one; every commit on main runs to its end.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The image's tests build parts of a NixOS system, more than the runner's free disk holds.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost
+          df -h /
+      - uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32.0.0
+      # A Cachix cache once the repository names it in the variable CACHIX_NAME: every run reads
+      # it, and a push to main writes to it with the secret CACHIX_AUTH_TOKEN.
+      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        if: vars.CACHIX_NAME != ''
+        with:
+          name: ${{ vars.CACHIX_NAME }}
+          authToken: ${{ github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
+          skipPush: ${{ github.ref != 'refs/heads/main' }}
+      - name: nix flake check
+        run: nix flake check --print-build-logs --keep-going
+
+  # A squash merge makes the pull request's title the subject of its commit on main.
+  pr-title:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Check the title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: .github/scripts/pr-title.sh "$TITLE"
+
+  # Each commit of a pull request carries a Signed-off-by trailer of its author, which certifies
+  # the Developer Certificate of Origin; Renovate's commits need none.
+  dco:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check the sign-offs
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: .github/scripts/dco.sh "$BASE" "$HEAD"
+
+  # The jobs of pull requests alone pass on a push when skipped.
+  result:
+    needs: [check, pr-title, dco]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every check passed
+        env:
+          EVENT: ${{ github.event_name }}
+          CHECK: ${{ needs.check.result }}
+          PR_TITLE: ${{ needs.pr-title.result }}
+          DCO: ${{ needs.dco.result }}
+        run: |
+          echo "checks: $CHECK, title: $PR_TITLE, sign-offs: $DCO"
+          passed() { [ "$1" = success ] || { [ "$EVENT" != pull_request ] && [ "$1" = skipped ]; }; }
+          [ "$CHECK" = success ] && passed "$PR_TITLE" && passed "$DCO"
