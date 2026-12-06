@@ -5,7 +5,27 @@
       "router"
     ]
   },
+  "facts": {
+    "hook": "facts"
+  },
   "flavor": "router",
+  "health": {
+    "cluster": [
+      {
+        "hook": "facts",
+        "on": {
+          "each": "role.member"
+        }
+      }
+    ],
+    "expect": "facts.peers.all(p, p.established)",
+    "node": [
+      {
+        "hook": "routing"
+      }
+    ],
+    "settle": "30s"
+  },
   "operations": {
     "routes": {
       "args": {
@@ -70,6 +90,63 @@
         }
       ]
     }
+  },
+  "order": [
+    {
+      "maxParallel": 1,
+      "select": "role.member"
+    }
+  ],
+  "phases": {
+    "afterReboot": {
+      "actions": [
+        {
+          "completion": true,
+          "hook": "bgp-restore",
+          "on": "target"
+        }
+      ]
+    },
+    "beforeReboot": {
+      "actions": [
+        {
+          "hook": "bgp-shutdown",
+          "on": "target"
+        }
+      ],
+      "expectDegraded": {
+        "for": "15m0s",
+        "when": "true"
+      },
+      "gates": [
+        {
+          "args": {
+            "away": "target.name"
+          },
+          "disruptive": {
+            "reason": "\"no other router carries the routes while \" + target.name + \" reboots\"",
+            "when": "cluster.nodes.filter(n, n.role.member).size() < 2"
+          },
+          "hook": "peer-carries",
+          "on": {
+            "anyOf": "role.member && node.name != target.name"
+          }
+        }
+      ],
+      "onTimeout": "pause",
+      "timeout": "5m0s"
+    },
+    "ready": {
+      "gates": [
+        {
+          "hook": "routing",
+          "on": "target"
+        }
+      ]
+    }
+  },
+  "roles": {
+    "member": "true"
   },
   "status": {
     "hook": "status"

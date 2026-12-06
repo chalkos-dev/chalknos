@@ -1,13 +1,18 @@
 // Package hooks holds the router flavor's hooks, which cmd/chalknos-hooks serves: the router's
-// facts, its status in the display schema, its routes, and whether its BGP sessions are up. They
-// read FRR through vtysh and the kernel through netlink, as the router's daemons hold the state,
-// with no service of the flavor's own in between.
+// facts, its status in the display schema, its routes, whether its BGP sessions are up, whether it
+// carries the routes while another router reboots, and the graceful shutdown of its BGP sessions
+// around its own reboot. They read FRR through vtysh and the kernel through netlink, as the
+// router's daemons hold the state, with no service of the flavor's own in between.
 package hooks
 
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,7 +34,15 @@ type Options struct {
 	// KernelRoutes lists the kernel's routes the filter keeps, at most limit of them; nil reads
 	// them through netlink.
 	KernelRoutes func(f kernel.Filter, limit int) ([]*kernel.KernelRoute, error)
+	// Systemctl is systemd's systemctl, which reloads frr.service.
+	Systemctl string
+	// Marker is the file whose presence has chalknos-frr fill announce a graceful shutdown;
+	// DefaultMarker when empty.
+	Marker string
 }
+
+// DefaultMarker is the marker of a graceful shutdown, in /run, which a reboot clears.
+const DefaultMarker = "/run/chalknos/bgp-shutdown"
 
 // Hooks are the router's hooks.
 type Hooks struct{ o Options }
@@ -39,6 +52,7 @@ func New(o Options) *Hooks {
 	if o.KernelRoutes == nil {
 		o.KernelRoutes = kernel.KernelRoutes
 	}
+	o.Marker = cmp.Or(o.Marker, DefaultMarker)
 	return &Hooks{o: o}
 }
 
@@ -46,6 +60,9 @@ func New(o Options) *Hooks {
 const (
 	// PeerDown: a BGP session is not established.
 	PeerDown = "PEER_DOWN"
+	// ShutDown: the router announces a graceful shutdown of its own, so it carries no routes for
+	// another router.
+	ShutDown = "SHUT_DOWN"
 	// BadArgs: the arguments ask for what the router does not have.
 	BadArgs = "BAD_ARGS"
 )
@@ -59,7 +76,10 @@ func (h *Hooks) Handlers() []hook.Handler {
 		hook.Read("facts", h.Facts),
 		hook.Read("status", h.Status),
 		hook.Read("routes", h.Routes, hook.Reasons(BadArgs)),
-		hook.Read("routing", h.Routing, hook.Reasons(PeerDown)),
+		hook.Read("routing", h.Routing),
+		hook.Read("peer-carries", h.PeerCarries, hook.Reasons(PeerDown, ShutDown)),
+		hook.Write("bgp-shutdown", h.Shutdown),
+		hook.Write("bgp-restore", h.Restore),
 	}
 }
 
@@ -75,12 +95,15 @@ func (h *Hooks) peers(ctx context.Context) ([]*status.Peer, error) {
 type Facts struct {
 	// BGP tells whether the image runs FRR.
 	BGP bool `json:"bgp"`
+	// Shutdown tells whether the router announces a graceful shutdown, as before its reboot.
+	Shutdown bool `json:"shutdown"`
 	// Peers are the BGP sessions.
 	Peers []PeerFact `json:"peers"`
 }
 
-// PeerFact is a BGP session as the facts give it.
+// PeerFact is a BGP session as the facts give it, with the router it is a session of.
 type PeerFact struct {
+	Node        string `json:"node"`
 	VRF         string `json:"vrf"`
 	Name        string `json:"name"`
 	Neighbor    string `json:"neighbor"`
@@ -89,14 +112,18 @@ type PeerFact struct {
 }
 
 // Facts reads the router's BGP sessions. While FRR does not answer, it answers RETRY.
-func (h *Hooks) Facts(ctx context.Context, _ hook.Call, _ hook.None) hook.Result[Facts] {
+func (h *Hooks) Facts(ctx context.Context, c hook.Call, _ hook.None) hook.Result[Facts] {
 	peers, err := h.peers(ctx)
 	if err != nil {
 		return hook.Retry[Facts](retryAfter, "FRR did not answer: %v", err)
 	}
-	f := Facts{BGP: h.o.Vtysh != "", Peers: []PeerFact{}}
+	shutdown, err := h.shutdown()
+	if err != nil {
+		return hook.Retry[Facts](retryAfter, "%v", err)
+	}
+	f := Facts{BGP: h.o.Vtysh != "", Shutdown: shutdown, Peers: []PeerFact{}}
 	for _, p := range peers {
-		f.Peers = append(f.Peers, PeerFact{VRF: p.VRF, Name: p.Name, Neighbor: p.Neighbor, State: p.State, Established: p.State == "Established"})
+		f.Peers = append(f.Peers, PeerFact{Node: c.Self, VRF: p.VRF, Name: p.Name, Neighbor: p.Neighbor, State: p.State, Established: p.State == "Established"})
 	}
 	return hook.OK(f, "%d BGP sessions, %d established", len(f.Peers), established(peers))
 }
@@ -250,23 +277,122 @@ func nextHop(h *kernel.NextHop) string {
 	return s
 }
 
-// Routing answers OK while every BGP session of a named neighbour is established, and DENIED
-// PEER_DOWN with those that are not. A router without FRR or sessions routes as its kernel does,
-// and passes.
+// sessionsWait is how long a caller waits before asking again while a session comes up.
+const sessionsWait = 5 * time.Second
+
+// down are the sessions of peers that are not established, as "name (neighbor) state", sorted.
+func down(peers []*status.Peer) []string {
+	var out []string
+	for _, p := range peers {
+		if p.State != "Established" {
+			out = append(out, fmt.Sprintf("%s (%s) %s", p.Name, p.Neighbor, p.State))
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Routing answers OK once every BGP session is established, and RETRY while one is not, as after
+// a boot until the sessions come up: a boot's health check and a run's ready gate wait for it. A
+// router without FRR or sessions routes as its kernel does, and passes.
 func (h *Hooks) Routing(ctx context.Context, _ hook.Call, _ hook.None) hook.Result[hook.None] {
 	peers, err := h.peers(ctx)
 	if err != nil {
 		return hook.Retry[hook.None](retryAfter, "FRR did not answer: %v", err)
 	}
-	var down []string
-	for _, p := range peers {
-		if p.State != "Established" {
-			down = append(down, fmt.Sprintf("%s (%s) %s", p.Name, p.Neighbor, p.State))
-		}
-	}
-	slices.Sort(down)
-	if len(down) > 0 {
-		return hook.Denied[hook.None](PeerDown, "BGP sessions not established: %s", strings.Join(down, ", "))
+	if d := down(peers); len(d) > 0 {
+		return hook.Retry[hook.None](sessionsWait, "BGP sessions not established: %s", strings.Join(d, ", "))
 	}
 	return hook.OK(hook.None{}, "%d BGP sessions established", len(peers))
+}
+
+// PeerCarriesArgs name the router that is to reboot.
+type PeerCarriesArgs struct {
+	Away string `json:"away"`
+}
+
+// PeerCarries answers, on another router than away, whether it carries the routes while away
+// reboots: OK while every session of its own is established and it announces no graceful shutdown
+// of its own; DENIED PEER_DOWN or SHUT_DOWN otherwise, which a gate asks again until its timeout.
+func (h *Hooks) PeerCarries(ctx context.Context, c hook.Call, a PeerCarriesArgs) hook.Result[hook.None] {
+	if h.o.Vtysh == "" {
+		return hook.OK(hook.None{}, "%s runs no BGP", c.Self)
+	}
+	shutdown, err := h.shutdown()
+	if err != nil {
+		return hook.Retry[hook.None](retryAfter, "%v", err)
+	}
+	if shutdown {
+		return hook.Denied[hook.None](ShutDown, "%s announces a graceful shutdown of its own, so it carries no routes while %s reboots", c.Self, a.Away)
+	}
+	peers, err := h.peers(ctx)
+	if err != nil {
+		return hook.Retry[hook.None](retryAfter, "FRR did not answer: %v", err)
+	}
+	if d := down(peers); len(d) > 0 {
+		return hook.Denied[hook.None](PeerDown, "%s cannot carry the routes while %s reboots: BGP sessions not established: %s", c.Self, a.Away, strings.Join(d, ", "))
+	}
+	received := uint32(0)
+	for _, p := range peers {
+		received += p.PrefixesReceived
+	}
+	return hook.OK(hook.None{}, "%s carries the routes: %d BGP sessions established, %d prefixes received", c.Self, len(peers), received)
+}
+
+// shutdown reports whether the marker of a graceful shutdown exists.
+func (h *Hooks) shutdown() (bool, error) {
+	_, err := os.Stat(h.o.Marker)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	}
+	return false, err
+}
+
+// reload reloads frr.service, whose fill reads the marker.
+func (h *Hooks) reload(ctx context.Context) error {
+	_, err := h.o.Run.Exec(ctx, tool.Cmd{Name: h.o.Systemctl, Args: []string{"reload", "frr.service"}})
+	return err
+}
+
+// Shutdown announces a graceful shutdown of the router's BGP sessions (RFC 8326) before it
+// reboots: it writes the marker and reloads frr.service, whose fill adds bgp graceful-shutdown to
+// each instance, so its peers prefer other paths while the sessions stay up. The marker lives in
+// /run, which the reboot clears. A router without FRR has nothing to shut down.
+func (h *Hooks) Shutdown(ctx context.Context, c hook.Call, _ hook.None) hook.Result[hook.None] {
+	if h.o.Vtysh == "" {
+		return hook.OK(hook.None{}, "%s runs no BGP", c.Self)
+	}
+	if err := os.MkdirAll(filepath.Dir(h.o.Marker), 0o755); err != nil {
+		return hook.Retry[hook.None](retryAfter, "%v", err)
+	}
+	if err := os.WriteFile(h.o.Marker, nil, 0o644); err != nil {
+		return hook.Retry[hook.None](retryAfter, "%v", err)
+	}
+	if err := h.reload(ctx); err != nil {
+		return hook.Retry[hook.None](retryAfter, "reload frr.service: %v", err)
+	}
+	return hook.OK(hook.None{}, "%s announces a graceful shutdown of its BGP sessions", c.Self)
+}
+
+// Restore ends a graceful shutdown that Shutdown announced and no reboot cleared, as after a run
+// stopped before the reboot: it removes the marker and reloads frr.service. Without the marker it
+// changes nothing.
+func (h *Hooks) Restore(ctx context.Context, c hook.Call, _ hook.None) hook.Result[hook.None] {
+	shutdown, err := h.shutdown()
+	if err != nil {
+		return hook.Retry[hook.None](retryAfter, "%v", err)
+	}
+	if !shutdown {
+		return hook.OK(hook.None{}, "%s announces no graceful shutdown", c.Self)
+	}
+	if err := os.Remove(h.o.Marker); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return hook.Retry[hook.None](retryAfter, "%v", err)
+	}
+	if err := h.reload(ctx); err != nil {
+		return hook.Retry[hook.None](retryAfter, "reload frr.service: %v", err)
+	}
+	return hook.OK(hook.None{}, "%s ends its graceful shutdown", c.Self)
 }

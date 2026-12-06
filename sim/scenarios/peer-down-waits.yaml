@@ -1,0 +1,20 @@
+# r2's own sessions are down when r1 is to reboot: its peer-carries gate denies, and r1 waits
+# without a shutdown until r2 carries the routes again.
+apiVersion: sim.chalkos.dev/v1alpha1
+kind: Scenario
+name: peer-down-waits
+model: ../model.yaml
+clusters:
+  - name: edge
+    config: router.yaml
+    nodes: [{name: r1}, {name: r2}]
+images: [{name: router-2}]
+runs:
+  - {name: upgrade, cluster: edge, kind: upgrade, image: router-2}
+hooks:
+  - {hook: peer-carries, on: r2, answers: [DENIED PEER_DOWN, DENIED PEER_DOWN, OK]}
+golden: peer-down-waits.golden
+expect:
+  - called: {hook: peer-carries, on: r2, result: DENIED, times: 2}
+  - order: ["hook peer-carries on r2: OK", hook bgp-shutdown on r1, reboot r1]
+  - run: {name: upgrade, state: Succeeded}

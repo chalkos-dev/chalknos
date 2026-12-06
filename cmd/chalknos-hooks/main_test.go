@@ -18,7 +18,7 @@ func TestMain(m *testing.M) {
 
 // The program keeps the hook protocol: its description, its answers to each hook, and its
 // handling of bad requests and deadlines. Without -vtysh, as on an image without FRR, its hooks
-// read the kernel alone.
+// read the kernel alone; without the marker of a shutdown, bgp-restore changes nothing.
 func TestConform(t *testing.T) {
 	none := map[string]any{"source": "kernel", "prefix": "", "protocol": "", "table": ""}
 	hooktest.Conform(t, hooktest.Program{
@@ -28,6 +28,8 @@ func TestConform(t *testing.T) {
 			{Hook: "facts", Want: "RESULT_OK"},
 			{Hook: "status", Want: "RESULT_OK"},
 			{Hook: "routing", Want: "RESULT_OK"},
+			{Hook: "peer-carries", Args: map[string]any{"away": "r2"}, Want: "RESULT_OK"},
+			{Hook: "bgp-restore", Want: "RESULT_OK"},
 			{Hook: "routes", Args: none, Want: "RESULT_OK"},
 			{Hook: "routes", Args: map[string]any{"source": "bgp", "prefix": "", "protocol": "", "table": ""}, Want: "RESULT_OK"},
 			{Hook: "routes", Args: map[string]any{"source": "ospf", "prefix": "", "protocol": "", "table": ""}, Want: "RESULT_DENIED"},

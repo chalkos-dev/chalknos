@@ -1,0 +1,22 @@
+# Two routers take an upgrade one at a time: each announces its graceful shutdown once the other
+# confirmed that it carries the routes, reboots, waits for its sessions to come up, and ends the
+# shutdown before the next router's turn.
+apiVersion: sim.chalkos.dev/v1alpha1
+kind: Scenario
+name: upgrade-one-at-a-time
+model: ../model.yaml
+clusters:
+  - name: edge
+    config: router.yaml
+    nodes: [{name: r1}, {name: r2}]
+images: [{name: router-2}]
+runs:
+  - {name: upgrade, cluster: edge, kind: upgrade, image: router-2}
+golden: upgrade-one-at-a-time.golden
+expect:
+  - waves: {run: upgrade, is: [[r1], [r2]]}
+  - called: {hook: peer-carries, on: r2, target: r1, result: OK, before: reboot r1}
+  - called: {hook: bgp-shutdown, on: r1, times: 1, before: reboot r1}
+  - called: {hook: peer-carries, on: r1, target: r2, result: OK, before: reboot r2}
+  - order: [boot r1, "hook routing on r1: OK", hook bgp-restore on r1, reboot r2]
+  - run: {name: upgrade, state: Succeeded}

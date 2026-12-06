@@ -1,0 +1,13 @@
+# r1's BGP: an unnumbered session with r2 on the fabric, enp0s3.
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: BGP
+metadata: {name: bgp}
+spec: {asn: 65001, routerID: 192.0.2.1}
+---
+apiVersion: nos.chalkos.dev/v1alpha1
+kind: BGPPeer
+metadata: {name: fabric}
+spec:
+  interface: enp0s3
+  remoteAS: external
+  families: {ipv6: {}}

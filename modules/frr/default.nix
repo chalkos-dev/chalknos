@@ -34,7 +34,20 @@ let
   # group's password line replaced by the unit's credential of that name; one elsewhere stays.
   # FRR takes 1 to 80 printable characters without white space; another password, or a missing
   # credential, fails the unit and leaves the file as it was.
-  fill = "${lib.getExe chalknos-frr} fill ${cfg.rendered} ${cfg.fallback}";
+  fill = lib.concatStringsSep " " (
+    [
+      "${lib.getExe chalknos-frr}"
+      "fill"
+    ]
+    ++ lib.optionals (cfg.shutdownMarker != null) [
+      "-shutdown-marker"
+      cfg.shutdownMarker
+    ]
+    ++ [
+      cfg.rendered
+      "${cfg.fallback}"
+    ]
+  );
   # chalkd writes frr.service's credentials once the node has config; in maintenance mode, which
   # loads none, the node runs no FRR. The image may name a marker besides, which its output writes
   # when the node runs BGP.
@@ -119,6 +132,12 @@ in
     fallback = lib.mkOption {
       type = lib.types.path;
       description = "frr.conf of a node without a rendered one, as in maintenance mode, which runs no BGP.";
+    };
+    shutdownMarker = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "/run/chalknos/bgp-shutdown";
+      description = "Path of a file while which exists the fill adds `bgp graceful-shutdown` to each BGP instance, so the peers prefer other paths before the node reboots (RFC 8326); a hook writes it and reloads frr.service. A file in /run, which the reboot clears. null announces no shutdown.";
     };
     marker = lib.mkOption {
       type = lib.types.nullOr lib.types.str;

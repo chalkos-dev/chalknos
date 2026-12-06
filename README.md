@@ -20,7 +20,7 @@ The flavor is being rebuilt, one feature per pull request. This is what the repo
 | BGP in the default VRF: `BGP`, `BGPPeer`, `PrefixList`, `CommunityList`, `RoutingPolicy`, the output `frr` and the firewall's BGP and BFD ports, behind `chalknos.bgp.enable` | rebuilt |
 | VRFs, policy routing, NAT64, resolver, DHCP, DHCP relays, WireGuard, time server | still in `frozen/` |
 | The hooks `facts`, `status`, `routes` and `routing` of `chalknos-hooks`: the router's section of `chalkctl status` and the console, and `chalkctl router routes --node <node>` | rebuilt |
-| Holding BGP around reboots | not built yet |
+| Holding BGP around reboots: the descriptor's order, health and phases, the hooks `peer-carries`, `bgp-shutdown` and `bgp-restore`, and their simulations in `sim/` | rebuilt |
 
 `frozen/` holds the flavor as it was inside chalkos, at trevex/chalkos `c6cc34db`. It has a
 `go.mod` of its own, so the root module leaves it out, and it does not build. Each port moves the

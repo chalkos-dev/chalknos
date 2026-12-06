@@ -2,9 +2,145 @@
   "apiVersion": "hooks.chalkos.dev/v1",
   "flavor": "router",
   "hooks": {
+    "bgp-restore": {
+      "program": [
+        "<store>/bin/chalknos-hooks",
+        "-systemctl",
+        "<store>/bin/systemctl",
+        "-marker",
+        "/run/chalknos/bgp-shutdown",
+        "-vtysh",
+        "<store>/bin/vtysh"
+      ],
+      "role": "operator",
+      "sandbox": {
+        "CapabilityBoundingSet": [
+          ""
+        ],
+        "ExecPaths": [
+          "/nix/store"
+        ],
+        "LockPersonality": true,
+        "MemoryDenyWriteExecute": true,
+        "NoExecPaths": [
+          "/"
+        ],
+        "NoNewPrivileges": true,
+        "PrivateDevices": true,
+        "PrivateTmp": true,
+        "ProtectClock": true,
+        "ProtectControlGroups": true,
+        "ProtectHome": true,
+        "ProtectHostname": true,
+        "ProtectKernelLogs": true,
+        "ProtectKernelModules": true,
+        "ProtectKernelTunables": true,
+        "ProtectSystem": "strict",
+        "ReadWritePaths": [
+          "/run/chalknos"
+        ],
+        "RestrictAddressFamilies": [
+          "AF_UNIX",
+          "AF_NETLINK"
+        ],
+        "RestrictNamespaces": true,
+        "RestrictRealtime": true,
+        "RestrictSUIDSGID": true,
+        "SupplementaryGroups": [
+          "frrvty"
+        ],
+        "SystemCallArchitectures": "native",
+        "SystemCallFilter": [
+          "@system-service"
+        ]
+      },
+      "schema": {
+        "args": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "effect": "EFFECT_WRITE",
+        "facts": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "name": "bgp-restore",
+        "timeout": "30s"
+      }
+    },
+    "bgp-shutdown": {
+      "program": [
+        "<store>/bin/chalknos-hooks",
+        "-systemctl",
+        "<store>/bin/systemctl",
+        "-marker",
+        "/run/chalknos/bgp-shutdown",
+        "-vtysh",
+        "<store>/bin/vtysh"
+      ],
+      "role": "operator",
+      "sandbox": {
+        "CapabilityBoundingSet": [
+          ""
+        ],
+        "ExecPaths": [
+          "/nix/store"
+        ],
+        "LockPersonality": true,
+        "MemoryDenyWriteExecute": true,
+        "NoExecPaths": [
+          "/"
+        ],
+        "NoNewPrivileges": true,
+        "PrivateDevices": true,
+        "PrivateTmp": true,
+        "ProtectClock": true,
+        "ProtectControlGroups": true,
+        "ProtectHome": true,
+        "ProtectHostname": true,
+        "ProtectKernelLogs": true,
+        "ProtectKernelModules": true,
+        "ProtectKernelTunables": true,
+        "ProtectSystem": "strict",
+        "ReadWritePaths": [
+          "/run/chalknos"
+        ],
+        "RestrictAddressFamilies": [
+          "AF_UNIX",
+          "AF_NETLINK"
+        ],
+        "RestrictNamespaces": true,
+        "RestrictRealtime": true,
+        "RestrictSUIDSGID": true,
+        "SupplementaryGroups": [
+          "frrvty"
+        ],
+        "SystemCallArchitectures": "native",
+        "SystemCallFilter": [
+          "@system-service"
+        ]
+      },
+      "schema": {
+        "args": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "effect": "EFFECT_WRITE",
+        "facts": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "name": "bgp-shutdown",
+        "timeout": "30s"
+      }
+    },
     "facts": {
       "program": [
         "<store>/bin/chalknos-hooks",
+        "-systemctl",
+        "<store>/bin/systemctl",
+        "-marker",
+        "/run/chalknos/bgp-shutdown",
         "-vtysh",
         "<store>/bin/vtysh"
       ],
@@ -72,6 +208,9 @@
                   "neighbor": {
                     "type": "string"
                   },
+                  "node": {
+                    "type": "string"
+                  },
                   "state": {
                     "type": "string"
                   },
@@ -83,6 +222,7 @@
                   "established",
                   "name",
                   "neighbor",
+                  "node",
                   "state",
                   "vrf"
                 ],
@@ -92,11 +232,15 @@
                 "array",
                 "null"
               ]
+            },
+            "shutdown": {
+              "type": "boolean"
             }
           },
           "required": [
             "bgp",
-            "peers"
+            "peers",
+            "shutdown"
           ],
           "type": "object"
         },
@@ -104,9 +248,88 @@
         "timeout": "30s"
       }
     },
+    "peer-carries": {
+      "program": [
+        "<store>/bin/chalknos-hooks",
+        "-systemctl",
+        "<store>/bin/systemctl",
+        "-marker",
+        "/run/chalknos/bgp-shutdown",
+        "-vtysh",
+        "<store>/bin/vtysh"
+      ],
+      "role": "reader",
+      "sandbox": {
+        "CapabilityBoundingSet": [
+          ""
+        ],
+        "ExecPaths": [
+          "/nix/store"
+        ],
+        "LockPersonality": true,
+        "MemoryDenyWriteExecute": true,
+        "NoExecPaths": [
+          "/"
+        ],
+        "NoNewPrivileges": true,
+        "PrivateDevices": true,
+        "PrivateTmp": true,
+        "ProtectClock": true,
+        "ProtectControlGroups": true,
+        "ProtectHome": true,
+        "ProtectHostname": true,
+        "ProtectKernelLogs": true,
+        "ProtectKernelModules": true,
+        "ProtectKernelTunables": true,
+        "ProtectSystem": "strict",
+        "RestrictAddressFamilies": [
+          "AF_UNIX",
+          "AF_NETLINK"
+        ],
+        "RestrictNamespaces": true,
+        "RestrictRealtime": true,
+        "RestrictSUIDSGID": true,
+        "SupplementaryGroups": [
+          "frrvty"
+        ],
+        "SystemCallArchitectures": "native",
+        "SystemCallFilter": [
+          "@system-service"
+        ]
+      },
+      "schema": {
+        "args": {
+          "additionalProperties": false,
+          "properties": {
+            "away": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "away"
+          ],
+          "type": "object"
+        },
+        "effect": "EFFECT_READ",
+        "facts": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "name": "peer-carries",
+        "reasons": [
+          "PEER_DOWN",
+          "SHUT_DOWN"
+        ],
+        "timeout": "30s"
+      }
+    },
     "routes": {
       "program": [
         "<store>/bin/chalknos-hooks",
+        "-systemctl",
+        "<store>/bin/systemctl",
+        "-marker",
+        "/run/chalknos/bgp-shutdown",
         "-vtysh",
         "<store>/bin/vtysh"
       ],
@@ -209,6 +432,10 @@
     "routing": {
       "program": [
         "<store>/bin/chalknos-hooks",
+        "-systemctl",
+        "<store>/bin/systemctl",
+        "-marker",
+        "/run/chalknos/bgp-shutdown",
         "-vtysh",
         "<store>/bin/vtysh"
       ],
@@ -262,15 +489,16 @@
           "type": "object"
         },
         "name": "routing",
-        "reasons": [
-          "PEER_DOWN"
-        ],
         "timeout": "30s"
       }
     },
     "status": {
       "program": [
         "<store>/bin/chalknos-hooks",
+        "-systemctl",
+        "<store>/bin/systemctl",
+        "-marker",
+        "/run/chalknos/bgp-shutdown",
         "-vtysh",
         "<store>/bin/vtysh"
       ],

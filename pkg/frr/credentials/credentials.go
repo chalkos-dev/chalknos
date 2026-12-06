@@ -32,7 +32,11 @@ func Fill(src, out, credentials string) error {
 	if err != nil {
 		return err
 	}
-	text := string(data)
+	return FillText(string(data), out, credentials)
+}
+
+// FillText is Fill of the config text.
+func FillText(text, out, credentials string) error {
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 	if text == "" {
 		lines = nil

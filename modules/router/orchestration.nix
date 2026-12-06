@@ -1,0 +1,70 @@
+# How a fleet tool changes the routers of a cluster: one at a time, each held around its reboot so
+# that another router carries the routes. Before a router reboots, another one confirms that its own
+# sessions are up and it carries the routes, a gate that is disruptive with fewer than two routers,
+# and the router announces a graceful shutdown of its sessions, so its peers move to other paths
+# while the sessions stay up. Once it boots, it is ready when its sessions are up again, and the
+# shutdown it announced, which the reboot cleared, is ended in any case, also after a run stopped
+# before the reboot. The cluster is healthy while every router's sessions are up; a router's boot is
+# healthy once its own are.
+{
+  chalkosLib,
+  config,
+  lib,
+  ...
+}:
+let
+  inherit (chalkosLib) cel on;
+  hooks = config.chalkos.hooks;
+in
+{
+  config = lib.mkIf config.chalknos.bgp.enable {
+    chalkos.orchestration = {
+      # node.status.router: {bgp, shutdown, peers: [{node, vrf, name, neighbor, state, established}]}.
+      facts = hooks.facts;
+      roles.member = cel "true";
+      order = [
+        {
+          select = cel "role.member";
+          maxParallel = 1;
+        }
+      ];
+      health = {
+        # A boot waits until its sessions are up, and falls back when they stay down.
+        node = [ hooks.routing ];
+        # Every router's sessions, joined into one list.
+        cluster = [ (hooks.facts.on (on.each (cel "role.member")) { }) ];
+        expect = cel "facts.peers.all(p, p.established)";
+        settle = "30s";
+      };
+      phases = {
+        beforeReboot = {
+          gates = [
+            (hooks.peer-carries.on (on.anyOf (cel "role.member && node.name != target.name")) {
+              args.away = cel "target.name";
+              disruptive = {
+                when = cel "cluster.nodes.filter(n, n.role.member).size() < 2";
+                reason = cel ''"no other router carries the routes while " + target.name + " reboots"'';
+              };
+            })
+          ];
+          actions = [ (hooks.bgp-shutdown.on on.target { }) ];
+          timeout = "5m";
+          onTimeout = "pause";
+          # The other routers' sessions with the router are down from its shutdown until its
+          # sessions are up again.
+          expectDegraded = {
+            when = cel "true";
+            for = "15m";
+          };
+        };
+        ready.gates = [ (hooks.routing.on on.target { }) ];
+        afterReboot.actions = [ (hooks.bgp-restore.on on.target { completion = true; }) ];
+      };
+    };
+    # The holds in virtual time: the scenarios of sim/scenarios against the model of sim/model.yaml.
+    chalkos.tests.router-holds = chalkosLib.simulation {
+      scenarios = ../../sim/scenarios;
+      model = ../../sim/model.yaml;
+    };
+  };
+}

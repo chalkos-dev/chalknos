@@ -1,0 +1,19 @@
+# A lone router has no other one to carry its routes: its reboot is refused as disruptive, and
+# passes with --allow-disruption, without the gate's hook.
+apiVersion: sim.chalkos.dev/v1alpha1
+kind: Scenario
+name: lone-router
+model: ../model.yaml
+clusters:
+  - name: home
+    config: router.yaml
+    nodes: [{name: gw}]
+runs:
+  - {name: refused, cluster: home, kind: reboot, nodes: [gw]}
+  - {name: allowed, cluster: home, kind: reboot, nodes: [gw], at: 10m, flags: {allowDisruption: true}}
+golden: lone-router.golden
+expect:
+  - trail: {run: refused, has: ["plan refused: no other router carries the routes while gw reboots"]}
+  - notCalled: {hook: peer-carries}
+  - called: {hook: bgp-shutdown, on: gw, times: 1}
+  - run: {name: allowed, state: Succeeded}

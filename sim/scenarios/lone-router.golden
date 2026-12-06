@@ -1,0 +1,18 @@
+== run refused
+plan refused: no other router carries the routes while gw reboots; pass --allow-disruption to go ahead
+== run allowed
+wave 1: gw
+gw: beforeReboot gate peer-carries: disruptive, allowed: "no other router carries the routes while gw reboots"
+cluster: health OK
+cluster: settle 30s: OK
+gw: beforeReboot gate peer-carries: disruptive, allowed: "no other router carries the routes while gw reboots"
+gw: beforeReboot action bgp-shutdown on gw: OK ""
+gw: rebooting into 010101010101
+gw: ready gate routing on gw: RETRY 5s ""
+gw: routing on gw answered RETRY 5s: 
+gw: expected degradation: facts.peers.all(p, p.established), 10s of 15m
+gw: ready gate routing on gw: OK ""
+gw: runs 010101010101, found healthy
+gw: afterReboot action bgp-restore on gw: OK ""
+cluster: settle 30s: OK
+run Succeeded

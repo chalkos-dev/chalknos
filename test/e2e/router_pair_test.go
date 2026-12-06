@@ -52,7 +52,7 @@ func TestRouterPair(t *testing.T) {
 	for _, phase := range []struct {
 		name string
 		run  func(*testing.T)
-	}{{"ready", p.ready}, {"status", p.status}, {"forward", p.forward}, {"trial", p.trial}} {
+	}{{"ready", p.ready}, {"status", p.status}, {"forward", p.forward}, {"trial", p.trial}, {"bgp", p.bgp}} {
 		if !t.Run(phase.name, phase.run) {
 			return
 		}
@@ -126,6 +126,34 @@ func (p *routerPair) status(t *testing.T) {
 		t.Errorf("router routes on r1: %v\n%s", err, out)
 	}
 }
+
+// bgp delivers bgp.yaml to both routers, whose BGP documents peer them unnumbered on the
+// fabric, and waits until each one's section of chalkctl status shows its session established,
+// which the status hook reads from FRR. It runs last: from then on the cluster is healthy only
+// while both routers' sessions are up, and a delivery that drops one would find it degraded.
+func (p *routerPair) bgp(t *testing.T) {
+	out, err := labtest.Chalkctl(t, "config", "apply", "r1", "r2", "--fleet", filepath.Join(fixtures, "bgp.yaml"),
+		"--secrets", os.Getenv("CHALKLAB_SECRETS"), "--address", "r1="+p.Nodes["r1"].Addr, "--address", "r2="+p.Nodes["r2"].Addr)
+	if err != nil {
+		t.Fatalf("config apply of bgp.yaml: %v\n%s", err, out)
+	}
+	for _, name := range []string{"r1", "r2"} {
+		labtest.WaitFor(t, 3*time.Minute, name+"'s BGP session established", func() error {
+			out, err := p.ctl(t, "status", name)
+			if err != nil {
+				return err
+			}
+			if !establishedFabric.MatchString(out) {
+				return errors.New(out)
+			}
+			return nil
+		})
+	}
+}
+
+// establishedFabric matches the row of the session of the BGPPeer fabric on enp0s3, established,
+// in the BGP block of chalkctl status.
+var establishedFabric = regexp.MustCompile(`(?m)^\s*default\s+fabric\s+enp0s3\s+Established\s`)
 
 // connects reports whether r2 opens a TCP connection to the address and port, with the
 // diagnostic tcp-connect, which gives up after 5 seconds.

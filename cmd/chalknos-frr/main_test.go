@@ -34,12 +34,21 @@ func TestFill(t *testing.T) {
 		return string(data)
 	}
 
-	if err := fill(rendered, fallback, out, creds); err != nil || read() != "frr defaults traditional\n" {
+	if err := fill(rendered, fallback, out, creds, ""); err != nil || read() != "frr defaults traditional\n" {
 		t.Errorf("fill without a rendered config: %v, %q", err, read())
 	}
 	write(rendered, "router bgp 65001\n neighbor peer-fabric password @secret_bgp.fabric@\nexit\n")
-	if err := fill(rendered, fallback, out, creds); err != nil || read() != "router bgp 65001\n neighbor peer-fabric password example-password\nexit\n" {
+	if err := fill(rendered, fallback, out, creds, ""); err != nil || read() != "router bgp 65001\n neighbor peer-fabric password example-password\nexit\n" {
 		t.Errorf("fill: %v, %q", err, read())
+	}
+	// While the marker exists, the instance announces a graceful shutdown.
+	marker := filepath.Join(dir, "bgp-shutdown")
+	if err := fill(rendered, fallback, out, creds, marker); err != nil || read() != "router bgp 65001\n neighbor peer-fabric password example-password\nexit\n" {
+		t.Errorf("fill without the marker: %v, %q", err, read())
+	}
+	write(marker, "")
+	if err := fill(rendered, fallback, out, creds, marker); err != nil || read() != "router bgp 65001\n bgp graceful-shutdown\n neighbor peer-fabric password example-password\nexit\n" {
+		t.Errorf("fill with the marker: %v, %q", err, read())
 	}
 	if fi, err := os.Stat(out); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("the filled config's mode: %v, %v", fi, err)
@@ -48,7 +57,7 @@ func TestFill(t *testing.T) {
 
 // Each subcommand takes its arguments, and anything else is a usage error.
 func TestUsage(t *testing.T) {
-	for _, args := range [][]string{nil, {"fill"}, {"fill", "a"}, {"reload"}, {"reload", "-x", "f"}, {"reload", "a", "b"}, {"restart"}} {
+	for _, args := range [][]string{nil, {"fill"}, {"fill", "a"}, {"fill", "-x", "a", "b"}, {"reload"}, {"reload", "-x", "f"}, {"reload", "a", "b"}, {"restart"}} {
 		if err := run(args, io.Discard); !errors.Is(err, errUsage) {
 			t.Errorf("run(%q) = %v, want the usage", args, err)
 		}
