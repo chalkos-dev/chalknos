@@ -22,7 +22,7 @@
       ../../test/e2e
     ];
   };
-  vendorHash = "sha256-jUDjyu8/m7RWTTEST5EIbEq8y+jfapkr8WdRCiWppns=";
+  vendorHash = "sha256-J8tvK/T1T/FKgbm0JD5aohKm3cKXMmymEbKB81fxQCw=";
   subPackages = [ "cmd/chalkos-router" ];
   doCheck = false;
   env.CGO_ENABLED = 0;
