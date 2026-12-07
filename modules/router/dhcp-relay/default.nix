@@ -1,62 +1,81 @@
-# The router's DHCP relays: dnsmasq in relay-only mode, from the configs the output dhcp-relay
-# renders: dnsmasq-relay.conf for the default VRF (dnsmasq-relay.service), dnsmasq-relay-<vrf>.conf
-# for a VRF (dnsmasq-relay@<vrf>.service). A relay keeps no state and finds its links' addresses as
-# requests come, so it starts before its links exist.
+# DHCP relays on router images whose chalknos.dhcpRelay.enable is true, the default: dnsmasq in
+# relay-only mode, from the configs the output dhcp-relay renders: dnsmasq-relay.conf for the
+# default VRF (dnsmasq-relay.service), dnsmasq-relay-<vrf>.conf for a VRF (dnsmasq-relay@<vrf>.service,
+# ../per-vrf.nix). chalknos-dhcp-relays starts, restarts and stops them, as dnsmasq reads its
+# relays at start alone. A relay keeps no state and finds its links' addresses as requests come,
+# so it starts before its links exist.
 {
+  chalknos,
   chalkosLib,
   config,
   lib,
   pkgs,
-  routerLib,
+  refusalTests,
+  routerTypes,
   ...
 }:
 let
-  cfg = config.chalkos.router.dhcpRelay;
   inherit (chalkosLib.sandbox) hardened;
-  kinds = routerLib.kinds ./kinds.nix;
+  kinds = import ./kinds.nix { inherit chalkosLib lib routerTypes; };
+  perVRF = import ../per-vrf.nix {
+    inherit
+      chalknos
+      chalkosLib
+      config
+      lib
+      ;
+  };
   inherit (pkgs) dnsmasq;
   dir = config.chalkos.outputs.dhcp-relay.dir;
   # A relay's sandbox: the user dnsmasq, which dnsmasq stays as, with the capabilities it demands
-  # of a relay: port 67 and 547, the ICMPv6 socket of DHCPv6 and the ARP entries of
-  # DHCPv4 clients without an address. It writes no lease file and no pid file.
-  relay = hardened // {
-    Restart = "on-failure";
-    RestartSec = 5;
-    User = "dnsmasq";
-    Group = "dnsmasq";
-    AmbientCapabilities = [
-      "CAP_NET_BIND_SERVICE"
-      "CAP_NET_RAW"
-      "CAP_NET_ADMIN"
-    ];
-    CapabilityBoundingSet = [
-      "CAP_NET_BIND_SERVICE"
-      "CAP_NET_RAW"
-      "CAP_NET_ADMIN"
-    ];
-    RuntimeDirectory = "dnsmasq-relay";
-    RuntimeDirectoryPreserve = true;
-    RestrictAddressFamilies = [
-      "AF_UNIX"
-      "AF_NETLINK"
-      "AF_INET"
-      "AF_INET6"
-    ];
-  };
-  start =
+  # of a relay: port 67 and 547, the ICMPv6 socket of DHCPv6 and the ARP entries of DHCPv4 clients
+  # without an address. It writes no lease file and no pid file. conf is the config's stem:
+  # dnsmasq-relay for the default VRF's relay, dnsmasq-relay-%I for a VRF's.
+  serviceConfig =
     conf:
-    "${dnsmasq}/bin/dnsmasq --keep-in-foreground --log-facility=- --pid-file= --conf-file=${conf}";
+    hardened
+    // {
+      ExecStart = "${dnsmasq}/bin/dnsmasq --keep-in-foreground --log-facility=- --pid-file= --conf-file=${dir}/${conf}.conf";
+      Restart = "on-failure";
+      RestartSec = 5;
+      User = "dnsmasq";
+      Group = "dnsmasq";
+      AmbientCapabilities = [
+        "CAP_NET_BIND_SERVICE"
+        "CAP_NET_RAW"
+        "CAP_NET_ADMIN"
+      ];
+      CapabilityBoundingSet = [
+        "CAP_NET_BIND_SERVICE"
+        "CAP_NET_RAW"
+        "CAP_NET_ADMIN"
+      ];
+      RuntimeDirectory = "dnsmasq-relay";
+      RuntimeDirectoryPreserve = true;
+      RestrictAddressFamilies = [
+        "AF_UNIX"
+        "AF_NETLINK"
+        "AF_INET"
+        "AF_INET6"
+      ];
+    };
+  after = [
+    "chalkos-config.service"
+    "chalknos-firewall.service"
+    "systemd-networkd.service"
+  ];
 in
 {
-  options.chalkos.router = routerLib.feature "dhcpRelay" {
-    carries = "the DHCP relay, dnsmasq,";
-    kinds = lib.attrNames kinds;
+  options.chalknos.dhcpRelay.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = "Whether the image carries dnsmasq, which relays DHCP requests, and accepts the kinds ${lib.concatStringsSep ", " (lib.attrNames kinds)}.";
   };
 
-  config = lib.mkIf (config.chalkos.router.enable && cfg.enable) {
+  config = lib.mkIf config.chalknos.dhcpRelay.enable {
     chalkos.kinds = kinds;
 
-    # Pinned IDs, see router/default.nix; 332 is free in NixOS's ids.nix.
+    # Pinned IDs, as FRR's (../../frr); 332 is free in NixOS's ids.nix.
     users.users.dnsmasq = {
       isSystemUser = true;
       uid = 332;
@@ -75,55 +94,52 @@ in
           "VRF"
           "Network"
         ]
-        ++ routerLib.declared [
-          "DHCPSubnet"
-          "NAT64"
-        ];
-      render = "${lib.getExe pkgs.chalkos.chalkos-render} dhcp-relay";
-      check = "${lib.getExe pkgs.chalkos.chalkos-render} check each *.conf ${dnsmasq}/bin/dnsmasq --test --conf-file=$FILE";
+        ++ lib.optional config.chalknos.dhcp.enable "DHCPSubnet"
+        ++ lib.optional config.chalknos.nat64.enable "NAT64";
+      render = "${lib.getExe chalknos} render dhcp-relay";
+      check = chalkosLib.check.each "*.conf" [
+        "${dnsmasq}/bin/dnsmasq"
+        "--test"
+        "--conf-file=$FILE"
+      ];
     };
+    # The firewall opens each relay's ports.
+    chalkos.outputs.router-nftables.inputs = lib.attrNames kinds;
     # A relay added, changed or removed, and a VRF networkd creates anew.
     chalkos.effects.dhcp-relay = {
       outputs = [
         "dhcp-relay"
         "networkd"
       ];
-      reload = [ "chalkos-dhcp-relays.service" ];
+      reload = [ "chalknos-dhcp-relays.service" ];
       after = [
         "networkd"
-        "links"
         "router-nftables"
       ];
     };
 
-    systemd.services.dnsmasq-relay = {
-      description = "dnsmasq's DHCP relay of the default VRF";
-      after = [
-        "chalkos-config.service"
-        "chalkos-firewall.service"
-        "systemd-networkd.service"
-      ];
-      unitConfig.ConditionPathExists = "${dir}/dnsmasq-relay.conf";
-      serviceConfig = relay // {
-        ExecStart = start "${dir}/dnsmasq-relay.conf";
+    # A case of the DHCPRelay rules per document of tests/refusals.json.
+    chalkos.tests = refusalTests "dhcp-relay" ./tests/refusals.json;
+
+    systemd.services = {
+      dnsmasq-relay = {
+        description = "dnsmasq's DHCP relay of the default VRF";
+        inherit after;
+        unitConfig.ConditionPathExists = "${dir}/dnsmasq-relay.conf";
+        serviceConfig = serviceConfig "dnsmasq-relay";
       };
-    };
-    systemd.services."dnsmasq-relay@" = routerLib.vrfService {
-      name = "dnsmasq-relay";
-      description = "dnsmasq's DHCP relay of the VRF %I";
-      after = [
-        "chalkos-config.service"
-        "chalkos-firewall.service"
-        "systemd-networkd.service"
-      ];
-      conf = "${dir}/dnsmasq-relay-%I.conf";
-      serviceConfig = relay // {
-        ExecStart = start "${dir}/dnsmasq-relay-%I.conf";
+      "dnsmasq-relay@" = perVRF.vrfService {
+        name = "dnsmasq-relay";
+        description = "dnsmasq's DHCP relay of the VRF %I";
+        inherit after;
+        conf = "${dir}/dnsmasq-relay-%I.conf";
+        serviceConfig = serviceConfig "dnsmasq-relay-%I";
       };
-    };
-    systemd.services.chalkos-dhcp-relays = routerLib.reconciler {
-      service = "relay";
-      description = "Run the router's DHCP relays";
+      chalknos-dhcp-relays = perVRF.reconciler {
+        service = "relay";
+        inherit dir;
+        description = "Run the router's DHCP relays";
+      };
     };
   };
 }

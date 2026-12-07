@@ -37,7 +37,8 @@ type Options struct {
 	// KernelRoutes lists the kernel's routes the filter keeps, at most limit of them; nil reads
 	// them through netlink.
 	KernelRoutes func(f kernel.Filter, limit int) ([]*kernel.KernelRoute, error)
-	// Systemctl is systemd's systemctl, which reloads frr.service.
+	// Systemctl is systemd's systemctl, which reloads frr.service and tells the DHCP relays' units'
+	// states.
 	Systemctl string
 	// Marker is the file whose presence has chalknos-frr fill announce a graceful shutdown;
 	// DefaultMarker when empty.
@@ -50,6 +51,9 @@ type Options struct {
 	// DHCP servers. RunDir holds the servers' control sockets below kea/; DefaultRunDir when
 	// empty.
 	KeaDir, RunDir string
+	// RelayDir is the output dhcp-relay's directory; empty on an image without DHCP relays, whose
+	// status shows none.
+	RelayDir string
 }
 
 // DefaultRunDir holds the runtime directories of the router's services.
@@ -154,9 +158,9 @@ func established(peers []*status.Peer) int {
 }
 
 // Status is the router's section of a node's status: its BGP sessions, a problem while one is not
-// established, its NAT64 instances' sessions, bindings and pools, and its DHCP servers' leases. An
-// image without FRR, NAT64 or DHCP, or a router without sessions, instances or subnets, shows none
-// of them.
+// established, its NAT64 instances' sessions, bindings and pools, its DHCP servers' leases and its
+// DHCP relays' units. An image without FRR, NAT64, DHCP or relays, or a router without sessions,
+// instances, subnets or relays, shows none of them.
 func (h *Hooks) Status(ctx context.Context, _ hook.Call, _ hook.None) hook.Result[display.Status] {
 	s := display.Status{Blocks: []display.Block{}}
 	peers, err := h.peers(ctx)
@@ -190,6 +194,9 @@ func (h *Hooks) Status(ctx context.Context, _ hook.Call, _ hook.None) hook.Resul
 		s.Blocks = append(s.Blocks, display.Block{Line: "nat64:", Table: t})
 	}
 	if b, ok := h.dhcpBlock(ctx); ok {
+		s.Blocks = append(s.Blocks, b)
+	}
+	if b, ok := h.relayBlock(ctx); ok {
 		s.Blocks = append(s.Blocks, b)
 	}
 	return hook.OK(s, "")

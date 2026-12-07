@@ -79,6 +79,8 @@ var Registry = map[string]PerVRF{
 		Links:     keaconf.Interfaces,
 		Then:      "chalknos-dhcp6-routes.service",
 	},
+	// dnsmasq reads its relays at start alone.
+	"relay": {Units: []Service{Relay}, StopFirst: true, Restart: true},
 }
 
 // instance is the instance of a service of a VRF whose config an output rendered.

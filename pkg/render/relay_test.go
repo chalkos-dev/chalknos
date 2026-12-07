@@ -1,4 +1,4 @@
-package main
+package render
 
 import (
 	"maps"
@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trevex/chalkos/pkg/router/derive/derivetest"
+	"github.com/chalkos-dev/chalknos/pkg/derive/derivetest"
 )
 
 // Each VRF's relays render a dnsmasq relay of their own, dnsmasq-relay-<vrf>.conf apart from the
@@ -62,7 +62,7 @@ func TestDHCPOpenings(t *testing.T) {
 			t.Fatal(err)
 		}
 		var got []string
-		for _, l := range strings.Split(ruleset[rulesetFile], "\n") {
+		for _, l := range strings.Split(ruleset[RulesetFile], "\n") {
 			if strings.Contains(l, `comment "DHCP`) {
 				got = append(got, strings.TrimSpace(l))
 			}
@@ -88,5 +88,5 @@ func TestDHCPOpenings(t *testing.T) {
 	}
 	// The schema takes no glob, which the opening would write into the ruleset.
 	refused(t, []string{"router-nftables", "50000"}, derivetest.RelayDocs(t, []any{relay("office", `["lan*"]`, `["198.51.100.53"]`)}),
-		`internal error: DHCPRelay office: interfaces: "lan*" is no interface name; chalkd checks the config against the schemas, the rules and the validators before it renders`)
+		`internal error: DHCPRelay office: interfaces: "lan*" is no interface name`)
 }

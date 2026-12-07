@@ -2,7 +2,7 @@
 # DHCPv4 and DHCPv6 to a server of each family behind wan0, in the default VRF. The guests' VLAN
 # vlan20 on lan0, in the VRF guest, relays DHCPv4 alone to a server on the VRF's own uplink,
 # vlan30, a VLAN on wan0.
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
@@ -51,19 +51,19 @@ spec:
   match: {name: vlan30}
   network: {address: [203.0.113.130/25], ipv6AcceptRA: false}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: guest}
 spec: {table: 300, interfaces: [vlan20, vlan30]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: DHCPRelay
 metadata: {name: office}
 spec:
   interfaces: [lan0]
   servers: [203.0.113.53, "2001:db8:ff::53"]
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: DHCPRelay
 metadata: {name: guests}
 spec:

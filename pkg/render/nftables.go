@@ -916,14 +916,23 @@ func resolverOpenings(resolvers []derive.Named[derive.ResolverSpec]) ([]opening,
 	return out, nil
 }
 
-// linkLocal are the IPv6 link-local addresses, which DHCPv6 clients send from.
-var linkLocal = netip.MustParsePrefix("fe80::/10")
+// linkLocal are the IPv6 link-local addresses, which DHCPv6 clients send from, and anyIPv4 every
+// IPv4 address, which a DHCPv4 client without an address sends from as 0.0.0.0.
+var (
+	linkLocal = netip.MustParsePrefix("fe80::/10")
+	anyIPv4   = netip.MustParsePrefix("0.0.0.0/0")
+)
 
-// dhcpOpenings are the ports of the DHCPv6 servers, in their links' VRF: UDP 547 from link-local
-// addresses on an IPv6 DHCPSubnet's link. Kea's DHCPv4 server uses raw sockets ahead of the
-// firewall.
+// dhcpOpenings are the DHCP ports of the DHCPv6 servers and the relays, in their links' VRF: UDP
+// 547 from link-local addresses on an IPv6 DHCPSubnet's link and on a DHCPRelay's links with an
+// IPv6 server, and UDP 67 on a DHCPRelay's links with an IPv4 server. Kea's DHCPv4 server uses raw
+// sockets ahead of the firewall, and the servers' answers to the relay pass as replies.
 func dhcpOpenings(d derive.Model) ([]opening, error) {
 	subnets, err := d.Subnets()
+	if err != nil {
+		return nil, err
+	}
+	relays, err := d.Relays()
 	if err != nil {
 		return nil, err
 	}
@@ -934,6 +943,23 @@ func dhcpOpenings(d derive.Model) ([]opening, error) {
 		}
 		out = append(out, opening{comment: "DHCPSubnet " + s.Name, protocol: "udp", ports: []derive.PortRange{"547"},
 			interfaces: s.Links, vrf: derive.VRFDevice(s.VRF), sources: []netip.Prefix{linkLocal}})
+	}
+	for _, r := range relays {
+		var links []string
+		for _, l := range r.Links {
+			links = append(links, l.Link)
+		}
+		o := opening{comment: "DHCPRelay " + r.Name, protocol: "udp", interfaces: links, vrf: derive.VRFDevice(r.VRF)}
+		if len(r.Servers[false]) > 0 {
+			v4 := o
+			v4.ports, v4.sources = []derive.PortRange{"67"}, []netip.Prefix{anyIPv4}
+			out = append(out, v4)
+		}
+		if len(r.Servers[true]) > 0 {
+			v6 := o
+			v6.ports, v6.sources = []derive.PortRange{"547"}, []netip.Prefix{linkLocal}
+			out = append(out, v6)
+		}
 	}
 	return out, nil
 }

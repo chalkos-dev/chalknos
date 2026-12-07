@@ -28,10 +28,11 @@ import (
 type fakeSystemd struct {
 	mu sync.Mutex
 	r  *Host
-	// unbound is the resolvers' service and kea the DHCP servers', whose configs are in
-	// directories of the test's.
+	// unbound is the resolvers' service, kea the DHCP servers' and relay the DHCP relays', whose
+	// configs are in directories of the test's.
 	unbound PerVRF
 	kea     PerVRF
+	relay   PerVRF
 	state   map[string][2]string
 	next    map[string][2]string
 	fail    map[string]bool
@@ -46,7 +47,9 @@ func newFakeSystemd(t *testing.T) (*fakeSystemd, *Host) {
 	unbound.Dir = t.TempDir()
 	kea := Registry["kea"]
 	kea.Dir = t.TempDir()
-	f := &fakeSystemd{r: h, unbound: unbound, kea: kea, state: map[string][2]string{}, next: map[string][2]string{}, fail: map[string]bool{}}
+	relay := Registry["relay"]
+	relay.Dir = t.TempDir()
+	f := &fakeSystemd{r: h, unbound: unbound, kea: kea, relay: relay, state: map[string][2]string{}, next: map[string][2]string{}, fail: map[string]bool{}}
 	h.Run = f
 	return f, h
 }
@@ -543,5 +546,67 @@ func TestServicesKea(t *testing.T) {
 		}
 		f.called(t, `stop kea-dhcp6@dmz\x2da.service`)
 		f.notCalled(t, "start --no-block chalknos-dhcp6-routes.service")
+	})
+}
+
+// TestServicesRelay restarts the relays on each run, as dnsmasq reads them at start alone.
+func TestServicesRelay(t *testing.T) {
+	testwait.Bubble(t, func(t *testing.T) {
+		f, _ := newFakeSystemd(t)
+		if err := f.runService(f.relay, false); err != nil {
+			t.Fatal(err)
+		}
+		if slices.ContainsFunc(f.calls, func(c string) bool { return strings.HasPrefix(c, "start") }) {
+			t.Errorf("a run without configs started a relay: %q", f.calls)
+		}
+
+		for _, vrf := range []string{"default", "guest", "dmz-a"} {
+			if vrf != "default" {
+				f.device(t, vrf)
+			}
+			touch(t, filepath.Join(f.relay.Dir, Relay.File(vrf)), "")
+		}
+		if err := f.runService(f.relay, false); err != nil {
+			t.Fatal(err)
+		}
+		for _, vrf := range []string{"default", "guest", "dmz-a"} {
+			f.called(t, "start --no-block "+Relay.Unit(vrf))
+			f.running(t, Relay.Unit(vrf))
+		}
+		f.called(t, "list-units --all --plain --no-legend --no-pager dnsmasq-relay.service dnsmasq-relay@*.service")
+
+		if err := f.runService(f.relay, false); err != nil {
+			t.Fatal(err)
+		}
+		for _, vrf := range []string{"default", "guest", "dmz-a"} {
+			f.called(t, "restart --no-block "+Relay.Unit(vrf))
+			f.notCalled(t, "reload "+Relay.Unit(vrf))
+		}
+
+		if err := os.Remove(filepath.Join(f.relay.Dir, Relay.File("dmz-a"))); err != nil {
+			t.Fatal(err)
+		}
+		f.state["dnsmasq-relay@stale.service"] = [2]string{"failed", "failed"}
+		touch(t, filepath.Join(f.relay.Dir, Relay.File("gone")), "")
+		f.device(t, "stuck")
+		touch(t, filepath.Join(f.relay.Dir, Relay.File("stuck")), "")
+		f.next["dnsmasq-relay@stuck.service"] = [2]string{"activating", "auto-restart"}
+		failedWith(t, f.runService(f.relay, false),
+			"run dnsmasq-relay@gone.service, whose devices gone do not exist",
+			"start dnsmasq-relay@stuck.service, which is activating (auto-restart)")
+		for _, u := range []string{`dnsmasq-relay@dmz\x2da.service`, "dnsmasq-relay@stale.service"} {
+			f.called(t, "stop "+u)
+			f.called(t, "reset-failed "+u)
+			f.before(t, "stop "+u, "restart --no-block dnsmasq-relay@guest.service")
+		}
+		f.notCalled(t, "start --no-block dnsmasq-relay@gone.service")
+		f.running(t, "dnsmasq-relay@guest.service")
+
+		if err := f.runService(f.relay, true); err != nil {
+			t.Fatal(err)
+		}
+		for _, vrf := range []string{"default", "guest", "stuck"} {
+			f.called(t, "stop "+Relay.Unit(vrf))
+		}
 	})
 }
