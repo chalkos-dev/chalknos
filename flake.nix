@@ -3,7 +3,7 @@
 
   # chalkos pinned to a commit of its main branch, and its nixpkgs, which chalkos-router's images
   # and programs build with. go.mod requires the same commit; the two move together.
-  inputs.chalkos.url = "github:chalkos-dev/chalkos/af1edc69048ea7ee5555550b97a5585a1f31f802";
+  inputs.chalkos.url = "github:chalkos-dev/chalkos/90ff4633dd86e94f1c56a3e5212d9c399fb7a33c";
   inputs.nixpkgs.follows = "chalkos/nixpkgs";
 
   outputs =
@@ -20,7 +20,7 @@
       chalkos-router-hooks = pkgs.callPackage ./nix/packages/chalkos-router-hooks.nix { };
       frr = pkgs.callPackage ./nix/packages/frr.nix { };
       # The documentation site, published at router.chalkos.dev.
-      docs = import ./nix/docs { inherit pkgs; };
+      docs = import ./nix/docs { inherit pkgs chalkos; };
       # The router image of each platform the flavor is built for, router-<platform>, as mkImages
       # takes it.
       imageList =
