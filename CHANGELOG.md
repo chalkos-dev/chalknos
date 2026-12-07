@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/chalkos-dev/chalknos/compare/v0.3.0...v0.4.0) (2026-12-07)
+
+
+### Features
+
+* DHCP and prefix delegation of the default VRF ([#23](https://github.com/chalkos-dev/chalknos/issues/23)) ([db07d96](https://github.com/chalkos-dev/chalknos/commit/db07d9611af00a17b1927bf11a79f08f3fac2474))
+* DHCP servers per VRF ([#26](https://github.com/chalkos-dev/chalknos/issues/26)) ([2897c04](https://github.com/chalkos-dev/chalknos/commit/2897c04f9200fd60a44967b82a08d856a17d5c69))
+* NAT64 ([#19](https://github.com/chalkos-dev/chalknos/issues/19)) ([ce39aa8](https://github.com/chalkos-dev/chalknos/commit/ce39aa8350f331a59de2587651276b9e89079f96))
+* **router:** pause the rollout at a router whose sessions stay down ([#22](https://github.com/chalkos-dev/chalknos/issues/22)) ([e7e548e](https://github.com/chalkos-dev/chalknos/commit/e7e548eafd6101f0b26801e2bba6ccc2afd30d5a))
+* the router-lab template and the home lab example ([#28](https://github.com/chalkos-dev/chalknos/issues/28)) ([be134fa](https://github.com/chalkos-dev/chalknos/commit/be134fa2fa5816512fb5ad413c9874461f887860))
+* the time server ([#25](https://github.com/chalkos-dev/chalknos/issues/25)) ([2ddd743](https://github.com/chalkos-dev/chalknos/commit/2ddd74377d857658d6b30a664708770f62fbdeda))
+* WireGuard ([#24](https://github.com/chalkos-dev/chalknos/issues/24)) ([75dfd66](https://github.com/chalkos-dev/chalknos/commit/75dfd6610db8b76d6a5cd44d401e2da16987f40b))
+
 ## [0.3.0](https://github.com/chalkos-dev/chalknos/compare/v0.2.0...v0.3.0) (2026-12-06)
 
 
