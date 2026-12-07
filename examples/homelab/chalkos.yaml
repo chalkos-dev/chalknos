@@ -1,0 +1,29 @@
+# The fleet documents of the home lab: the router on the home network, the cluster edge. chalkctl
+# reaches the router at its address on the home network. The router's port wan takes its address
+# by DHCP; reserve an address for wan's MAC on the home router and put it here. The machines on the
+# fabric, such as chalk8s's Kubernetes nodes, are clusters of their own beside edge, with
+# dependsOn: [{name: edge}], so an upgrade of the fleet takes the router first.
+apiVersion: fleet.chalkos.dev/v1alpha1
+kind: Fleet
+metadata: {name: homelab}
+spec:
+  images:
+    # nix build .#router-metal -o images/router-metal puts the image here.
+    router-metal: {source: {directory: images/router-metal}}
+  secrets: {file: {path: secrets.age}}
+---
+apiVersion: fleet.chalkos.dev/v1alpha1
+kind: Cluster
+metadata: {name: edge}
+spec:
+  flavor: router
+  files: [router/*.yaml]
+---
+apiVersion: fleet.chalkos.dev/v1alpha1
+kind: StaticMachinePool
+metadata: {name: edge}
+spec:
+  clusterRef: {name: edge}
+  imageName: router-metal
+  nodes:
+    router: {address: 192.168.246.2}

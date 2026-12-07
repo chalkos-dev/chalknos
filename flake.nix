@@ -34,6 +34,13 @@
       };
     in
     {
+      # nix flake init -t github:chalkos-dev/chalknos#router-lab: a router and a client that
+      # chalklab runs as VMs.
+      templates.router-lab = {
+        path = ./templates/router-lab;
+        description = "A chalknos router and a client on its LAN that chalklab runs on this machine";
+      };
+
       nixosModules = {
         router = ./modules/router;
         # FRR without the router flavor, for any chalkos image that runs BGP, such as chalk8s's.

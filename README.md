@@ -24,6 +24,7 @@ The flavor is being rebuilt, one feature per pull request. This is what the repo
 | DHCP: `DHCPSubnet`, Kea's DHCPv4 and DHCPv6 servers of each VRF with `chalknos-dhcp`, the output `kea`, prefix delegation with `chalknos-dhcp6-pd` and `chalknos-dhcp6-routes`, the firewall's DHCPv6 port and the `dhcp-leases` diagnostic, behind `chalknos.dhcp.enable` | rebuilt |
 | The time server: `TimeServer`, the node's chrony serving NTP, the output `chrony-server` and its NTP port, and the `ntp-clients` diagnostic, behind `chalknos.ntp.enable` | rebuilt |
 | WireGuard: `WireGuard`, `WireGuardPeer`, their networkd units with the keys as `systemd-networkd`'s credentials, the firewall's WireGuard ports and the `wireguard` diagnostic, behind `chalknos.wireguard.enable` | rebuilt |
+| The template `router-lab`, a router and a client that chalklab runs as VMs, and the home lab in `examples/homelab`, a router on real hardware | rebuilt |
 | DHCP relays | still in `frozen/` |
 | The hooks `facts`, `status`, `routes` and `routing` of `chalknos-hooks`: the router's section of `chalkctl status` and the console, and `chalkctl router routes --node <node>` | rebuilt |
 | Holding BGP around reboots: the descriptor's order, health and phases, the hooks `peer-carries`, `bgp-shutdown` and `bgp-restore`, and their simulations in `sim/` | rebuilt |
@@ -66,6 +67,13 @@ reload), `pkg/frr/credentials`, `pkg/frr/status` (the sessions FRR runs) and `pk
 and the check of AS path expressions) are public too.
 `nix build .#vmChecks.frr` runs FRR's units in a VM: fills, reloads between configs in one pass,
 and daemons that restart after a crash with their config.
+
+## Try it
+
+`nix flake init -t github:chalkos-dev/chalknos#router-lab` creates a lab of a router and a client
+on its LAN, which chalklab runs as QEMU virtual machines; its README walks through it.
+`examples/homelab` holds the files of a router on an amd64 machine between a home network and an
+IPv6 fabric.
 
 ## Build and test
 
