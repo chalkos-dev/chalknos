@@ -8,15 +8,13 @@ description: "Give a router a WireGuard interface with keys from Secrets, add pe
 This page shows how to give a router a WireGuard interface, so that a laptop or another site
 reaches the networks behind the router through an encrypted tunnel. The router runs the interface
 with systemd-networkd. The private key and preshared keys stay in `Secret` documents: networkd
-reads them as credentials, and no file that chalkos renders holds a key.
+reads them as credentials, and no file that chalknos renders holds a key.
 
 ## Before you begin
 
-You need a router set up as [Set up a router](set-up.md) describes, the secrets file and an
-operator client file. Its
-image must accept the WireGuard kinds. Router images do unless their modules set the image option
-[`chalkos.router.wireguard.enable`](../reference/image-options.md#chalkosrouterwireguardenable)
-to `false`. An image without WireGuard refuses the kinds: `chalkctl validate` reports that it
+You need a router set up as [Set up a router](set-up.md) describes and an operator client file.
+Its image must accept the WireGuard kinds. Router images do unless their modules set the image
+option `chalknos.wireguard.enable` to `false`. An image without WireGuard refuses the kinds: `chalkctl validate` reports that it
 `does not accept kind "WireGuard"`.
 
 You also need `wg` from wireguard-tools on your workstation to make the keys.
@@ -56,7 +54,7 @@ spec:
     private: <contents of r1.key>
     laptop: <contents of laptop.psk>
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: WireGuard
 metadata: {name: wg0}
 spec:
@@ -90,7 +88,7 @@ A `WireGuardPeer` names the interface, the peer's public key and the addresses t
 from. `publicKey` holds the contents of `laptop.pub`:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: WireGuardPeer
 metadata: {name: laptop}
 spec:
@@ -106,7 +104,7 @@ VRF, so it sends the peer the packets to them. A site behind a peer adds its net
 list, and the router routes them through the tunnel too:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: WireGuardPeer
 metadata: {name: office}
 spec:
@@ -119,8 +117,8 @@ spec:
 
 The ranges of two peers of one interface do not overlap, and two peers of one interface have
 different public keys. A default route, `::/0` or `0.0.0.0/0`, is no range of a peer: the router
-does not send its default traffic through a peer. The
-[validator `router`](#fix-a-refused-delivery) refuses each of these.
+does not send its default traffic through a peer. The renderer of the output `networkd` refuses
+each of these, as [Fix a refused delivery](#fix-a-refused-delivery) shows.
 
 A laptop behind NAT has no address the router can reach, so its peer has no `endpoint`: the
 router waits for the laptop's first packet and answers where it came from. A peer the router
@@ -138,17 +136,17 @@ What comes out of the tunnel passes the firewall like the traffic of any interfa
 a zone, and write the policies that let it reach the networks and the router:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: vpn}
 spec: {interfaces: [wg0]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: vpn-lan}
 spec: {from: vpn, to: lan, default: accept}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: vpn-local}
 spec:
@@ -167,7 +165,7 @@ Validate the files and deliver them:
 
 ```sh
 chalkctl validate
-chalkctl config apply r1 --secrets=secrets.age
+chalkctl config apply r1
 ```
 
 A delivery reloads networkd, which creates the interface, or applies the changed settings and
@@ -240,9 +238,9 @@ port and the interface itself, with its keys, peers and routes.
 
 ## Fix a refused delivery
 
-The [validator `router`](../reference/builtins.md#validator-router) checks the peers of each
-interface against each other and the interface against the `Network` and `VRF` documents.
-`chalkctl validate` and `chalkctl config apply` run it before chalkctl sends anything:
+The renderer of the output `networkd` checks the peers of each interface against each other and
+the interface against the `Network` and `VRF` documents, when the router renders its config at a
+delivery. `chalkctl` prints its refusals after `the config is refused:`:
 
 | Message | Fix |
 | --- | --- |
@@ -257,7 +255,7 @@ interface against each other and the interface against the `Network` and `VRF` d
 
 ## What next
 
-- [Config kinds](../reference/kinds.md#wireguard) describes each field of `WireGuard` and
-  `WireGuardPeer`.
+- [`modules/router/wireguard/kinds.nix`](../../modules/router/wireguard/kinds.nix) describes each
+  field of `WireGuard` and `WireGuardPeer`.
 - [Route with BGP](bgp.md) peers with another site over the tunnel.
 - [Separate routing with VRFs](vrfs.md) puts the tunnel into a VRF of its own.

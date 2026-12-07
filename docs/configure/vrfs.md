@@ -8,13 +8,12 @@ description: "Put a router's links into VRFs, run a BGP instance in each and imp
 A VRF gives a set of links a routing table of their own. The router routes a packet that arrives
 on a VRF's link by that table alone, so two VRFs may use the same addresses. This page puts links
 into VRFs, runs BGP in each, imports routes from one VRF into another and checks the result.
-[VRFs on a router](../how-it-works/router/vrfs.md) explains how chalkos renders them.
+[VRFs on a router](../how-it-works/vrfs.md) explains how chalknos renders them.
 
 ## Before you begin
 
-You need a router set up as [Set up a router](set-up.md) describes, the secrets file and an
-operator client file. The
-examples configure the edge `r1`. Its management link `eth0` stays out of every VRF. Its uplink
+You need a router set up as [Set up a router](set-up.md) describes and an operator client file.
+The examples configure the edge `r1`. Its management link `eth0` stays out of every VRF. Its uplink
 `eth1` goes into the VRF `internet`, and `eth2` and the `swp` links to a tenant's leaves go into
 the VRF `tenant`. Each link has a `Network` document that names it in `[Match] Name=`:
 
@@ -56,31 +55,17 @@ Keep the link you reach the router through out of every VRF. The `Router` docume
 it as the node API's interface:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
   management: {interfaces: [eth0]}
 ```
 
-The [validator `router`](../reference/builtins.md#validator-router) refuses a management
-interface or glob that may be a link of a VRF. It reads the links that a VRF document holds and
-those that a `Network`'s own `VRF=` puts in a VRF, so a VRF's `eth*` holds the management
-interface `eth0`:
-
-```text
-chalkctl: r1: the config is refused: Router/router: spec.management.interfaces[0]: the management interface eth0 may be a link of VRF tenant, and chalkd answers in the default VRF alone; keep the node API's interfaces out of every VRF
-```
-
-It also refuses a management interface or glob that matches a VRF's device, which takes the VRF's
-name, such as `ten*` beside the VRF `tenant`:
-
-```text
-chalkctl: r1: the config is refused: Router/router: spec.management.interfaces[0]: the management interface ten* matches tenant, the device of VRF tenant, and chalkd answers in the default VRF alone; name the default VRF's links
-```
-
-`chalkctl validate` and `chalkctl config apply` run the validator before chalkctl sends anything,
-and the router runs it again at the delivery.
+No check refuses a management interface that a VRF holds: the renderers do not read the
+management interfaces against the VRFs. Keep the names in `management.interfaces` out of every
+VRF's `interfaces` and out of every `Network` that gives `VRF=`, and deliver changes of VRFs as a
+trial.
 
 A router without management interfaces answers the node API on every interface. The rules then
 want at least one link that a `Network` document names and no VRF holds. They cannot know which
@@ -88,7 +73,7 @@ link chalkctl reaches the router through, so deliver every change of VRFs as a t
 rolls the trial back when chalkctl cannot reach it over a new connection:
 
 ```sh
-chalkctl config apply r1 --try 2m --secrets=secrets.age
+chalkctl config apply r1 --try 2m
 ```
 
 ## Declare the VRFs
@@ -97,12 +82,12 @@ A `VRF` document names the VRF, which is also the name of its kernel device, and
 table and its links:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: internet}
 spec: {table: 100, interfaces: [eth1]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: tenant}
 spec: {table: 200, interfaces: [eth2, "swp*"]}
@@ -124,11 +109,11 @@ yourself. It may not name another VRF than the `VRF` document that holds its lin
 Each VRF's table ends in unreachable default routes of both families. The router drops a packet
 that the VRF's table has no route for, so the packet never follows the default VRF's routes. A
 default route of BGP or of a member's `Network` takes precedence over them.
-`chalkctl node routes --vrf` lists them as routes of the type `unreachable` and the protocol
-`static`:
+`chalkctl router routes` with the VRF's table lists them as routes of the type `unreachable` and
+the protocol `static`:
 
 ```sh
-chalkctl node routes r1 --vrf tenant --protocol static
+chalkctl router routes --node r1 --table 200 --protocol static
 ```
 
 ```text
@@ -143,14 +128,14 @@ A router has one `BGP` document per VRF. `spec.vrf` names the VRF, and a documen
 or with `vrf: default`, serves the default VRF:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: bgp}
 spec:
   asn: 64512
   routerID: 192.0.2.1
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: internet}
 spec:
@@ -159,7 +144,7 @@ spec:
   routerID: 192.0.2.1
   networks: [{prefix: 198.51.100.0/24}]
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: tenant}
 spec:
@@ -183,7 +168,7 @@ Send a VRF's peers a default route with `defaultOriginate` in the peer's family 
 A `BGPPeer` names its VRF the same way:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: transit}
 spec:
@@ -192,7 +177,7 @@ spec:
   remoteAS: 64496
   families: {ipv4: {}}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: leaves}
 spec:
@@ -207,8 +192,8 @@ spec:
 A peer's VRF needs a `BGP` document. A peer's `interfaces` stand for links of its VRF, so `swp*`
 in `tenant` runs a session on `swp1` and one on `swp2`. In the default VRF, a glob matches the
 links that no VRF holds. A peer's `interface` is a link of its own VRF, and a link that no
-`Network` names is in the default VRF. The validator `router` checks a peer's links against its
-VRF, and `chalkctl validate` runs it. The firewall accepts the BGP and BFD ports of a VRF's peer
+`Network` names is in the default VRF. The renderer of the output `frr` checks a peer's links
+against its VRF when the router renders its config. The firewall accepts the BGP and BFD ports of a VRF's peer
 on the links of that VRF, and those of a peer of `address` from that address in its VRF alone.
 
 ## Import routes from another VRF
@@ -216,7 +201,7 @@ on the links of that VRF, and those of a peer of `address` from that address in 
 `spec.import` of a `BGP` document takes the routes of other VRFs' BGP instances, per family:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: bgp}
 spec:
@@ -225,7 +210,7 @@ spec:
   import:
     ipv6: {vrfs: [tenant], policy: from-tenant}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: tenant}
 spec:
@@ -236,13 +221,13 @@ spec:
   import:
     ipv4: {vrfs: [internet]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: from-tenant}
 spec:
   terms: [{match: {prefixList: tenant}, then: {action: accept}}]
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: tenant}
 spec:
@@ -277,7 +262,7 @@ reaches the internet through the VRF `internet`, which masquerades its IPv4. `in
 `tenant`'s IPv4 routes, so the replies find their way back:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: internet}
 spec:
@@ -288,27 +273,27 @@ spec:
   import:
     ipv4: {vrfs: [tenant]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: internet}
 spec: {vrfs: [internet]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: tenant}
 spec: {vrfs: [tenant]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: tenant-internet}
 spec: {from: tenant, to: internet, default: accept}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: internet-local}
 spec: {from: internet, to: local}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: NATRule
 metadata: {name: internet-out}
 spec:
@@ -327,7 +312,7 @@ a connection that a host of the other VRF opened. A conntrack zone of its own ke
 connections, and their translations, apart:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: guest}
 spec: {table: 300, interfaces: [eth3, eth4], conntrackZone: 1}
@@ -357,37 +342,23 @@ chalkctl status r1
 
 ```text
 bgp:
-  VRF       PEER     NEIGHBOR       STATE        UPTIME  RECEIVED  SENT  BFD
+  VRF       PEER     NEIGHBOR       STATE        UP      RECEIVED  SENT  BFD
   internet  transit  203.0.113.254  Established  2h0m0s  812       1     -
   tenant    leaves   swp1           Established  1h2m3s  4         9     up
   tenant    leaves   swp2           Established  1h2m3s  4         9     up
 ```
 
-`chalkctl node routes --vrf` lists a VRF's table and the paths of its instance:
+`chalkctl router routes` lists a VRF's routes by the VRF's table, and the paths that the default
+VRF's instance selected:
 
 ```sh
-chalkctl node routes r1 --vrf tenant
+chalkctl router routes --node r1 --table 100
+chalkctl router routes --node r1 --prefix 2001:db8:100::/40
 ```
 
-Without `--vrf`, the command lists the main table and the default VRF's paths. A path that an
-instance imported names its VRF as its peer:
-
-```sh
-chalkctl node routes r1 2001:db8:100::/40
-```
-
-```text
-DESTINATION        TYPE     PROTOCOL  TABLE  METRIC  NEXT HOPS
-2001:db8:100::/48  unicast  bgp       254    20      fe80::b817:4cff:fe8b:9cf on swp1
-
-BGP PREFIX         BEST  AS PATH  PEER        NEXT HOPS                 LOCAL PREF  MED  COMMUNITIES
-2001:db8:100::/48  *     64601    vrf tenant  fe80::b817:4cff:fe8b:9cf  -           0    -
-```
-
-The route sits in the main table, and its next hop is on `swp1`, a link of `tenant`. `--vrf` and
-`--table` exclude each other, and `--vrf default` is the main table. A node whose image does
-not know VRFs cannot list a VRF's routes, and `--vrf` fails on it. The diagnostics `bgp-summary`,
-`bgp-neighbor`, `bgp-route` and `bfd-peers` take `vrf`, which is `default` when it is left out:
+A path that an instance imported from another VRF names that VRF as its peer, such as
+`vrf tenant`. The diagnostics `bgp-summary`, `bgp-neighbor`, `bgp-route` and `bfd-peers` take
+`vrf`, which is `default` when it is left out, and show another VRF's instance:
 
 ```sh
 chalkctl node diag r1 bgp-summary vrf=tenant
@@ -415,19 +386,17 @@ chalkctl: r1: the config is refused: the config drops the default VRF's BGP docu
 ## Fix a refused delivery
 
 The rules read the documents' names and globs without knowing which links networkd matches. The
-[validator `router`](../reference/builtins.md#validator-router) checks the rest against the
-`Network` documents. `chalkctl validate` and `chalkctl config apply` run it before chalkctl sends
-anything, and the router runs it again at the delivery, after the rules and before the renderers.
-It checks the VRFs' links first, and what reads the links only once they pass. Within each
-step it reports every fault it finds at once, and each fault once. `chalkctl` prints the refusals
-after `the config is refused:`, as it prints a rule's, with the document and the field each is
-about, and joins several with `; `:
+renderers check the rest against the `Network` documents, in the model of `pkg/derive`, when the
+router renders its config at a delivery. The model checks the VRFs' links first, and what reads
+the links only once they pass. Within each step it reports every fault it finds at once, and each
+fault once. `chalkctl` prints the refusals after `the config is refused:`, as it prints a rule's,
+with the document and the field each is about, and joins several with `; `:
 
 ```text
 chalkctl: r1: the config is refused: Network/20-both: spec.match: Network 20-both matches links of no VRF and VRF a; the links of one Network are in one VRF
 ```
 
-The validator refuses what networkd, FRR or nftables would apply otherwise than the documents say:
+The model refuses what networkd, FRR or nftables would apply otherwise than the documents say:
 
 | Message | Fix |
 | --- | --- |
@@ -440,17 +409,9 @@ The validator refuses what networkd, FRR or nftables would apply otherwise than 
 | `BGPPeer/leaves: spec.interfaces[0]: swp* matches no link of VRF default, only links of other VRFs` | Give the peer the VRF of its links. |
 | `BGPPeer/x: spec.interface: interface tenant is the device of VRF tenant` | Name the VRF's links, not its device. |
 | `BGPPeer/x: spec.interface: interface eth2 is in the VRF tenant, not in the peer's VRF default` | Give the peer the VRF of its link, or name a link of the peer's VRF. |
-| `FirewallZone/x: spec.interfaces[0]: ten* matches tenant, the device of VRF tenant; name the VRF in vrfs` | Put the VRF into the zone's `vrfs`, or name its links. |
-| `FirewallZone/x: spec.interfaces[0]: FirewallZone x names eth2, which may be a link of VRF tenant, which FirewallZone tenant holds; give each link one zone` | Take the VRF out of the other zone's `vrfs` and name its links in each zone, or drop the link here. |
 | `Network/50-lab: spec.match.name: VRF tenant holds the links of Network 50-lab's Name=lab[12], which nftables cannot match; name them by a name or a prefix and *` | Write the `Network`'s `Name=` as names or a prefix and `*`. |
-| `NATRule/n: spec.out.interface: inter* matches no link, only internet, the device of VRF internet; name the VRF's links or a zone of the VRF` | Name the VRF's links, or a zone that holds the VRF. |
-| `Router/router: spec.management.interfaces[0]: the management interface tenant matches tenant, the device of VRF tenant, and chalkd answers in the default VRF alone; name the default VRF's links` | Name links of the default VRF in `management.interfaces`. |
-| `Router/router: spec.management.interfaces[0]: the management interface eth0 may be a link of VRF tenant, and chalkd answers in the default VRF alone; keep the node API's interfaces out of every VRF` | Take the link out of the VRF's `interfaces` and out of its `Network`'s `VRF=`, or name links of the default VRF in `management.interfaces`. |
 
-The renderer of the output `networkd` checks the unit names and the `NetDev` documents,
-which the validator does not read. It checks when the router renders its config, at a delivery
-or at `chalkctl config apply --dry-run`, and `chalkctl validate` does not run it. A renderer's
-refusal fails the delivery, and `chalkctl` prints it in the same form:
+The renderer of the output `networkd` also checks the unit names and the `NetDev` documents:
 
 | Message | Fix |
 | --- | --- |
@@ -459,17 +420,17 @@ refusal fails the delivery, and `chalkctl` prints it in the same form:
 
 ## Limits
 
-[VRFs on a router](../how-it-works/router/vrfs.md#limits) lists what VRFs do not do. Name links
-by their interface names, as the validator `router` cannot tell which link a `Network` matches by
-an alternative name, and send a VRF's peers a default route with `defaultOriginate`.
+[VRFs on a router](../how-it-works/vrfs.md#limits) lists what VRFs do not do. Name links by their
+interface names, as the renderers cannot tell which link a `Network` matches by an alternative
+name, and send a VRF's peers a default route with `defaultOriginate`.
 
 ## What next
 
 - [Translate and resolve in a VRF](nat64-and-dns.md#translate-and-resolve-in-a-vrf) gives a VRF
   a NAT64 and a resolver of its own.
-- [VRFs on a router](../how-it-works/router/vrfs.md) explains the rendered units, the removal of
-  VRFs, FRR's instances and the state chalkd reads.
+- [VRFs on a router](../how-it-works/vrfs.md) explains the rendered units, the removal of
+  VRFs, FRR's instances and the state the hooks read.
 - [Route with BGP](bgp.md) configures an instance, its peers and its policies.
 - [Route traffic by policy](policy-routing.md) sends chosen traffic into a VRF or out of it.
 - [Lease addresses with DHCP](dhcp.md#serve-a-vrfs-links) runs a DHCP server of a VRF.
-- [Config kinds](../reference/kinds.md#router-chalkos-dev) describes each field.
+- [`modules/router/vrf/kinds.nix`](../../modules/router/vrf/kinds.nix) describes each field.

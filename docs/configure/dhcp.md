@@ -1,6 +1,6 @@
 ---
 title: "Lease addresses with DHCP"
-description: "Serve IPv4 and IPv6 addresses on a router's links with Kea, delegate IPv6 prefixes to other routers and relay DHCP to servers elsewhere: pools, reservations, options, PXE boot files and a server per VRF"
+description: "Serve IPv4 and IPv6 addresses on a router's links with Kea and delegate IPv6 prefixes to other routers: pools, reservations, options, PXE boot files and a server per VRF"
 ---
 
 # Lease addresses with DHCP
@@ -8,26 +8,19 @@ description: "Serve IPv4 and IPv6 addresses on a router's links with Kea, delega
 A `DHCPSubnet` document makes the router lease addresses of one subnet on its links, IPv4 or
 IPv6 by the subnet's range. Kea's DHCPv4 and DHCPv6 servers answer the clients, from pools and
 from reservations by MAC address, and give them DNS servers and a domain. IPv4 clients also get a
-gateway and PXE boot files, and IPv6 routers on the link may get a prefix of their own. A
-`DHCPRelay` document makes the router relay its links' requests to DHCP servers elsewhere
-instead. This page serves an office LAN, reserves an address, boots PXE clients, serves a VRF's
-links, serves IPv6, delegates prefixes, relays requests and checks the leases.
-[DHCP on a router](../how-it-works/router/dhcp.md) explains how chalkos runs Kea and dnsmasq.
+gateway and PXE boot files, and IPv6 routers on the link may get a prefix of their own. This page
+serves an office LAN, reserves an address, boots PXE clients, serves a VRF's links, serves IPv6,
+delegates prefixes and checks the leases. [DHCP on a router](../how-it-works/dhcp.md) explains how
+chalknos runs Kea.
 
 ## Before you begin
 
-You need a router set up as [Set up a router](set-up.md) describes, the secrets file and an
-operator client file. Its
-image must carry Kea. Router images do unless their modules set the image option
-[`chalkos.router.dhcp.enable`](../reference/image-options.md#chalkosrouterdhcpenable) to `false`.
-An image without Kea does not accept `DHCPSubnet` documents: `chalkctl validate` reports that it
-`does not accept kind "DHCPSubnet"`. Ask the image author for an image with DHCP;
-[Leave router features out](../build/images-and-platforms.md#leave-router-features-out) lists
-the options of every router feature.
-
-Relays need dnsmasq, which router images carry unless their modules set
-[`chalkos.router.dhcpRelay.enable`](../reference/image-options.md#chalkosrouterdhcprelayenable)
-to `false`. An image without it refuses `DHCPRelay` documents the same way.
+You need a router set up as [Set up a router](set-up.md) describes and an operator client file.
+Its image must carry Kea. Router images do unless their modules set the image option
+`chalknos.dhcp.enable` to `false`. An image without Kea does not accept `DHCPSubnet` documents:
+`chalkctl validate` reports that it `does not accept kind "DHCPSubnet"`. Ask the image author for
+an image with DHCP; [How a router works](../how-it-works/overview.md) lists the options of every
+router feature.
 
 The examples configure a LAN router `r1` with these links:
 
@@ -44,7 +37,7 @@ it a static address in the subnet. Kea answers a link's clients from that addres
 The `DHCPSubnet` `office` leases addresses of `192.0.2.100` to `192.0.2.199` on `lan0`:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: DHCPSubnet
 metadata: {name: office}
 spec:
@@ -124,7 +117,7 @@ A subnet whose links are in a VRF is served by a DHCP server of that VRF, apart 
 VRF's. The guests' subnet on `vlan20`, in the VRF `guest`, leases for an hour:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: DHCPSubnet
 metadata: {name: guests}
 spec:
@@ -135,7 +128,7 @@ spec:
   dns: [198.51.100.1]
   leaseTime: 1h
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: guest}
 spec: {table: 300, interfaces: [vlan20]}
@@ -165,7 +158,7 @@ A subnet of an IPv6 range makes Kea's DHCPv6 server lease its addresses. The `DH
 printer:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: DHCPSubnet
 metadata: {name: office6}
 spec:
@@ -191,7 +184,8 @@ IPv6 clients ask a DHCPv6 server only when the router advertisements of their li
 They also learn their routers from the advertisements. The link's `Network` sends them, with
 `ipv6SendRA: true` in `network`, and its `ipv6SendRA` section sets the flags. A subnet that leases
 addresses, from pools or reservations, needs `managed: true`. One that gives only options or
-prefixes needs `managed: true` or `otherInformation: true`. The validator `router` refuses a
+prefixes needs `managed: true` or `otherInformation: true`. The renderer of the output `kea`
+refuses a
 subnet whose link's advertisements lack the flag. It also reads networkd's former names of these
 keys, `ipv6PrefixDelegation` in `network` and the section `ipv6PrefixDelegation`.
 
@@ -216,7 +210,7 @@ provider gives its customers' home routers. The subnet `customers` delegates a /
 `2001:db8:100::/40` to each home router on `cust0` that asks, for a day:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: DHCPSubnet
 metadata: {name: customers}
 spec:
@@ -243,109 +237,40 @@ The router routes each delegated prefix to the link-local address of the router 
 it, in the link's VRF, until its lease ends. A release or the end of the lease removes the route,
 and the routes survive the router's boot.
 
-## Relay requests to another server
-
-A `DHCPRelay` forwards the DHCP requests of its links' clients to servers elsewhere, through the
-links' VRF, and their answers back. The relay `office` relays `lan0` to a central server of each
-family behind the uplink `wan0`:
-
-```yaml
-apiVersion: router.chalkos.dev/v1alpha1
-kind: DHCPRelay
-metadata: {name: office}
-spec:
-  interfaces: [lan0]
-  servers: [203.0.113.53, "2001:db8:ff::53"]
-```
-
-DHCPv4 requests go to the IPv4 servers and DHCPv6 requests to the IPv6 ones. The relay forwards
-a link's requests from the router's address of the family on the link. The server picks the
-client's subnet by that address, so the link's `Network` gives the link a static address of each
-family the servers have, a global one for IPv6. The servers are unicast addresses. A DHCPv6
-server answers relayed requests on such an address, as Kea's does on an interface given as
-`<name>/<address>`, such as `"interfaces": ["eth0/2001:db8:ff::53"]`.
-
-A relay in a VRF reaches its servers through the VRF's routes. The relay `guests` relays DHCPv4
-of `vlan20`, in the VRF `guest`, to a server on the VRF's own uplink `vlan30`, a VLAN on `wan0`:
-
-```yaml
-apiVersion: router.chalkos.dev/v1alpha1
-kind: DHCPRelay
-metadata: {name: guests}
-spec:
-  interfaces: [vlan20]
-  servers: [203.0.113.154]
----
-apiVersion: router.chalkos.dev/v1alpha1
-kind: VRF
-metadata: {name: guest}
-spec: {table: 300, interfaces: [vlan20, vlan30]}
----
-apiVersion: networkd.chalkos.dev/v1alpha1
-kind: Network
-metadata: {name: 31-vlan30}
-spec:
-  match: {name: vlan30}
-  network: {address: [203.0.113.130/25], ipv6AcceptRA: false}
-```
-
-`vlan30` also needs a `NetDev` and a place in `wan0`'s `vlan` list, as `vlan20` has on `lan0`.
-The example `dhcp-relay.yaml` holds the whole router.
-
-A relay's links are in one VRF, each link takes one relay, and `interfaces` names each link,
-without a glob, as a subnet's does. Relays of one family may run in any VRFs, the default one
-included, as `office` and `guests` relay DHCPv4 here. A family that the router relays it does not
-serve in the same VRF, nor when either the relay or the server is in the default VRF. Kea's and
-dnsmasq's sockets of a family share a port, which works only when each is bound to a VRF of its
-own. Relay DHCPv4 from a VRF and serve DHCPv4 in another VRF, or relay one family and serve the
-other anywhere.
-
 ## Check that it worked
 
 Deliver the documents as any config:
 
 ```sh
 chalkctl validate
-chalkctl config apply r1 --secrets=secrets.age
+chalkctl config apply r1
 ```
 
-`chalkctl status` shows each VRF's DHCP server and, while it runs, the addresses each subnet
-leased and the addresses of its pools. A reserved address counts as leased once its client took
-it:
+`chalkctl status` shows each VRF's subnets, with the addresses each leased out of those it may
+lease and, for IPv6, the prefixes it delegated out of those it may delegate. A reserved address
+counts as leased once its client took it:
 
 ```sh
 chalkctl status r1
 ```
 
 ```text
-dhcp4 default: running
-  SUBNET  RANGE         LEASED  POOL
-  office  192.0.2.0/24  12      100
-dhcp6 default: running
-  SUBNET   RANGE            LEASED  POOL  DELEGATED  DELEGABLE
-  office6  2001:db8:1::/64  9       256   0          0
-dhcp4 guest: running
-  SUBNET  RANGE            LEASED  POOL
-  guests  198.51.100.0/24  3       241
-dhcp6 access: running
-  SUBNET     RANGE            LEASED  POOL  DELEGATED  DELEGABLE
-  customers  2001:db8:2::/64  0       0     2          65536
+dhcp:
+  VRF      FAMILY  SUBNET     RANGE            LEASED  DELEGATED
+  default  ipv4    office     192.0.2.0/24     12/100  -
+  guest    ipv4    guests     198.51.100.0/24  3/241   -
+  default  ipv6    office6    2001:db8:1::/64  9/256   0/0
+  access   ipv6    customers  2001:db8:2::/64  0/0     2/65536
 ```
 
-A DHCPv6 server's subnets also count the prefixes they delegated and those they may delegate. A
-count past 18446744073709551615, as of the addresses of a /64 pool, shows as `>=2^64`. A
-router that relays shows a line for each VRF's relay, such as `dhcp-relay guest: running`.
-
-A server or relay that does not run says why, such as
-`dhcp4 guest: not running: kea-dhcp4@guest.service is failed`.
-`chalkctl logs r1 --unit kea-dhcp6@access.service` shows Kea's log,
-`chalkctl logs r1 --unit chalkos-dhcp.service` the log of the unit that starts the servers and
-`chalkctl logs r1 --unit dnsmasq-relay@guest.service` a relay's.
+A server whose leases the `status` hook could not read shows `unknown` in its rows, and the block
+is marked as a problem. `chalkctl logs r1 --unit kea-dhcp6@access.service` shows Kea's log, and
+`chalkctl logs r1 --unit chalknos-dhcp.service` the log of the unit that starts the servers.
 
 The routes of delegated prefixes have the protocol `dhcp-pd`:
 
 ```sh
-chalkctl node routes r1 --vrf access --protocol dhcp-pd
+chalkctl router routes --node r1 --table 500 --protocol dhcp-pd
 ```
 
 ```text
@@ -376,11 +301,9 @@ before chalkctl sends anything:
 ``DHCPSubnet "office": - at '/spec/interfaces/0': 'lan*' does not match pattern '^(?:[A-Za-z0-9_.:@-]{1,15})$'``.
 Name each link instead.
 
-The rules of `DHCPSubnet` and `DHCPRelay` refuse documents at the same point, and so does the
-check of the values the kinds take once, such as a reservation's MAC address. A subnet's rules
-see one document at a time, so `chalkctl validate` checks its pools and reservations against each
-other as well. [The built-ins' reference](../reference/builtins.md#rules-dhcpsubnet) lists each
-rule with its expression:
+The rules of `DHCPSubnet` refuse documents at the same point, and so does the check of the values
+the kinds take once, such as a reservation's MAC address. A subnet's rules see one document at a
+time, so `chalkctl validate` checks its pools and reservations against each other as well:
 
 | Message | Fix |
 | --- | --- |
@@ -411,16 +334,11 @@ rule with its expression:
 | `DHCPSubnet/office: spec.interfaces[0], spec.interfaces[2]: "lan0" is not unique; name each link once` | Name each link once. |
 | `DHCPSubnet/office: spec.reservations[0].mac, spec.reservations[2].mac: "52:54:00:12:34:56" is not unique; keep one reservation of the MAC address` | Keep one reservation of the MAC address. |
 | `DHCPSubnet/office: spec.reservations[1].address, spec.reservations[3].address: "192.0.2.10" is not unique; reserve each address once` | Reserve each address once. |
-| `DHCPRelay/office: spec.servers: the server ff05::1:3 is no unicast address a relay forwards to` | Name the servers by their unicast addresses. |
-| `DHCPRelay/office: spec.servers[0], spec.servers[1]: "2001:db8:ff::53" is not unique; name each server once` | Name each server once. |
-| `DHCPRelay/guests: spec.interfaces[0], DHCPRelay/office: spec.interfaces[1]: "lan0" is not unique; a link takes one relay` | Relay the link in one document, and name it once there. |
 
-The [validator `router`](../reference/builtins.md#validator-router) checks what spans documents:
-the links' VRFs and addresses, which `Network` documents give, the router advertisements of an
-IPv6 subnet's link, and the subnets and relays of a VRF together. `chalkctl validate` and
-`chalkctl config apply` run it before chalkctl sends anything, and the router runs it again at
-the delivery. It checks the VRFs' links first, and the subnets and relays only once the links
-pass. Within each step it reports every fault it finds at once.
+The renderer of the output `kea` checks what spans documents, when the router renders its config
+at a delivery: the links' VRFs and addresses, which `Network` documents give, the router
+advertisements of an IPv6 subnet's link, and the subnets of a VRF together. It checks the VRFs'
+links first, and the subnets only once the links pass. Within each step it reports every fault it finds at once.
 `chalkctl` prints the refusals after `the config is refused:`, as it prints a rule's, each with
 the document and the field it is about:
 
@@ -441,11 +359,8 @@ the document and the field it is about:
 | `DHCPSubnet/customers: spec.prefixDelegation.prefix: prefixDelegation's prefix 2001:db8:100::/40 holds the route of 2001:db8:100:100::/56 that Network 30-lan3 gives a link of VRF access` | Delegate from a range apart from the VRF's static routes. |
 | `DHCPSubnet/customers: spec.prefixDelegation.prefix: prefixDelegation's prefix 2001:db8:100::/40 holds NAT64 edge's prefix 2001:db8:100:ff::/96 of VRF access` | Delegate from a range apart from the NAT64's prefix. |
 | `DHCPSubnet/customers: spec.prefixDelegation.length: the DHCPSubnet documents delegate more than 65536 prefixes, the most the router routes; delegate fewer` | Delegate from smaller ranges or delegate shorter prefixes, so that all subnets together delegate 65 536 prefixes at most. The refusal names the first subnet, by name, whose prefixes cross the limit. |
-| `DHCPRelay/office: spec.interfaces[0]: Network 10-lan0 gives lan0 no static global IPv6 address, which the relay forwards its clients' requests from` | Give the link a static address of each family the relay's servers have. |
-| `DHCPSubnet/lab: spec.interfaces: DHCPRelay office relays DHCPv4 in VRF default and DHCPSubnet lab serves DHCPv4 in VRF lab; dnsmasq's and Kea's sockets of one family bind beside each other only in two VRFs other than the default one` | Relay and serve the family in two VRFs other than the default one. |
 
-The renderer of the output `kea` refuses one more config when the router renders it, at a
-delivery or at `chalkctl config apply --dry-run`, and `chalkctl validate` does not run it:
+It refuses one more config once it numbers the subnets:
 
 | Message | Fix |
 | --- | --- |
@@ -453,18 +368,13 @@ delivery or at `chalkctl config apply --dry-run`, and `chalkctl validate` does n
 
 ## Limits
 
-[DHCP on a router](../how-it-works/router/dhcp.md#limits) lists what the router's DHCP servers
-and relays do not do. Two limits change what you write: give each served link its address in a
-`Network` document, and relay and serve one family on one router only in two VRFs other than the
-default one.
+[DHCP on a router](../how-it-works/dhcp.md#limits) lists what the router's DHCP servers do not
+do. One limit changes what you write: give each served link its address in a `Network` document.
 
 ## What next
 
-- [DHCP on a router](../how-it-works/router/dhcp.md) explains the rendered configs, the servers
+- [DHCP on a router](../how-it-works/dhcp.md) explains the rendered configs, the servers
   of each VRF and the leases.
 - [Translate to IPv4 and resolve names](nat64-and-dns.md) runs the resolver the clients ask.
 - [Separate routing with VRFs](vrfs.md) declares the VRFs a subnet's links are in.
-- [Config kinds](../reference/kinds.md#dhcpsubnet) describes each field.
-- [Config kinds](../reference/kinds.md#dhcprelay) describes the relay's fields.
-- [Built-ins](../reference/builtins.md#diagnostic-dhcp-leases) describes the diagnostic
-  `dhcp-leases`.
+- [`modules/router/dhcp/kinds.nix`](../../modules/router/dhcp/kinds.nix) describes each field.
