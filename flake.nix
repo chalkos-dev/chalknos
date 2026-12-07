@@ -21,14 +21,19 @@
       frr = pkgs.callPackage ./nix/packages/frr.nix { };
       # The documentation site, published at router.chalkos.dev.
       docs = import ./nix/docs { inherit pkgs; };
-      # The router image of each platform the flavor is built for, as mkImages takes it.
-      imageList = [
-        {
-          name = "router-kvm";
-          platform = "kvm";
-          modules = [ self.nixosModules.router ];
-        }
-      ];
+      # The router image of each platform the flavor is built for, router-<platform>, as mkImages
+      # takes it.
+      imageList =
+        map
+          (platform: {
+            name = "router-${platform}";
+            inherit platform;
+            modules = [ self.nixosModules.router ];
+          })
+          [
+            "kvm"
+            "metal"
+          ];
       images = chalkos.lib.mkImages {
         # The test secrets' OS CA, which the e2e tests install the nodes with.
         osCA = ./test/fixtures/secrets/secrets.pub.json;
@@ -58,7 +63,7 @@
           frr
           docs
           ;
-        inherit (images) router-kvm installer;
+        inherit (images) router-kvm router-metal installer;
       };
 
       # The image's evaluated NixOS system, whose parts build on their own, such as its schemas:
