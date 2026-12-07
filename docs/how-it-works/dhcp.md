@@ -407,5 +407,5 @@ socket at a level its config keeps out of the journal.
 - [The router's firewall](firewall.md) describes the table that Kea's raw sockets come before.
 - [NAT64 and DNS64 on a router](nat64-and-dns.md) describes `unbound@`, which binds a VRF's
   resolver as `kea-dhcp4@` binds its server.
-- [`modules/router/dhcp`](../../modules/router/dhcp/default.nix) for the output, effect, units
+- [`modules/router/dhcp`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/dhcp/default.nix) for the output, effect, units
   and diagnostic.

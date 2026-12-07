@@ -433,4 +433,4 @@ name, and send a VRF's peers a default route with `defaultOriginate`.
 - [Route with BGP](bgp.md) configures an instance, its peers and its policies.
 - [Route traffic by policy](policy-routing.md) sends chosen traffic into a VRF or out of it.
 - [Lease addresses with DHCP](dhcp.md#serve-a-vrfs-links) runs a DHCP server of a VRF.
-- [`modules/router/vrf/kinds.nix`](../../modules/router/vrf/kinds.nix) describes each field.
+- [`modules/router/vrf/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/vrf/kinds.nix) describes each field.

@@ -298,7 +298,7 @@ spec:
 Names are in lower case, without the root's dot, and a record's name is the zone's or one below
 it. A zone of type `static`, the default, answers from its records alone. `transparent` looks up
 the names its records lack, and `always_nxdomain` answers that no name exists.
-[`modules/router/resolver/kinds.nix`](../../modules/router/resolver/kinds.nix) lists the other types and each record type's
+[`modules/router/resolver/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/resolver/kinds.nix) lists the other types and each record type's
 value.
 
 The rules refuse local zones that break one of these:
@@ -462,6 +462,6 @@ The renderer of the output `unbound` also compares the records in pairs:
   its namespace and link, the resolver's config and their limits.
 - [Separate routing with VRFs](vrfs.md) sets up the VRFs.
 - [Route with BGP](bgp.md) announces the NAT64 prefix.
-- [`modules/router/nat64/kinds.nix`](../../modules/router/nat64/kinds.nix) and
-  [`modules/router/resolver/kinds.nix`](../../modules/router/resolver/kinds.nix) describe each
+- [`modules/router/nat64/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/nat64/kinds.nix) and
+  [`modules/router/resolver/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/resolver/kinds.nix) describe each
   field.

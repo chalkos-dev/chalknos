@@ -505,6 +505,6 @@ document leaves out the other VRFs' `BGP` documents too, as
 
 - [BGP on a router](../how-it-works/bgp.md) explains the rendered config, the passwords and the
   state the hooks read.
-- [`modules/router/bgp/kinds.nix`](../../modules/router/bgp/kinds.nix) describes each field.
+- [`modules/router/bgp/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/bgp/kinds.nix) describes each field.
 - [Filter and translate traffic](firewall-and-nat.md) filters what the router forwards. The
   firewall accepts each peer's BGP and BFD ports by itself.

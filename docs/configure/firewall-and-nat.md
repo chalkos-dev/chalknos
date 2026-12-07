@@ -207,4 +207,4 @@ the document that gets it.
 
 - [The router's firewall](../how-it-works/firewall.md) shows the chains these documents render.
 - The kinds' fields and their descriptions are in
-  [`modules/router/firewall/kinds.nix`](../../modules/router/firewall/kinds.nix).
+  [`modules/router/firewall/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/firewall/kinds.nix).

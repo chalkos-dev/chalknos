@@ -403,5 +403,5 @@ they come up. `modules/router/orchestration.nix` holds the descriptor, and `sim/
 - [Route with BGP](../configure/bgp.md) configures BGP.
 - [How a router works](overview.md): the flavor's outputs and the boot order.
 - [VRFs on a router](vrfs.md): an instance per VRF and imported routes.
-- [`modules/router/bgp/kinds.nix`](../../modules/router/bgp/kinds.nix) for every field of the BGP
-  kinds, and [`modules/frr`](../../modules/frr/default.nix) for FRR's units.
+- [`modules/router/bgp/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/bgp/kinds.nix) for every field of the BGP
+  kinds, and [`modules/frr`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/frr/default.nix) for FRR's units.

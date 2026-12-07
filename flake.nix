@@ -19,6 +19,8 @@
       chalkos-router-frr = pkgs.callPackage ./nix/packages/chalkos-router-frr.nix { };
       chalkos-router-hooks = pkgs.callPackage ./nix/packages/chalkos-router-hooks.nix { };
       frr = pkgs.callPackage ./nix/packages/frr.nix { };
+      # The documentation site, published at router.chalkos.dev.
+      docs = import ./nix/docs { inherit pkgs; };
       # The router image of each platform the flavor is built for.
       images = chalkos.lib.mkImages {
         # The test secrets' OS CA, which the e2e tests install the nodes with.
@@ -53,6 +55,7 @@
           chalkos-router-frr
           chalkos-router-hooks
           frr
+          docs
           ;
         inherit (images) router-kvm installer;
       };
@@ -61,9 +64,12 @@
       # nix build .#nixosConfigurations.router-kvm.config.system.build.chalkosSchemas
       nixosConfigurations = chalkos.lib.nixosOf images;
 
-      # nix flake check: the image's tests, the Go tests and the lint.
+      # nix flake check: the image's tests, the Go tests, the lint and the strict docs build.
       checks.${system} =
         chalkos.lib.testsOf images
+        // {
+          inherit docs;
+        }
         // import ./nix/checks {
           inherit pkgs chalkos-router;
           inherit (self) outPath;

@@ -103,7 +103,7 @@ The other fields keep their defaults here:
 | `ecmpHash` | `l4` | What picks one of several equal-cost routes: `l3`, the addresses, or `l4`, also the protocol and the ports. |
 | `conntrackMax` | null | The size of the connection table; null keeps the kernel's. |
 
-[`modules/router/kinds.nix`](../../modules/router/kinds.nix) describes each field.
+[`modules/router/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/kinds.nix) describes each field.
 
 ## Deliver and check the config
 
