@@ -7,6 +7,7 @@
   config,
   lib,
   pkgs,
+  refusalTests,
   routerTypes,
   ...
 }:
@@ -56,8 +57,9 @@ in
       ];
     };
 
-    # The rules of BGP's kinds, and a refusal of the output frr's renderer.
-    chalkos.tests = {
+    # The rules of BGP's kinds, a refusal of the output frr's renderer, and a case of the kinds'
+    # schemas or rules per document of tests/refusals.json.
+    chalkos.tests = refusalTests "bgp" ./tests/refusals.json // {
       bgp-kept = {
         before = ./tests/base.yaml;
         config = ./tests/base.yaml;

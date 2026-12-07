@@ -10,6 +10,7 @@
   config,
   lib,
   pkgs,
+  refusalTests,
   routerTypes,
   ...
 }:
@@ -69,6 +70,10 @@ in
 
   # The VRF example under the strict reverse-path filter, whose ruleset accepts the neighbour
   # discovery of link-local sources on the VRFs' devices before the fib check.
+  # A case of the VRF kind's schema or rules per document of tests/refusals.json; an import, as
+  # the tests below set chalkos.tests by attribute.
+  imports = [ { chalkos.tests = refusalTests "vrf" ./tests/refusals.json; } ];
+
   chalkos.tests.router-vrf-strict = {
     node = "r1";
     config = vrfStrict;

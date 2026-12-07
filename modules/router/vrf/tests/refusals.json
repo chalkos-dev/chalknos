@@ -1,0 +1,330 @@
+{
+  "about": "Two VRFs, and per case a VRF document that the VRF kind's schema or rules refuse.",
+  "base": [
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "Router",
+      "metadata": {
+        "name": "router"
+      },
+      "spec": {
+        "management": {
+          "interfaces": [
+            "eth0"
+          ]
+        }
+      }
+    },
+    {
+      "apiVersion": "networkd.chalkos.dev/v1alpha1",
+      "kind": "Network",
+      "metadata": {
+        "name": "10-eth0"
+      },
+      "spec": {
+        "match": {
+          "name": "eth0"
+        }
+      }
+    },
+    {
+      "apiVersion": "networkd.chalkos.dev/v1alpha1",
+      "kind": "Network",
+      "metadata": {
+        "name": "20-eth1"
+      },
+      "spec": {
+        "match": {
+          "name": "eth1"
+        }
+      }
+    },
+    {
+      "apiVersion": "networkd.chalkos.dev/v1alpha1",
+      "kind": "Network",
+      "metadata": {
+        "name": "20-eth2"
+      },
+      "spec": {
+        "match": {
+          "name": "eth2"
+        }
+      }
+    },
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "VRF",
+      "metadata": {
+        "name": "tenant"
+      },
+      "spec": {
+        "table": 100,
+        "interfaces": [
+          "eth2"
+        ]
+      }
+    },
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "VRF",
+      "metadata": {
+        "name": "internet"
+      },
+      "spec": {
+        "table": 200,
+        "interfaces": [
+          "eth1"
+        ]
+      }
+    }
+  ],
+  "cases": {
+    "name-past-15-characters": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "tenant-12345678x"
+          },
+          "spec": {
+            "table": 300
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "VRF",
+          "message": "VRF tenant-12345678x: a VRF is named as its device, in 15 characters at most, and default names the VRF of every link no VRF holds"
+        }
+      ]
+    },
+    "name-of-a-nat64s-link": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "n64-a"
+          },
+          "spec": {
+            "table": 300
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "VRF",
+          "message": "VRF n64-a: n64- starts the names of the NAT64s' links; give the VRF another name"
+        }
+      ]
+    },
+    "zoned-vrf-that-imports": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "internet"
+          },
+          "spec": {
+            "vrf": "internet",
+            "asn": 64512,
+            "routerID": "192.0.2.1"
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "vrf": "tenant",
+            "asn": 64512,
+            "routerID": "192.0.2.1",
+            "import": {
+              "ipv4": {
+                "vrfs": [
+                  "internet"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "table": 100,
+            "interfaces": [
+              "eth2"
+            ],
+            "conntrackZone": 1
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "VRF",
+          "message": "VRF tenant: a VRF with a conntrack zone leaks no routes through a BGP import, as its connections would answer in another zone; drop the zone or the import"
+        }
+      ]
+    },
+    "zoned-vrf-that-another-imports": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "internet"
+          },
+          "spec": {
+            "vrf": "internet",
+            "asn": 64512,
+            "routerID": "192.0.2.1"
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "vrf": "tenant",
+            "asn": 64512,
+            "routerID": "192.0.2.1",
+            "import": {
+              "ipv4": {
+                "vrfs": [
+                  "internet"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "internet"
+          },
+          "spec": {
+            "table": 200,
+            "interfaces": [
+              "eth1"
+            ],
+            "conntrackZone": 2
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "VRF",
+          "message": "VRF internet: a VRF with a conntrack zone leaks no routes through a BGP import, as its connections would answer in another zone; drop the zone or the import"
+        }
+      ]
+    },
+    "zoned-vrf-that-the-default-vrf-imports": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "table": 100,
+            "interfaces": [
+              "eth2"
+            ],
+            "conntrackZone": 1
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "bgp"
+          },
+          "spec": {
+            "asn": 64512,
+            "routerID": "192.0.2.1",
+            "import": {
+              "ipv6": {
+                "vrfs": [
+                  "tenant"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "BGP",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "vrf": "tenant",
+            "asn": 64512,
+            "routerID": "192.0.2.1"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "VRF",
+          "message": "VRF tenant: a VRF with a conntrack zone leaks no routes through a BGP import, as its connections would answer in another zone; drop the zone or the import"
+        }
+      ]
+    },
+    "no-table": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "interfaces": [
+              "eth3"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "VRF \"lab\": - at '/spec': missing property 'table'"
+        }
+      ]
+    },
+    "interface-of-a-space": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "lab"
+          },
+          "spec": {
+            "table": 300,
+            "interfaces": [
+              "eth 3"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "VRF \"lab\": - at '/spec/interfaces/0': 'eth 3' does not match pattern '^(?:[A-Za-z0-9_.:@-]{1,15}|[A-Za-z0-9_.:@-]{0,14}[*])$'"
+        }
+      ]
+    }
+  }
+}

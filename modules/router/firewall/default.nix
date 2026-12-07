@@ -8,6 +8,7 @@
   config,
   lib,
   pkgs,
+  refusalTests,
   routerTypes,
   ...
 }:
@@ -134,8 +135,9 @@ in
       };
     };
 
-    # The rules of the firewall's kinds and of the Router's management interfaces.
-    chalkos.tests = {
+    # The rules of the firewall's kinds and of the Router's management interfaces, and a case of the
+    # kinds' rules per document of tests/refusals.json.
+    chalkos.tests = refusalTests "firewall" ./tests/refusals.json // {
       firewall-management-kept = {
         before = ./tests/managed.yaml;
         config = ./tests/managed.yaml;

@@ -1,0 +1,1053 @@
+{
+  "about": "Per case a Resolver document that the Resolver's schema or rules refuse.",
+  "base": [
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "Router",
+      "metadata": {
+        "name": "router"
+      },
+      "spec": {
+        "management": {
+          "interfaces": [
+            "eth0"
+          ]
+        }
+      }
+    },
+    {
+      "apiVersion": "networkd.chalkos.dev/v1alpha1",
+      "kind": "Network",
+      "metadata": {
+        "name": "10-eth0"
+      },
+      "spec": {
+        "match": {
+          "name": "eth0"
+        }
+      }
+    }
+  ],
+  "cases": {
+    "listen-on-the-unspecified-address": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "::"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.listen",
+          "message": "the address :: is no unicast address the resolver can listen on"
+        }
+      ]
+    },
+    "listen-on-an-ipv4-mapped-address": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "::ffff:192.0.2.1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.listen",
+          "message": "the address ::ffff:192.0.2.1 is no unicast address the resolver can listen on"
+        }
+      ]
+    },
+    "listen-on-a-link-local-address": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "fe80::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.listen",
+          "message": "the address fe80::1 is no unicast address the resolver can listen on"
+        }
+      ]
+    },
+    "forwarder-on-loopback": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "forwarders": [
+              "127.0.0.53"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.forwarders",
+          "message": "the forwarder 127.0.0.53 is no unicast address"
+        }
+      ]
+    },
+    "link-local-forwarder": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "forwarders": [
+              "169.254.0.53"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.forwarders",
+          "message": "the forwarder 169.254.0.53 is no unicast address"
+        }
+      ]
+    },
+    "dns64-prefix-of-95-bits": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "dns64": {
+              "prefix": "64:ff9b::/95"
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.dns64",
+          "message": "the prefix 64:ff9b::/95 is no NAT64 prefix; give an IPv6 range of 32, 40, 48, 56, 64 or 96 bits, such as 64:ff9b::/96"
+        }
+      ]
+    },
+    "dns64-prefix-that-sets-bits-64-to-71": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "dns64": {
+              "prefix": "64:ff9b::ff00:0:0:0/96"
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.dns64",
+          "message": "the prefix 64:ff9b::ff00:0:0:0/96 sets bits 64 to 71, which RFC 6052 keeps zero"
+        }
+      ]
+    },
+    "record-outside-its-zone": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "xlan.example.org",
+                    "type": "A",
+                    "value": "192.0.2.1"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.localZones",
+          "message": "the local zone lan.example.org holds a record of xlan.example.org, which is outside it"
+        }
+      ]
+    },
+    "a-record-of-ipv6": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "A",
+                    "value": "2001:db8::1"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.localZones",
+          "message": "the A record of a.lan.example.org holds 2001:db8::1, which is no IPv4 address"
+        }
+      ]
+    },
+    "aaaa-record-of-ipv4": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "AAAA",
+                    "value": "192.0.2.1"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.localZones",
+          "message": "the AAAA record of a.lan.example.org holds 192.0.2.1, which is no IPv6 address"
+        }
+      ]
+    },
+    "ipv4-mapped-aaaa-record": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "AAAA",
+                    "value": "::ffff:192.0.2.1"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.localZones",
+          "message": "the AAAA record of a.lan.example.org holds ::ffff:192.0.2.1, which is no IPv6 address"
+        }
+      ]
+    },
+    "aaaa-record-of-a-zone": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "AAAA",
+                    "value": "fe80::1%eth0"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.localZones",
+          "message": "the AAAA record of a.lan.example.org holds fe80::1%eth0, which is no IPv6 address"
+        }
+      ]
+    },
+    "a-record-of-no-address": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "A",
+                    "value": "foo"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.localZones",
+          "message": "the A record of a.lan.example.org holds foo, which is no IPv4 address"
+        }
+      ]
+    },
+    "cname-in-capitals": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "CNAME",
+                    "value": "Mail.lan.example.org"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.localZones",
+          "message": "the CNAME record of a.lan.example.org holds Mail.lan.example.org, which is no DNS name in lower case without the root's dot"
+        }
+      ]
+    },
+    "cname-of-the-roots-dot": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "CNAME",
+                    "value": "mail.lan.example.org."
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.localZones",
+          "message": "the CNAME record of a.lan.example.org holds mail.lan.example.org., which is no DNS name in lower case without the root's dot"
+        }
+      ]
+    },
+    "ptr-of-no-name": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "PTR",
+                    "value": "a b"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.localZones",
+          "message": "the PTR record of a.lan.example.org holds a b, which is no DNS name in lower case without the root's dot"
+        }
+      ]
+    },
+    "mx-without-a-name": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "MX",
+                    "value": "10"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.localZones",
+          "message": "the MX record of a.lan.example.org holds 10, which is no preference from 0 to 65535 and DNS name, a single space apart"
+        }
+      ]
+    },
+    "mx-of-a-leading-zero": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "MX",
+                    "value": "010 mail.lan.example.org"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.localZones",
+          "message": "the MX record of a.lan.example.org holds 010 mail.lan.example.org, which is no preference from 0 to 65535 and DNS name, a single space apart"
+        }
+      ]
+    },
+    "srv-of-a-big-port": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "SRV",
+                    "value": "0 1 65536 mail.lan.example.org"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.localZones",
+          "message": "the SRV record of a.lan.example.org holds 0 1 65536 mail.lan.example.org, which is no priority, weight and port from 0 to 65535 and DNS name, a single space apart"
+        }
+      ]
+    },
+    "srv-of-two-spaces": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "SRV",
+                    "value": "0 1  993 mail.lan.example.org"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.localZones",
+          "message": "the SRV record of a.lan.example.org holds 0 1  993 mail.lan.example.org, which is no priority, weight and port from 0 to 65535 and DNS name, a single space apart"
+        }
+      ]
+    },
+    "name-of-254-characters": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.lan.example.org",
+                    "type": "A",
+                    "value": "192.0.2.1"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.localZones",
+          "message": "the name aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.lan.example.org holds more than 253 characters"
+        }
+      ]
+    },
+    "ipv4only-arpa-beside-dns64": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "dns64": {},
+            "localZones": [
+              {
+                "name": "arpa"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "message": "Resolver resolver has a local zone over ipv4only.arpa, which Unbound would answer before DNS64; drop the zone or DNS64"
+        }
+      ]
+    },
+    "redirect-zones-record-below-it": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "type": "redirect",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "A",
+                    "value": "192.0.2.1"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Resolver",
+          "name": "resolver",
+          "path": "spec.localZones",
+          "message": "the redirect zone lan.example.org holds a record of a.lan.example.org; a redirect zone's records are of its own name, which Unbound answers for every name below it"
+        }
+      ]
+    },
+    "zone-in-capitals": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "Lan.example.org"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "Resolver \"resolver\": - at '/spec/localZones/0/name': 'Lan.example.org' does not match pattern '^(?:([a-z0-9_]([-a-z0-9_]{0,61}[a-z0-9])?[.])*[a-z0-9_]([-a-z0-9_]{0,61}[a-z0-9])?)$'"
+        }
+      ]
+    },
+    "zone-of-the-roots-dot": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org."
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "Resolver \"resolver\": - at '/spec/localZones/0/name': 'lan.example.org.' does not match pattern '^(?:([a-z0-9_]([-a-z0-9_]{0,61}[a-z0-9])?[.])*[a-z0-9_]([-a-z0-9_]{0,61}[a-z0-9])?)$'"
+        }
+      ]
+    },
+    "txt-of-a-line-break": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "TXT",
+                    "value": "two\nlines"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "Resolver \"resolver\": - at '/spec/localZones/0/records/0/value': 'two\\nlines' does not match pattern '^(?:(]|[ !#-&(-[^-~]){1,255})$'"
+        }
+      ]
+    },
+    "txt-of-double-quotes": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "TXT",
+                    "value": "say \"hi\""
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "Resolver \"resolver\": - at '/spec/localZones/0/records/0/value': 'say \"hi\"' does not match pattern '^(?:(]|[ !#-&(-[^-~]){1,255})$'"
+        }
+      ]
+    },
+    "txt-of-a-single-quote": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "TXT",
+                    "value": "it's"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "Resolver \"resolver\": - at '/spec/localZones/0/records/0/value': 'it\\'s' does not match pattern '^(?:(]|[ !#-&(-[^-~]){1,255})$'"
+        }
+      ]
+    },
+    "txt-of-a-backslash": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "Resolver",
+          "metadata": {
+            "name": "resolver"
+          },
+          "spec": {
+            "listen": [
+              "2001:db8:ffff::1"
+            ],
+            "allow": [
+              "2001:db8::/32"
+            ],
+            "localZones": [
+              {
+                "name": "lan.example.org",
+                "records": [
+                  {
+                    "name": "a.lan.example.org",
+                    "type": "TXT",
+                    "value": "a\\b"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "Resolver \"resolver\": - at '/spec/localZones/0/records/0/value': 'a\\\\b' does not match pattern '^(?:(]|[ !#-&(-[^-~]){1,255})$'"
+        }
+      ]
+    }
+  }
+}
