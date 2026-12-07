@@ -7,6 +7,9 @@
 #   - VRF separation: the tenant's client reaches the WAN only once routes leak between the VRF's
 #     table and the main one;
 #   - NAT64: an IPv6-only client reaches an IPv4 server at 64:ff9b::/96, masqueraded;
+#   - WireGuard: networkd creates wg0 with its key from its credential, the firewall accepts the
+#     tunnel's port, and a site in a namespace, with a WireGuard link of its own, reaches the WAN
+#     through the tunnel;
 #   - the status hook's NAT64 block, with chalknos-hooks run as chalkd runs a hook: a transient
 #     unit with chalkd's properties for hooks and the image's sandbox of the status hook.
 {
@@ -111,6 +114,11 @@ pkgs.testers.runNixOSTest {
       systemd.network.enable = true;
       networking.useDHCP = false;
       networking.firewall.enable = false;
+      # chalkd loads the WireGuard's key as networkd's credential secret_<secret>.<key>; the check
+      # sets the same credential.
+      systemd.services.systemd-networkd.serviceConfig.SetCredential = [
+        "secret_wireguard.private:kEzHb6sA8uRnl7Ilq3kqYD+3LP2WCLVsuELU5UPcB2w="
+      ];
       # The status hook's sandbox asks for FRR's and Kea's groups, which the router image has and
       # this VM not.
       users.groups.frrvty = { };
@@ -123,6 +131,7 @@ pkgs.testers.runNixOSTest {
         pkgs.util-linux
         pkgs.procps
         pkgs.jq
+        pkgs.wireguard-tools
       ];
     };
   testScript = ''
@@ -152,6 +161,17 @@ pkgs.testers.runNixOSTest {
     machine.succeed("ip netns exec wan socat -u TCP-LISTEN:8080,fork,reuseaddr /dev/null >/dev/null 2>&1 &")
     machine.succeed("ip netns exec lan socat -u TCP-LISTEN:8080,fork,reuseaddr /dev/null >/dev/null 2>&1 &")
     machine.wait_until_succeeds("ip netns exec wan ss -ltn | grep -q :8080")
+    # The site reaches the router over site0 and has a WireGuard link of its own, whose peer is
+    # the router's wg0; it routes the WAN through the tunnel.
+    client("site", "site0", "100.64.0.2/24", "100.64.0.1")
+    machine.succeed(
+        "echo IJ3mtgz9ddqkopx+TrwJJoiavzzRY4YbMUwgTS7QqVE= >/run/site.key",
+        "ip -n site link add wg0 type wireguard",
+        "ip netns exec site wg set wg0 private-key /run/site.key peer IiR6InJd9+V2gWJtftEQS49jwTv32ll5ueoS6N4vvBI= endpoint 100.64.0.1:51820 allowed-ips 10.99.0.0/24,203.0.113.0/24",
+        "ip -n site addr add 10.99.0.2/24 dev wg0",
+        "ip -n site link set wg0 up",
+        "ip -n site route add 203.0.113.0/24 dev wg0",
+    )
 
     with subtest("the rendered units, ruleset and NAT64"):
         machine.succeed(
@@ -163,6 +183,7 @@ pkgs.testers.runNixOSTest {
         machine.wait_until_succeeds("ip -br addr show wan0 | grep -q 203.0.113.1")
         machine.wait_until_succeeds("ip -br addr show v6c0 | grep -q 2001:db8:64::1")
         machine.wait_until_succeeds("ip -d link show ten0 | grep -q 'vrf_slave'")
+        machine.wait_until_succeeds("ip -br addr show wg0 | grep -q 10.99.0.1")
         machine.succeed("PATH=${pkgs.jool-cli}/bin:$PATH ${chalknos} nat64 apply ${joolDir}")
 
     with subtest("forwarding through the zone firewall"):
@@ -183,6 +204,13 @@ pkgs.testers.runNixOSTest {
         # Jool's sessions, as the diagnostic shows them in the instance's namespace.
         sessions = machine.succeed("ip netns exec nat64-edge ${chalknos} diag nat64-sessions ${pkgs.jool-cli}/bin/jool edge")
         assert "203.0.113.2" in sessions, sessions
+
+    with subtest("WireGuard from a site to the WAN"):
+        machine.wait_until_succeeds("ip netns exec site timeout 5 socat -u /dev/null TCP:203.0.113.2:8080")
+        # The router's wg0 holds the peer and its handshake, and wg shows no private key.
+        shown = machine.succeed("wg show wg0")
+        assert "AOqWqVnIeuvEUWmQjwDYLah+JFbfPm6eFtQIoPJgp34=" in shown and "latest handshake" in shown, shown
+        assert "kEzHb6sA8uRnl7Ilq3kqYD" not in shown, shown
 
     with subtest("the status hook's NAT64 block"):
         # FRR runs on no VM here: the BGP block is unknown, the NAT64 block holds the session above.
