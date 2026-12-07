@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/chalkos-dev/chalknos/compare/v0.4.0...v0.5.0) (2026-12-07)
+
+
+### Features
+
+* DHCP relays ([#29](https://github.com/chalkos-dev/chalknos/issues/29)) ([16b3d83](https://github.com/chalkos-dev/chalknos/commit/16b3d833c5b0bb2650fd87dbb08bbf91fe23e23d))
+
 ## [0.4.0](https://github.com/chalkos-dev/chalknos/compare/v0.3.0...v0.4.0) (2026-12-07)
 
 
