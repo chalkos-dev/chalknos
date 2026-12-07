@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0](https://github.com/chalkos-dev/chalkos-router/compare/v0.5.0...v0.6.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* rename chalknos to chalkos-router ([#35](https://github.com/chalkos-dev/chalkos-router/issues/35))
+
+### Code Refactoring
+
+* rename chalknos to chalkos-router ([#35](https://github.com/chalkos-dev/chalkos-router/issues/35)) ([b281c13](https://github.com/chalkos-dev/chalkos-router/commit/b281c136a15c6eb9b271748d9ad1875b81f74459))
+
 ## [0.5.0](https://github.com/chalkos-dev/chalknos/compare/v0.4.0...v0.5.0) (2026-12-07)
 
 
