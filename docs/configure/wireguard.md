@@ -255,7 +255,7 @@ delivery. `chalkctl` prints its refusals after `the config is refused:`:
 
 ## What next
 
-- [`modules/router/wireguard/kinds.nix`](../../modules/router/wireguard/kinds.nix) describes each
+- [`modules/router/wireguard/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/wireguard/kinds.nix) describes each
   field of `WireGuard` and `WireGuardPeer`.
 - [Route with BGP](bgp.md) peers with another site over the tunnel.
 - [Separate routing with VRFs](vrfs.md) puts the tunnel into a VRF of its own.

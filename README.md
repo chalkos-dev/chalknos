@@ -5,6 +5,9 @@ OS built from NixOS modules, configured through chalkd's API. It runs on a stock
 stock modules of chalkos, as an out-of-tree flavor. Its kinds are in the API group
 `router.chalkos.dev/v1alpha1`, and its images carry the flavor `router`.
 
+The documentation is at [router.chalkos.dev](https://router.chalkos.dev/), built from `docs/` with
+`nix build .#docs`.
+
 ## Status
 
 The flavor was rebuilt from the router flavor that lived inside chalkos, one feature per pull

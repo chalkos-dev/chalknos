@@ -1,0 +1,101 @@
+# The chalkos-router documentation site, built with Zensical: nix build .#docs builds it, and nix
+# flake check builds it strictly as the check docs. It is published at router.chalkos.dev; the
+# theme is chalkos's, and the navigation leads back to chalkos.dev.
+[project]
+site_name = "chalkos-router"
+site_description = "The router flavor of chalkos: routers built from NixOS modules, configured through chalkd's API"
+site_url = "https://router.chalkos.dev/"
+repo_url = "https://github.com/chalkos-dev/chalkos-router"
+repo_name = "chalkos-dev/chalkos-router"
+docs_dir = "docs"
+site_dir = "site"
+extra_css = ["stylesheets/chalkos.css"]
+nav = [
+  { "Home" = "index.md" },
+  { "Get started" = [
+    "get-started/quick-start.md",
+    "guides/home-lab.md",
+  ] },
+  { "Configure" = [
+    "configure/set-up.md",
+    "configure/firewall-and-nat.md",
+    "configure/bgp.md",
+    "configure/vrfs.md",
+    "configure/policy-routing.md",
+    "configure/nat64-and-dns.md",
+    "configure/dhcp.md",
+    "configure/wireguard.md",
+    "configure/time-server.md",
+  ] },
+  { "How it works" = [
+    "how-it-works/overview.md",
+    "how-it-works/firewall.md",
+    "how-it-works/bgp.md",
+    "how-it-works/vrfs.md",
+    "how-it-works/policy-routing.md",
+    "how-it-works/nat64-and-dns.md",
+    "how-it-works/dhcp.md",
+  ] },
+  { "chalkos" = "https://chalkos.dev/" },
+]
+
+[project.theme]
+logo = "assets/logo.svg"
+favicon = "assets/logo.svg"
+features = [
+  "content.code.copy",
+  "content.tooltips",
+  "content.tabs.link",
+  "navigation.indexes",
+  "navigation.sections",
+  "navigation.tabs",
+  "navigation.tabs.sticky",
+  "navigation.footer",
+  "navigation.top",
+  "search.highlight",
+]
+
+# Zensical's default Markdown extensions, which setting any replaces.
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+toc.permalink = true
+pymdownx.arithmatex.generic = true
+pymdownx.betterem = {}
+pymdownx.caret = {}
+pymdownx.details = {}
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.magiclink = {}
+pymdownx.mark = {}
+pymdownx.smartsymbols = {}
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+pymdownx.tabbed.combine_header_slug = true
+pymdownx.tasklist.custom_checkbox = true
+pymdownx.tilde = {}
+
+[[project.theme.palette]]
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Dark mode"
+
+[[project.theme.palette]]
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "Light mode"

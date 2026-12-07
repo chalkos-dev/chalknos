@@ -168,7 +168,7 @@ The rules check each `TimeServer` before chalkctl sends anything. The renderers 
 
 ## What next
 
-- [`modules/router/ntp/kinds.nix`](../../modules/router/ntp/kinds.nix) describes each field of
+- [`modules/router/ntp/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/ntp/kinds.nix) describes each field of
   `TimeServer`.
 - [Networking](https://chalkos.dev/how-it-works/node/networking/) explains how a node keeps its
   clock.

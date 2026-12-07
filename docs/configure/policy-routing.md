@@ -308,5 +308,5 @@ link can come up.
 - [Filter and translate traffic](firewall-and-nat.md) writes the zones and address sets the rules
   name.
 - [Separate routing with VRFs](vrfs.md) declares the VRFs a policy sends traffic into.
-- [`modules/router/policy-routing/kinds.nix`](../../modules/router/policy-routing/kinds.nix)
+- [`modules/router/policy-routing/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/policy-routing/kinds.nix)
   describes each field of `PolicyRoute` and `NextHop`.

@@ -447,6 +447,6 @@ one.
   of each VRF and the leases.
 - [Translate to IPv4 and resolve names](nat64-and-dns.md) runs the resolver the clients ask.
 - [Separate routing with VRFs](vrfs.md) declares the VRFs a subnet's links are in.
-- [`modules/router/dhcp/kinds.nix`](../../modules/router/dhcp/kinds.nix) and
-  [`modules/router/dhcp-relay/kinds.nix`](../../modules/router/dhcp-relay/kinds.nix) describe each
+- [`modules/router/dhcp/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/dhcp/kinds.nix) and
+  [`modules/router/dhcp-relay/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/dhcp-relay/kinds.nix) describe each
   field.

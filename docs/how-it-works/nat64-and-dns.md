@@ -473,6 +473,6 @@ needs an operator, as the sessions show who connects where.
 - [The router's firewall](firewall.md): the chains the NAT64s' lines sit in.
 - [BGP on a router](bgp.md): announcing the prefix.
 - [How a router works](overview.md): the flavor's outputs and the boot order.
-- [`modules/router/nat64`](../../modules/router/nat64/default.nix) and
-  [`modules/router/resolver`](../../modules/router/resolver/default.nix) for the outputs, effects,
+- [`modules/router/nat64`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/nat64/default.nix) and
+  [`modules/router/resolver`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/resolver/default.nix) for the outputs, effects,
   units and diagnostics.
