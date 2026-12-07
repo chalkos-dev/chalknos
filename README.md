@@ -18,7 +18,7 @@ request. This is what the repository holds:
 | The `Router` kind and the output `router-sysctl` | rebuilt |
 | The `traceroute` diagnostic | rebuilt |
 | The zone firewall: `FirewallZone`, `FirewallPolicy`, `AddressSet`, `NATRule`, the Router's management interfaces | rebuilt |
-| The image `router-kvm` and its tests | rebuilt |
+| The images `router-kvm` and `router-metal` and their tests | rebuilt |
 | FRR as a module of its own: `nixosModules.frr`, the packages `frr` and `chalkos-router-frr` | rebuilt |
 | `TestRouterPair`, the end-to-end test: forwarding through the firewall and a trial rollback | rebuilt |
 | BGP: `BGP`, `BGPPeer`, `PrefixList`, `CommunityList`, `RoutingPolicy`, the output `frr` and the firewall's BGP and BFD ports, behind `chalkos.router.bgp.enable` | rebuilt |
@@ -81,7 +81,7 @@ each feature works. Its [quick start](docs/get-started/quick-start.md) and
 ## Build and test
 
 ```text
-nix build .#router-kvm        # the router image for KVM
+nix build .#router-kvm        # the router image for KVM; .#router-metal for metal
 nix flake check               # the image's tests, the Go tests and the lint
 nix develop -c go test ./...  # the Go tests alone
 nix build .#vmChecks.dataplane  # forwarding, VRFs, NAT64, WireGuard, the status hook; KVM
