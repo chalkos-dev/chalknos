@@ -2,7 +2,7 @@
   description = "A chalknos home lab: a router between the home network and an IPv6 fabric";
 
   # chalknos pins the chalkos whose tools and lib build the images.
-  inputs.chalknos.url = "github:chalkos-dev/chalknos/v0.3.0"; # x-release-please-version
+  inputs.chalknos.url = "github:chalkos-dev/chalknos/v0.4.0"; # x-release-please-version
 
   outputs =
     { self, chalknos, ... }:
