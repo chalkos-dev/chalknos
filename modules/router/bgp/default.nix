@@ -1,8 +1,8 @@
-# BGP on router images whose chalknos.bgp.enable is true, the default: FRR (nixosModules.frr) runs
-# the BGP instance whose whole config the output frr renders from the node's BGP documents, and the
-# firewall opens each BGPPeer's ports.
+# BGP on router images whose chalkos.router.bgp.enable is true, the default: FRR (nixosModules.frr)
+# runs the BGP instance whose whole config the output frr renders from the node's BGP documents, and
+# the firewall opens each BGPPeer's ports.
 {
-  chalknos,
+  chalkos-router,
   chalkosLib,
   config,
   lib,
@@ -13,22 +13,22 @@
 }:
 let
   kinds = import ./kinds.nix { inherit chalkosLib lib routerTypes; };
-  render = "${lib.getExe chalknos} render";
+  render = "${lib.getExe chalkos-router} render";
 in
 {
-  options.chalknos.bgp.enable = lib.mkOption {
+  options.chalkos.router.bgp.enable = lib.mkOption {
     type = lib.types.bool;
     default = true;
     description = "Whether the image carries FRR, which runs BGP and BFD, and accepts the kinds ${lib.concatStringsSep ", " (lib.attrNames kinds)}.";
   };
 
-  config = lib.mkIf config.chalknos.bgp.enable {
+  config = lib.mkIf config.chalkos.router.bgp.enable {
     chalkos.kinds = kinds;
 
-    chalknos.frr = {
+    chalkos.router.frr = {
       enable = true;
       # bgp-shutdown writes it before a reboot, which clears it (hooks.nix).
-      shutdownMarker = "/run/chalknos/bgp-shutdown";
+      shutdownMarker = "/run/router/bgp-shutdown";
       rendered = "${config.chalkos.outputs.frr.dir}/frr.conf";
       # The config of a node without a rendered one, as in maintenance mode: FRR runs no BGP.
       fallback = pkgs.runCommand "frr-fallback.conf" { } ''
@@ -42,7 +42,7 @@ in
       # BGP's kinds, and the Network documents, whose links a peer's interfaces match.
       inputs = lib.attrNames kinds ++ [ "Network" ];
       render = "${render} frr";
-      inherit (config.chalknos.frr) check;
+      inherit (config.chalkos.router.frr) check;
     };
     # The firewall opens each peer's ports.
     chalkos.outputs.router-nftables.inputs = [ "BGPPeer" ];
@@ -117,7 +117,7 @@ in
     systemd.services.frr = {
       # chalkd loads the values the peers' password fields name as frr.service's credentials.
       chalkos.kinds = [ "BGPPeer" ];
-      after = [ "chalknos-firewall.service" ];
+      after = [ "router-firewall.service" ];
     };
   };
 }

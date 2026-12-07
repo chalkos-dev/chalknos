@@ -39,8 +39,8 @@ type Subnet struct {
 // refuse, is IPv6 to Kea, so the relays and the firewall take it as IPv6 too.
 func (s Subnet) Is6() bool { return s.Prefix.Addr().Is6() }
 
-// MaxDelegated is the number of delegated prefixes of all servers chalknos routes at most, one
-// record each (dhcp6.MaxPDRecords).
+// MaxDelegated is the number of delegated prefixes of all servers chalkos-router routes at most,
+// one record each (dhcp6.MaxPDRecords).
 const MaxDelegated = 65536
 
 // Subnets are the DHCPSubnet documents as the router serves them, in their order. It refuses each
@@ -372,9 +372,9 @@ func systemdBool(v any) (bool, bool) {
 	return false, false
 }
 
-// delegableWithin refuses subnets that delegate more prefixes altogether than chalknos routes. It
-// counts the subnets in the order of their names and refuses the first whose prefixes take the
-// count beyond the most, so that the refusal names the same subnet each time.
+// delegableWithin refuses subnets that delegate more prefixes altogether than chalkos-router
+// routes. It counts the subnets in the order of their names and refuses the first whose prefixes
+// take the count beyond the most, so that the refusal names the same subnet each time.
 func delegableWithin(subs []Subnet) error {
 	all := slices.Clone(subs)
 	slices.SortFunc(all, func(a, b Subnet) int { return strings.Compare(a.Name, b.Name) })

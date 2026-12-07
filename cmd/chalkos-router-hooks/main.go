@@ -1,18 +1,20 @@
-// Command chalknos-hooks is the router flavor's hook program, which chalkd runs in a transient unit
-// per call:
+// Command chalkos-router-hooks is the router flavor's hook program, which chalkd runs in a
+// transient unit per call:
 //
-//	chalknos-hooks [-vtysh PATH] [-systemctl PATH] [-marker PATH] [-jool PATH -nsenter PATH -nat64-dir DIR]
+//	chalkos-router-hooks [-vtysh PATH] [-systemctl PATH] [-marker PATH]
+//		[-jool PATH -nsenter PATH -nat64-dir DIR]
 //
 // -vtysh names FRR's vtysh on an image that runs FRR; without it the hooks ask FRR nothing.
 // -systemctl names systemctl, which reloads frr.service, and -marker the file of a graceful
-// shutdown, which chalknos-frr fill reads. -jool, -nsenter and -nat64-dir name Jool's tool, nsenter
-// and the output jool's directory on an image with NAT64, whose instances the status shows.
+// shutdown, which chalkos-router-frr fill reads. -jool, -nsenter and -nat64-dir name Jool's tool,
+// nsenter and the output jool's directory on an image with NAT64, whose instances the status
+// shows.
 package main
 
 import (
 	"flag"
 
-	"github.com/chalkos-dev/chalknos/pkg/hooks"
+	"github.com/chalkos-dev/chalkos-router/pkg/hooks"
 	"github.com/chalkos-dev/chalkos/pkg/hook"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )

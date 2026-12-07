@@ -1,8 +1,8 @@
 # The VM check dataplane: the router's forwarding plane on one VM, with network namespaces as its
 # clients and server. The router image's own renderers render config.yaml, as the image's tests
 # render an example, and the VM runs what they rendered: networkd's units, with a VRF of its own,
-# the firewall's ruleset, which chalknos firewall load loads, and Jool's NAT64 instance, which
-# chalknos nat64 apply brings up with Jool's kernel module. The check shows:
+# the firewall's ruleset, which chalkos-router firewall load loads, and Jool's NAT64 instance, which
+# chalkos-router nat64 apply brings up with Jool's kernel module. The check shows:
 #   - forwarding through the zone firewall: the LAN reaches the WAN, the WAN not the LAN;
 #   - VRF separation: the tenant's client reaches the WAN only once routes leak between the VRF's
 #     table and the main one;
@@ -10,8 +10,8 @@
 #   - WireGuard: networkd creates wg0 with its key from its credential, the firewall accepts the
 #     tunnel's port, and a site in a namespace, with a WireGuard link of its own, reaches the WAN
 #     through the tunnel;
-#   - the status hook's NAT64 block, with chalknos-hooks run as chalkd runs a hook: a transient
-#     unit with chalkd's properties for hooks and the image's sandbox of the status hook.
+#   - the status hook's NAT64 block, with chalkos-router-hooks run as chalkd runs a hook: a
+#     transient unit with chalkd's properties for hooks and the image's sandbox of the status hook.
 {
   pkgs,
   lib,
@@ -30,7 +30,7 @@ let
     ];
   };
   outputs = "${tested.config.system.build.chalkosTestResults}/dataplane/outputs";
-  chalknos = lib.getExe (pkgs.callPackage ../../packages/chalknos.nix { });
+  chalkos-router = lib.getExe (pkgs.callPackage ../../packages/chalkos-router.nix { });
   status = tested.config.chalkos.hooks.status;
   joolDir = tested.config.chalkos.outputs.jool.dir;
   # A hook unit's properties, as chalkd's hook runner gives them: chalkos's pkg/command.Hardened,
@@ -96,7 +96,7 @@ let
   '';
 in
 pkgs.testers.runNixOSTest {
-  name = "chalknos-dataplane";
+  name = "chalkos-router-dataplane";
   nodes.machine =
     { config, ... }:
     {
@@ -177,21 +177,22 @@ pkgs.testers.runNixOSTest {
         machine.succeed(
             "mkdir -p /run/systemd/network && cp ${outputs}/networkd/* /run/systemd/network/",
             "networkctl reload",
-            "${chalknos} firewall load ${outputs}/router-nftables/ruleset.nft ${outputs}/router-nftables/ruleset.nft",
+            "${chalkos-router} firewall load ${outputs}/router-nftables/ruleset.nft ${outputs}/router-nftables/ruleset.nft",
             "mkdir -p ${joolDir} && cp ${outputs}/jool/* ${joolDir}/",
         )
         machine.wait_until_succeeds("ip -br addr show wan0 | grep -q 203.0.113.1")
         machine.wait_until_succeeds("ip -br addr show v6c0 | grep -q 2001:db8:64::1")
         machine.wait_until_succeeds("ip -d link show ten0 | grep -q 'vrf_slave'")
         machine.wait_until_succeeds("ip -br addr show wg0 | grep -q 10.99.0.1")
-        machine.succeed("PATH=${pkgs.jool-cli}/bin:$PATH ${chalknos} nat64 apply ${joolDir}")
+        machine.succeed("PATH=${pkgs.jool-cli}/bin:$PATH ${chalkos-router} nat64 apply ${joolDir}")
 
     with subtest("forwarding through the zone firewall"):
         assert connects("lan", "203.0.113.2:8080"), "the LAN does not reach the WAN"
         assert not connects("wan", "192.0.2.2:8080"), "the WAN reaches the LAN"
 
     with subtest("VRF separation"):
-        # The VRF's table ends in unreachable defaults: the tenant reaches nothing of the main table.
+        # The VRF's table ends in unreachable defaults: the tenant reaches nothing of the main
+        # table.
         assert not connects("tenant", "203.0.113.2:8080"), "the tenant reaches the WAN without a leak"
         machine.succeed(
             "ip route add 203.0.113.0/24 dev wan0 table 100",
@@ -202,7 +203,7 @@ pkgs.testers.runNixOSTest {
     with subtest("NAT64 from an IPv6 client to an IPv4 server"):
         machine.wait_until_succeeds("ip netns exec v6 timeout 5 socat -u /dev/null 'TCP:[64:ff9b::203.0.113.2]:8080'")
         # Jool's sessions, as the diagnostic shows them in the instance's namespace.
-        sessions = machine.succeed("ip netns exec nat64-edge ${chalknos} diag nat64-sessions ${pkgs.jool-cli}/bin/jool edge")
+        sessions = machine.succeed("ip netns exec nat64-edge ${chalkos-router} diag nat64-sessions ${pkgs.jool-cli}/bin/jool edge")
         assert "203.0.113.2" in sessions, sessions
 
     with subtest("WireGuard from a site to the WAN"):

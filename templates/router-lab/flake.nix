@@ -1,17 +1,17 @@
 {
-  description = "A chalknos router and a client on its LAN that chalklab runs on this machine";
+  description = "A chalkos-router router and a client on its LAN that chalklab runs on this machine";
 
-  # chalknos pins the chalkos whose tools and lib build and run the lab.
-  inputs.chalknos.url = "github:chalkos-dev/chalknos/v0.5.0"; # x-release-please-version
+  # chalkos-router pins the chalkos whose tools and lib build and run the lab.
+  inputs.chalkos-router.url = "github:chalkos-dev/chalkos-router/v0.5.0"; # x-release-please-version
 
   outputs =
-    { self, chalknos, ... }:
+    { self, chalkos-router, ... }:
     let
-      inherit (chalknos.inputs) chalkos;
+      inherit (chalkos-router.inputs) chalkos;
       system = "x86_64-linux";
       pkgs = chalkos.inputs.nixpkgs.legacyPackages.${system};
-      # The lab's images: the router's, with chalknos's router flavor, and the client's, a node
-      # without a flavor that stands for a machine on the LAN. Both carry the OS CA of
+      # The lab's images: the router's, with chalkos-router's router flavor, and the client's, a
+      # node without a flavor that stands for a machine on the LAN. Both carry the OS CA of
       # secrets.pub.json, the public part of the secrets chalkctl gen secrets writes, so in
       # maintenance mode they accept only the fleet's clients.
       images = chalkos.lib.mkImages {
@@ -22,7 +22,7 @@
           {
             name = "router-kvm";
             platform = "kvm";
-            modules = [ chalknos.nixosModules.router ];
+            modules = [ chalkos-router.nixosModules.router ];
           }
           {
             name = "client-kvm";
@@ -46,7 +46,7 @@
       # nix flake check: the images' tests, chalkos.tests.
       checks.${system} = chalkos.lib.testsOf images;
 
-      # nix develop: chalklab and chalkctl of the chalkos that chalknos pins.
+      # nix develop: chalklab and chalkctl of the chalkos that chalkos-router pins.
       devShells.${system}.default = pkgs.mkShellNoCC {
         packages = [
           chalkos.packages.${system}.chalklab

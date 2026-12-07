@@ -1,10 +1,10 @@
 # The router's DNS resolvers: Unbound, whose whole config the output unbound renders from the
 # Resolver documents: unbound.conf for the default VRF (unbound.service), unbound-<vrf>.conf for a
-# VRF (unbound@<vrf>.service, which chalknos-resolvers runs). A node without a Resolver runs no
+# VRF (unbound@<vrf>.service, which router-resolvers runs). A node without a Resolver runs no
 # Unbound; adding or removing a resolver starts or stops it, changing one reloads Unbound, which
 # keeps its cache.
 {
-  chalknos,
+  chalkos-router,
   chalkosLib,
   config,
   lib,
@@ -14,11 +14,11 @@
   ...
 }:
 let
-  cfg = config.chalknos.resolver;
+  cfg = config.chalkos.router.resolver;
   kinds = import ./kinds.nix { inherit chalkosLib lib routerTypes; };
   perVRF = import ../per-vrf.nix {
     inherit
-      chalknos
+      chalkos-router
       chalkosLib
       config
       lib
@@ -44,7 +44,7 @@ let
   '';
 in
 {
-  options.chalknos.resolver.enable = lib.mkOption {
+  options.chalkos.router.resolver.enable = lib.mkOption {
     type = lib.types.bool;
     default = true;
     description = "Whether the image carries Unbound, the DNS resolvers of the router's VRFs, and accepts the kinds ${lib.concatStringsSep ", " (lib.attrNames kinds)}.";
@@ -84,7 +84,7 @@ in
         "VRF"
         "Network"
       ];
-      render = "${lib.getExe chalknos} render unbound ${pkgs.dns-root-data}/root.key ${ipv4only}";
+      render = "${lib.getExe chalkos-router} render unbound ${pkgs.dns-root-data}/root.key ${ipv4only}";
       check = chalkosLib.check.each "*.conf" [
         "${unbound}/bin/unbound-checkconf"
         "$FILE"
@@ -112,19 +112,19 @@ in
         "unbound"
         "networkd"
       ];
-      reload = [ "chalknos-resolvers.service" ];
+      reload = [ "router-resolvers.service" ];
       after = [
         "vrf"
         "networkd"
         "router-nftables"
       ]
-      ++ lib.optional config.chalknos.nat64.enable "jool";
+      ++ lib.optional config.chalkos.router.nat64.enable "jool";
       waitFor = {
         description = "VRFs used by the rendered resolvers to exist with their configured routing tables";
-        # chalknos exits with 75, to wait, while the VRF of a rendered resolver lacks the table its
-        # rendered .netdev gives.
+        # chalkos-router exits with 75, to wait, while the VRF of a rendered resolver lacks the
+        # table its rendered .netdev gives.
         argv = [
-          (lib.getExe chalknos)
+          (lib.getExe chalkos-router)
           "resolver"
           "vrfs-ready"
           dir
@@ -137,8 +137,8 @@ in
       # A new resolver's port is open before it answers.
       after = [
         "chalkos-config.service"
-        "chalknos-firewall.service"
-        "chalknos-nat64.service"
+        "router-firewall.service"
+        "router-nat64.service"
       ];
       # Without a rendered config, as in maintenance mode, the node runs no resolver.
       unitConfig.ConditionPathExists = rendered;
@@ -163,15 +163,15 @@ in
       description = "Unbound of the VRF %I";
       after = [
         "chalkos-config.service"
-        "chalknos-firewall.service"
-        "chalknos-nat64.service"
+        "router-firewall.service"
+        "router-nat64.service"
       ];
       conf = "${dir}/unbound-%I.conf";
       serviceConfig = config.systemd.services.unbound.serviceConfig // {
         ExecStart = "${unbound}/bin/unbound -p -d -c ${dir}/unbound-%I.conf";
         ExecReload = "${unbound}/bin/unbound-control -c ${dir}/unbound-%I.conf reload_keep_cache";
         # unbound-control reaches it through the socket the rendered config names in
-        # /run/unbound-<vrf>, which root and the group unbound (chalknos-resolvers, which reads
+        # /run/unbound-<vrf>, which root and the group unbound (router-resolvers, which reads
         # the device's index there) may enter.
         RuntimeDirectory = "unbound-%I";
         RuntimeDirectoryMode = "0750";
@@ -210,12 +210,12 @@ in
       };
     };
 
-    systemd.services.chalknos-resolvers = perVRF.reconciler {
+    systemd.services.router-resolvers = perVRF.reconciler {
       service = "unbound";
       inherit dir;
       description = "Run the resolvers of the router's VRFs";
       # After the NAT64s too, as unbound.service.
-      after = [ "chalknos-nat64.service" ];
+      after = [ "router-nat64.service" ];
       groups = [ "unbound" ];
     };
   };

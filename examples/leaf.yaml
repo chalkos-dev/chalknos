@@ -3,7 +3,7 @@
 # documents name, in both families, and installs two equal paths. The rack's hosts on host0
 # announce their own addresses: the leaf accepts a session from every host of the link's prefix
 # and sends each a default route.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
@@ -42,7 +42,7 @@ spec:
   match: {name: host0}
   network: {address: ["2001:db8:11::1/64"]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: bgp}
 spec:
@@ -53,7 +53,7 @@ spec:
   gracefulRestart: true
   networks: [{prefix: "2001:db8:11::/64"}, {prefix: 198.51.100.0/24}]
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: spines}
 spec:
@@ -63,7 +63,7 @@ spec:
   extendedNextHop: true
   families: {ipv4: {}, ipv6: {}}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: hosts}
 spec:

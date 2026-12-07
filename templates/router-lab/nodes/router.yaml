@@ -24,29 +24,29 @@ spec:
   network: {address: [192.168.50.1/24]}
 ---
 # The firewall accepts the node API on the WAN alone, where chalklab forwards its port.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
   management: {interfaces: [enp0s2]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: wan}
 spec: {interfaces: [enp0s2]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: lan}
 spec: {interfaces: [enp0s3]}
 ---
 # The LAN reaches the WAN, and the replies come back; nothing from the WAN reaches the LAN.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: lan-wan}
 spec: {from: lan, to: wan, default: accept}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: NATRule
 metadata: {name: masquerade}
 spec:
@@ -55,7 +55,7 @@ spec:
   match: {source: [192.168.50.0/24]}
 ---
 # The LAN's clients get an address of the pool, the router as their gateway and DNS server.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: DHCPSubnet
 metadata: {name: lan}
 spec:
@@ -67,7 +67,7 @@ spec:
 ---
 # The resolver answers the LAN on the router's LAN address and resolves names from the root
 # servers.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Resolver
 metadata: {name: lan}
 spec:

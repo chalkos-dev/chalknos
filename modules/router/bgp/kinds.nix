@@ -1,12 +1,12 @@
-# BGP on router images whose chalknos.bgp.enable is true: a BGP instance per VRF, its peers, and
-# the prefix lists, community lists and routing policies peers, networks and imports name, which
+# BGP on router images whose chalkos.router.bgp.enable is true: a BGP instance per VRF, its peers,
+# and the prefix lists, community lists and routing policies peers, networks and imports name, which
 # the output frr renders into FRR's config (default.nix).
 #
-# CEL's cost limit (docs/reference/extension-runtime.md) allows two nested loops over a config's lists. So
-# the rules over a peer's families sit on spec.families and those over an instance's networks and
-# imports on spec.networks and spec.import, where the one document is self, and loop over a policy's
-# terms alone. Checks across documents too costly for CEL live in the output frr's renderer and its
-# check.
+# CEL's cost limit (docs/reference/extension-runtime.md) allows two nested loops over a config's
+# lists. So the rules over a peer's families sit on spec.families and those over an instance's
+# networks and imports on spec.networks and spec.import, where the one document is self, and loop
+# over a policy's terms alone. Checks across documents too costly for CEL live in the output frr's
+# renderer and its check.
 {
   chalkosLib,
   lib,

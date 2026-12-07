@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
 )
 
@@ -17,7 +17,7 @@ import (
 const RulesetFile = "ruleset.nft"
 
 // RouterNftables writes the router's firewall to out/ruleset.nft: the nftables table inet
-// chalknos, which loading the file replaces in one transaction. port is chalkd's, which the input
+// router, which loading the file replaces in one transaction. port is chalkd's, which the input
 // chain accepts on the management interfaces. With closed, as for the image's fallback ruleset,
 // the forward chain drops what the protected rules do not accept.
 func RouterNftables(port string, closed bool, in derive.Input, out string) error {
@@ -287,11 +287,11 @@ const (
 // reverse-path filter, the chain policy-routing, input, forward and the NAT chains.
 func (f *firewall) ruleset() (string, error) {
 	var b strings.Builder
-	b.WriteString("# The router's firewall, rendered by chalknos render router-nftables. Loading the file\n" +
-		"# replaces the table inet chalknos in one transaction.\n" +
-		"table inet chalknos\n" +
-		"delete table inet chalknos\n" +
-		"table inet chalknos {\n")
+	b.WriteString("# The router's firewall, rendered by chalkos-router render router-nftables. Loading the file\n" +
+		"# replaces the table inet router in one transaction.\n" +
+		"table inet router\n" +
+		"delete table inet router\n" +
+		"table inet router {\n")
 	for _, name := range f.setNames {
 		s := f.sets[name]
 		fmt.Fprintf(&b, "\tset addresses-%s {\n\t\ttype %s_addr\n\t\tflags interval\n\t\tauto-merge\n\t\telements = %s\n\t}\n",

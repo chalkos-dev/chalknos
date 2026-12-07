@@ -2,7 +2,7 @@
   "about": "Per case a NAT64 document that the NAT64 rules refuse.",
   "base": [
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "Router",
       "metadata": {
         "name": "router"
@@ -32,7 +32,7 @@
     "name-past-11-characters": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "abcdefghijkl"
@@ -52,7 +52,7 @@
     "prefix-of-95-bits": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "lab"
@@ -74,7 +74,7 @@
     "ipv4-prefix": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "lab"
@@ -96,7 +96,7 @@
     "ipv4-mapped-prefix": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "lab"
@@ -118,7 +118,7 @@
     "prefix-that-sets-bits-64-to-71": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "lab"
@@ -140,7 +140,7 @@
     "link-local-prefix": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "lab"
@@ -162,7 +162,7 @@
     "multicast-prefix": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "lab"
@@ -184,7 +184,7 @@
     "unspecified-prefix": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "lab"
@@ -206,7 +206,7 @@
     "link-local-pool": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "lab"
@@ -233,7 +233,7 @@
     "ipv6-pool": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "lab"
@@ -260,7 +260,7 @@
     "pool-of-a-15": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "lab"
@@ -287,7 +287,7 @@
     "ephemeral-ports": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "lab"
@@ -315,7 +315,7 @@
     "one-ephemeral-port": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "lab"
@@ -343,7 +343,7 @@
     "range-up-to-the-first-ephemeral-port": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "lab"
@@ -371,7 +371,7 @@
     "loopback-pool": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "lab"
@@ -398,7 +398,7 @@
     "broadcast-pool": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "lab"
@@ -425,7 +425,7 @@
     "entries-sharing-addresses-and-ports": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NAT64",
           "metadata": {
             "name": "lab"

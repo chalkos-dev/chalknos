@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 )
 
 // router-networkd renders a WireGuard's .netdev, whose keys name networkd's credentials, with a

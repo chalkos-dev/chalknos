@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
-	frrrender "github.com/chalkos-dev/chalknos/pkg/frr/render"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
+	frrrender "github.com/chalkos-dev/chalkos-router/pkg/frr/render"
 )
 
 // bgpSpec is a BGP document's spec of AS 64512 with the kind's defaults and the networks given.

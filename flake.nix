@@ -1,9 +1,9 @@
 {
-  description = "chalknos: the router flavor of chalkos, a network OS built from NixOS modules";
+  description = "chalkos-router: the router flavor of chalkos, a network OS built from NixOS modules";
 
-  # chalkos pinned to a commit of its main branch, and its nixpkgs, which chalknos's images and
-  # programs build with. go.mod requires the same commit; the two move together.
-  inputs.chalkos.url = "github:chalkos-dev/chalkos/1ea9b113816ad4d836ef79f2f2adc144e3f9656c";
+  # chalkos pinned to a commit of its main branch, and its nixpkgs, which chalkos-router's images
+  # and programs build with. go.mod requires the same commit; the two move together.
+  inputs.chalkos.url = "github:chalkos-dev/chalkos/af1edc69048ea7ee5555550b97a5585a1f31f802";
   inputs.nixpkgs.follows = "chalkos/nixpkgs";
 
   outputs =
@@ -15,9 +15,9 @@
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system}.extend chalkos.overlays.default;
-      chalknos = pkgs.callPackage ./nix/packages/chalknos.nix { };
-      chalknos-frr = pkgs.callPackage ./nix/packages/chalknos-frr.nix { };
-      chalknos-hooks = pkgs.callPackage ./nix/packages/chalknos-hooks.nix { };
+      chalkos-router = pkgs.callPackage ./nix/packages/chalkos-router.nix { };
+      chalkos-router-frr = pkgs.callPackage ./nix/packages/chalkos-router-frr.nix { };
+      chalkos-router-hooks = pkgs.callPackage ./nix/packages/chalkos-router-hooks.nix { };
       frr = pkgs.callPackage ./nix/packages/frr.nix { };
       # The router image of each platform the flavor is built for.
       images = chalkos.lib.mkImages {
@@ -34,11 +34,11 @@
       };
     in
     {
-      # nix flake init -t github:chalkos-dev/chalknos#router-lab: a router and a client that
+      # nix flake init -t github:chalkos-dev/chalkos-router#router-lab: a router and a client that
       # chalklab runs as VMs.
       templates.router-lab = {
         path = ./templates/router-lab;
-        description = "A chalknos router and a client on its LAN that chalklab runs on this machine";
+        description = "A chalkos-router router and a client on its LAN that chalklab runs on this machine";
       };
 
       nixosModules = {
@@ -49,9 +49,9 @@
 
       packages.${system} = {
         inherit
-          chalknos
-          chalknos-frr
-          chalknos-hooks
+          chalkos-router
+          chalkos-router-frr
+          chalkos-router-hooks
           frr
           ;
         inherit (images) router-kvm installer;
@@ -65,13 +65,13 @@
       checks.${system} =
         chalkos.lib.testsOf images
         // import ./nix/checks {
-          inherit pkgs chalknos;
+          inherit pkgs chalkos-router;
           inherit (self) outPath;
           orchestration = self.nixosConfigurations.router-kvm.config.system.build.chalkosOrchestration;
         };
 
-      # The checks that boot a VM, which nix flake check leaves out:
-      # nix build .#vmChecks.frr, .#vmChecks.dataplane or .#vmChecks.dhcp, and the end-to-end checks of nix/e2e.nix, such as
+      # The checks that boot a VM, which nix flake check leaves out: nix build .#vmChecks.frr,
+      # .#vmChecks.dataplane or .#vmChecks.dhcp, and the end-to-end checks of nix/e2e.nix, such as
       # nix build .#e2e.router-pair
       legacyPackages.${system} = {
         vmChecks.frr = import ./nix/checks/frr {
@@ -92,7 +92,7 @@
           inherit
             pkgs
             chalkos
-            chalknos
+            chalkos-router
             images
             ;
         };

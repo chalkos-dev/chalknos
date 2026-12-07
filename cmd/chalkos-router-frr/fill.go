@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/chalkos-dev/chalknos/pkg/frr/credentials"
+	"github.com/chalkos-dev/chalkos-router/pkg/frr/credentials"
 )
 
 // filled is the config frr.service fills in, which /etc/frr/frr.conf links to and the daemons

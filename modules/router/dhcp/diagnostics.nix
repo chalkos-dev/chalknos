@@ -1,23 +1,23 @@
 # DHCP's diagnostics: the DHCP servers' leases, which Kea gives on its control sockets to the
 # group kea.
 {
-  chalknos,
+  chalkos-router,
   config,
   lib,
   ...
 }:
 {
-  config = lib.mkIf config.chalknos.dhcp.enable {
+  config = lib.mkIf config.chalkos.router.dhcp.enable {
     chalkos.diagnostics = {
       dhcp-leases = {
         description = "The leases of the DHCPv4 and DHCPv6 servers of every VRF, or of one subnet or MAC address: each lease's VRF, subnet, address or delegated prefix, MAC address, host name and end, as Kea's lease commands report them.";
-        # chalknos asks each DHCP server on its control socket for its subnets and its leases, and
-        # prints the leases of the subnet and MAC address given, or all, a line each. A server that
-        # does not answer a question with JSON within 2 seconds, or whose answers hold no subnets
-        # and leases, is named on standard error, and the others still listed. Servers still
+        # chalkos-router asks each DHCP server on its control socket for its subnets and its leases,
+        # and prints the leases of the subnet and MAC address given, or all, a line each. A server
+        # that does not answer a question with JSON within 2 seconds, or whose answers hold no
+        # subnets and leases, is named on standard error, and the others still listed. Servers still
         # unasked after 24 seconds are named as well, so the listing ends within the timeout.
         command = [
-          (lib.getExe chalknos)
+          (lib.getExe chalkos-router)
           "diag"
           "dhcp-leases"
           "--subnet={subnet}"

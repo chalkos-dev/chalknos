@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/chalkos-dev/chalknos/pkg/kernel"
+	"github.com/chalkos-dev/chalkos-router/pkg/kernel"
 	"github.com/chalkos-dev/chalkos/pkg/testwait"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
 
-// fakeSystemd answers systemctl as chalknos services asks it, over units whose state and
+// fakeSystemd answers systemctl as chalkos-router services asks it, over units whose state and
 // substate it keeps. A unit started or restarted takes the state of next, active (running)
 // without, and a VRF's instance records the index of its VRF's device in its runtime directory,
 // as its ExecStartPre= does. A stopped unit that had not failed is inactive, and reset-failed
@@ -164,12 +164,13 @@ func (f *fakeSystemd) appear(t *testing.T, name string) {
 	}()
 }
 
-// run runs chalknos services unbound, with stop when stop, forgetting the calls of runs before.
+// run runs chalkos-router services unbound, with stop when stop, forgetting the calls of runs
+// before.
 func (f *fakeSystemd) run(stop bool) error {
 	return f.runService(f.unbound, stop)
 }
 
-// runService runs chalknos services of s, with stop when stop, forgetting the calls of runs
+// runService runs chalkos-router services of s, with stop when stop, forgetting the calls of runs
 // before.
 func (f *fakeSystemd) runService(s PerVRF, stop bool) error {
 	f.mu.Lock()
@@ -432,7 +433,7 @@ func writeKea4(t *testing.T, f *fakeSystemd, vrf string, links ...string) {
 }
 
 // TestServicesKea runs, reloads, restarts and stops the DHCP servers as RunServices says, and
-// starts chalknos-dhcp6-routes after them.
+// starts router-dhcp6-routes after them.
 func TestServicesKea(t *testing.T) {
 	testwait.Bubble(t, func(t *testing.T) {
 		f, r := newFakeSystemd(t)
@@ -445,7 +446,7 @@ func TestServicesKea(t *testing.T) {
 		if slices.ContainsFunc(f.calls, func(c string) bool { return strings.HasPrefix(c, "start --no-block kea") }) {
 			t.Errorf("a run without configs started a server: %q", f.calls)
 		}
-		f.called(t, "start --no-block chalknos-dhcp6-routes.service")
+		f.called(t, "start --no-block router-dhcp6-routes.service")
 		f.called(t, "list-units --all --plain --no-legend --no-pager kea-dhcp4.service kea-dhcp4@*.service kea-dhcp6.service kea-dhcp6@*.service")
 
 		writeKea4(t, f, "default", "lan0")
@@ -470,7 +471,7 @@ func TestServicesKea(t *testing.T) {
 			f.notCalled(t, "restart --no-block "+Kea4.Unit(vrf))
 		}
 
-		// chalknos-vrf removed guest and networkd made it anew; vlan30 comes back during the run.
+		// router-vrf removed guest and networkd made it anew; vlan30 comes back during the run.
 		f.device(t, "guest")
 		if err := os.RemoveAll(filepath.Join(r.NetDir, "vlan30")); err != nil {
 			t.Fatal(err)
@@ -496,7 +497,7 @@ func TestServicesKea(t *testing.T) {
 		f.called(t, `restart --no-block kea-dhcp4@dmz\x2da.service`)
 		f.onDevice(t, Kea4, "dmz-a")
 		f.onDevice(t, Kea6, "dmz-a")
-		f.before(t, `start --no-block kea-dhcp6@dmz\x2da.service`, "start --no-block chalknos-dhcp6-routes.service")
+		f.before(t, `start --no-block kea-dhcp6@dmz\x2da.service`, "start --no-block router-dhcp6-routes.service")
 
 		// Servers without a config stop before a new server starts, as when a subnet moves from
 		// old's VRF to new's.
@@ -545,7 +546,7 @@ func TestServicesKea(t *testing.T) {
 			f.called(t, "stop "+Kea4.Unit(vrf))
 		}
 		f.called(t, `stop kea-dhcp6@dmz\x2da.service`)
-		f.notCalled(t, "start --no-block chalknos-dhcp6-routes.service")
+		f.notCalled(t, "start --no-block router-dhcp6-routes.service")
 	})
 }
 

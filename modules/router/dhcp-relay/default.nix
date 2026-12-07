@@ -1,11 +1,11 @@
-# DHCP relays on router images whose chalknos.dhcpRelay.enable is true, the default: dnsmasq in
-# relay-only mode, from the configs the output dhcp-relay renders: dnsmasq-relay.conf for the
-# default VRF (dnsmasq-relay.service), dnsmasq-relay-<vrf>.conf for a VRF (dnsmasq-relay@<vrf>.service,
-# ../per-vrf.nix). chalknos-dhcp-relays starts, restarts and stops them, as dnsmasq reads its
-# relays at start alone. A relay keeps no state and finds its links' addresses as requests come,
-# so it starts before its links exist.
+# DHCP relays on router images whose chalkos.router.dhcpRelay.enable is true, the default: dnsmasq
+# in relay-only mode, from the configs the output dhcp-relay renders: dnsmasq-relay.conf for the
+# default VRF (dnsmasq-relay.service), dnsmasq-relay-<vrf>.conf for a VRF
+# (dnsmasq-relay@<vrf>.service, ../per-vrf.nix). router-dhcp-relays starts, restarts and stops them,
+# as dnsmasq reads its relays at start alone. A relay keeps no state and finds its links' addresses
+# as requests come, so it starts before its links exist.
 {
-  chalknos,
+  chalkos-router,
   chalkosLib,
   config,
   lib,
@@ -19,7 +19,7 @@ let
   kinds = import ./kinds.nix { inherit chalkosLib lib routerTypes; };
   perVRF = import ../per-vrf.nix {
     inherit
-      chalknos
+      chalkos-router
       chalkosLib
       config
       lib
@@ -61,18 +61,18 @@ let
     };
   after = [
     "chalkos-config.service"
-    "chalknos-firewall.service"
+    "router-firewall.service"
     "systemd-networkd.service"
   ];
 in
 {
-  options.chalknos.dhcpRelay.enable = lib.mkOption {
+  options.chalkos.router.dhcpRelay.enable = lib.mkOption {
     type = lib.types.bool;
     default = true;
     description = "Whether the image carries dnsmasq, which relays DHCP requests, and accepts the kinds ${lib.concatStringsSep ", " (lib.attrNames kinds)}.";
   };
 
-  config = lib.mkIf config.chalknos.dhcpRelay.enable {
+  config = lib.mkIf config.chalkos.router.dhcpRelay.enable {
     chalkos.kinds = kinds;
 
     # Pinned IDs, as FRR's (../../frr); 332 is free in NixOS's ids.nix.
@@ -94,9 +94,9 @@ in
           "VRF"
           "Network"
         ]
-        ++ lib.optional config.chalknos.dhcp.enable "DHCPSubnet"
-        ++ lib.optional config.chalknos.nat64.enable "NAT64";
-      render = "${lib.getExe chalknos} render dhcp-relay";
+        ++ lib.optional config.chalkos.router.dhcp.enable "DHCPSubnet"
+        ++ lib.optional config.chalkos.router.nat64.enable "NAT64";
+      render = "${lib.getExe chalkos-router} render dhcp-relay";
       check = chalkosLib.check.each "*.conf" [
         "${dnsmasq}/bin/dnsmasq"
         "--test"
@@ -111,7 +111,7 @@ in
         "dhcp-relay"
         "networkd"
       ];
-      reload = [ "chalknos-dhcp-relays.service" ];
+      reload = [ "router-dhcp-relays.service" ];
       after = [
         "networkd"
         "router-nftables"
@@ -135,7 +135,7 @@ in
         conf = "${dir}/dnsmasq-relay-%I.conf";
         serviceConfig = serviceConfig "dnsmasq-relay-%I";
       };
-      chalknos-dhcp-relays = perVRF.reconciler {
+      router-dhcp-relays = perVRF.reconciler {
         service = "relay";
         inherit dir;
         description = "Run the router's DHCP relays";

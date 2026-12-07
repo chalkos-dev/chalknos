@@ -20,8 +20,8 @@ reviews:
         never on sleeps. Renderers are pure functions of their input.
     - path: "**/*.nix"
       instructions: >-
-        NixOS modules of the router flavor on chalkos. Kinds live in the group nos.chalkos.dev.
-        Units, paths and options are named chalknos.
+        NixOS modules of the router flavor on chalkos. Kinds live in the group router.chalkos.dev.
+        Programs are named chalkos-router, units and paths router, and options chalkos.router.
     - path: "modules/router/tests/**"
       instructions: Golden files of the image tests; they hold what a renderer writes.
 chat:

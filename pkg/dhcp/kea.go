@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"strconv"
 
-	"github.com/chalkos-dev/chalknos/pkg/keaconf"
+	"github.com/chalkos-dev/chalkos-router/pkg/keaconf"
 )
 
 // keaResult is Kea's answer to a command: result 0 for success, 3 for an empty answer, such as no
@@ -35,7 +35,7 @@ func KeaAsk(ctx context.Context, socket, command string) (json.RawMessage, error
 			return nil, err
 		}
 	}
-	// The command is a constant of chalknos's; no value of a request reaches it.
+	// The command is a constant of chalkos-router's; no value of a request reaches it.
 	if _, err := fmt.Fprintf(conn, `{"command": %q}`, command); err != nil {
 		return nil, err
 	}

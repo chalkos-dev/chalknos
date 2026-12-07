@@ -3,7 +3,7 @@
 # files of a boot server: BIOS and UEFI firmware load iPXE over TFTP, and iPXE loads its script
 # over HTTP. The guests' VLAN vlan20 on lan0 is in the VRF guest, whose DHCP server runs apart
 # and leases for an hour. wan0 takes its own address from the provider's DHCP server.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
@@ -37,12 +37,12 @@ spec:
   match: {name: wan0}
   network: {dhcp: ipv4}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: guest}
 spec: {table: 300, interfaces: [vlan20]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: DHCPSubnet
 metadata: {name: office}
 spec:
@@ -60,7 +60,7 @@ spec:
     uefi: ipxe.efi
     ipxe: http://192.0.2.5/boot.ipxe
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: DHCPSubnet
 metadata: {name: guests}
 spec:

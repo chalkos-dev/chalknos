@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
-	"github.com/chalkos-dev/chalknos/pkg/dhcp"
-	"github.com/chalkos-dev/chalknos/pkg/services"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/dhcp"
+	"github.com/chalkos-dev/chalkos-router/pkg/services"
 	"github.com/chalkos-dev/chalkos/pkg/hook/display"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )

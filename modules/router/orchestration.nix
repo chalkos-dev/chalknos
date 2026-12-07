@@ -20,9 +20,10 @@ let
   hooks = config.chalkos.hooks;
 in
 {
-  config = lib.mkIf config.chalknos.bgp.enable {
+  config = lib.mkIf config.chalkos.router.bgp.enable {
     chalkos.orchestration = {
-      # node.status.router: {bgp, shutdown, peers: [{node, vrf, name, neighbor, state, established}]}.
+      # node.status.router: {bgp, shutdown, peers: [{node, vrf, name, neighbor, state,
+      # established}]}.
       facts = hooks.facts;
       roles.member = cel "true";
       order = [

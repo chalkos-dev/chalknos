@@ -1,14 +1,14 @@
 // Package services names the files, systemd units and runtime directories of the router's services
 // that run once per VRF: Kea's DHCPv4 and DHCPv6 servers, Unbound and dnsmasq's DHCP relay. The
 // renderer writes the configs by these names, the modules in modules/router run the units by
-// them, and chalknos reads them back.
+// them, and chalkos-router reads them back.
 package services
 
 import (
 	"path/filepath"
 	"strings"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 	"github.com/chalkos-dev/chalkos/pkg/strs"
 )
 

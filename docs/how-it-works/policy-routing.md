@@ -122,7 +122,7 @@ to such an address past that rule, so the chain leaves these packets unmarked, a
 ## networkd keeps the rules and the next hops' tables
 
 On a router image the output `networkd` reads the `PolicyRoute` and `NextHop` documents, and
-`chalknos render networkd` writes the kernel's rules and the next hops' tables into
+`chalkos-router render networkd` writes the kernel's rules and the next hops' tables into
 networkd's units. The rules and the unreachable defaults of each `NextHop`'s table go into the
 `Network` of `lo`. Every `NextHop` gets its table, also one that no rule names, so the units do
 not change when a rule starts or stops naming a `NextHop`. Without a `Network` of the config that
@@ -185,7 +185,7 @@ the first `Network` that matches a link, so such a `Network` would hide the rule
 carry them to every link it matches. A `Network` of `Name=lo` alone, sorted before it, fixes the
 refusal.
 
-chalknos runs no unit of its own for the rules. networkd removes the rules it does not know
+chalkos-router runs no unit of its own for the rules. networkd removes the rules it does not know
 whenever it configures a link that has rules of its own, and no event tells a unit that a link
 came up, so the unit could not add a next hop's route again.
 
@@ -200,7 +200,7 @@ route to takes the route it would take without the policy.
 ## A delivery reloads the firewall and networkd
 
 The outputs `router-nftables` and `networkd` both read the `PolicyRoute` and `NextHop`
-documents. A delivery that changes them reloads `chalknos-firewall.service` and
+documents. A delivery that changes them reloads `router-firewall.service` and
 `systemd-networkd.service`, in no set order. A new target's traffic takes the route it had before
 until both have reloaded. A delivery that adds or removes a target table can renumber the marks.
 Until both reloads are done, a packet may take another target's table or the main table.

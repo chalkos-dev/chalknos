@@ -1,10 +1,10 @@
-# DNS on router images whose chalknos.resolver.enable is true: a DNS resolver with DNS64 per VRF,
-# which the output unbound renders for Unbound (default.nix). A resolver's DNS64 prefix names no
-# NAT64 document: it may be that of a NAT64 another router runs.
+# DNS on router images whose chalkos.router.resolver.enable is true: a DNS resolver with DNS64 per
+# VRF, which the output unbound renders for Unbound (default.nix). A resolver's DNS64 prefix names
+# no NAT64 document: it may be that of a NAT64 another router runs.
 #
 # CEL's cost limit (chalkos's docs/reference/extension-runtime.md) allows two nested loops over a
-# config's lists. So the rules over the local zones' records loop over the records flattened.
-# Checks across documents too costly for CEL live in the output unbound's renderer and its check.
+# config's lists. So the rules over the local zones' records loop over the records flattened. Checks
+# across documents too costly for CEL live in the output unbound's renderer and its check.
 {
   chalkosLib,
   lib,

@@ -3,7 +3,7 @@
 # advertisements carry the Managed flag, so its clients ask the server for addresses. The
 # customers' cust0, in the VRF access, leases no addresses: each home router on it asks for a
 # /56, which the router routes to it, and the advertisements carry the OtherInformation flag.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
@@ -27,12 +27,12 @@ spec:
   ipv6SendRA: {otherInformation: true}
   ipv6Prefix: {prefix: "2001:db8:2::/64"}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: access}
 spec: {table: 500, interfaces: [cust0]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: DHCPSubnet
 metadata: {name: office6}
 spec:
@@ -44,7 +44,7 @@ spec:
   reservations:
     - {mac: "52:54:00:12:34:56", address: "2001:db8:1::10", hostname: printer}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: DHCPSubnet
 metadata: {name: customers}
 spec:

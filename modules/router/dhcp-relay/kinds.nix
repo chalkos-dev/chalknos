@@ -1,4 +1,4 @@
-# DHCP relays on router images whose chalknos.dhcpRelay.enable is true: the links whose
+# DHCP relays on router images whose chalkos.router.dhcpRelay.enable is true: the links whose
 # clients' DHCP requests the router forwards to DHCP servers elsewhere, one document each, which
 # the output dhcp-relay renders for dnsmasq's relay of the VRF the links are in (default.nix). A
 # relay names each of its links, as a DHCPSubnet does.

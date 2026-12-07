@@ -2,9 +2,10 @@
 # reads, the router's section of chalkctl status and the console, its routes as the operation
 # chalkctl router routes, whether its BGP sessions are up, whether it carries the routes while
 # another router reboots, and the graceful shutdown of its sessions around its own reboot, which
-# orchestration.nix runs. chalknos-hooks reads FRR through vtysh, as a member of frrvty, the group
-# of FRR's sockets, and the kernel through netlink. bgp-shutdown and bgp-restore write the marker
-# of the shutdown in /run/chalknos, which chalknos-frr fill reads, and reload frr.service.
+# orchestration.nix runs. chalkos-router-hooks reads FRR through vtysh, as a member of frrvty, the
+# group of FRR's sockets, and the kernel through netlink. bgp-shutdown and bgp-restore write the
+# marker of the shutdown in /run/router, which chalkos-router-frr fill reads, and reload
+# frr.service.
 {
   chalkosLib,
   config,
@@ -13,19 +14,19 @@
   ...
 }:
 let
-  chalknos-hooks = pkgs.callPackage ../../nix/packages/chalknos-hooks.nix { };
-  frr = config.chalknos.frr.enable;
-  nat64 = config.chalknos.nat64.enable;
+  chalkos-router-hooks = pkgs.callPackage ../../nix/packages/chalkos-router-hooks.nix { };
+  frr = config.chalkos.router.frr.enable;
+  nat64 = config.chalkos.router.nat64.enable;
   joolDir = config.chalkos.outputs.jool.dir;
-  dhcp = config.chalknos.dhcp.enable;
+  dhcp = config.chalkos.router.dhcp.enable;
   keaDir = config.chalkos.outputs.kea.dir;
-  relay = config.chalknos.dhcpRelay.enable;
+  relay = config.chalkos.router.dhcpRelay.enable;
   relayDir = config.chalkos.outputs.dhcp-relay.dir;
   # The outputs' directories the status reads, below the hidden /run/chalkos.
   outputs = lib.optional nat64 joolDir ++ lib.optional dhcp keaDir ++ lib.optional relay relayDir;
-  marker = "/run/chalknos/bgp-shutdown";
+  marker = "/run/router/bgp-shutdown";
   program = [
-    (lib.getExe chalknos-hooks)
+    (lib.getExe chalkos-router-hooks)
     "-systemctl"
     "${config.systemd.package}/bin/systemctl"
     "-marker"
@@ -33,7 +34,7 @@ let
   ]
   ++ lib.optionals frr [
     "-vtysh"
-    "${config.chalknos.frr.package}/bin/vtysh"
+    "${config.chalkos.router.frr.package}/bin/vtysh"
   ]
   ++ lib.optionals nat64 [
     "-jool"
@@ -95,7 +96,7 @@ let
   writer = chalkosLib.hook {
     inherit program;
     sandbox = sandbox // {
-      ReadWritePaths = [ "/run/chalknos" ];
+      ReadWritePaths = [ "/run/router" ];
     };
   };
 in
@@ -109,7 +110,7 @@ in
     bgp-shutdown = writer;
     bgp-restore = writer;
   };
-  systemd.tmpfiles.rules = [ "d /run/chalknos 0755 root root -" ];
+  systemd.tmpfiles.rules = [ "d /run/router 0755 root root -" ];
 
   chalkos.orchestration = {
     status.hook = config.chalkos.hooks.status;

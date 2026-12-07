@@ -4,7 +4,7 @@ import (
 	"hash/fnv"
 	"net/netip"
 
-	"github.com/chalkos-dev/chalknos/pkg/keaconf"
+	"github.com/chalkos-dev/chalkos-router/pkg/keaconf"
 )
 
 // The DHCPv6 part of the output kea. Kea selects an IPv6 subnet by the link it names, so an IPv6
@@ -36,7 +36,7 @@ func kea6Config(srv keaServer, subnets []servedSubnet, pdHook string) keaconf.Co
 	var hooks []keaconf.Hook
 	if delegates {
 		// Kea routes no prefix it delegates. The hook runs pdHook, which records each delegated
-		// prefix and the link-local address that asked for it, for chalknos to route. Kea runs it
+		// prefix and the link-local address that asked for it, for chalkos-router to route. Kea runs it
 		// without waiting, so a release may overtake its commit and leave a record, whose route
 		// lasts until the lease would have ended, the subnet's lease time at most.
 		hooks = append(hooks, keaconf.Hook{Library: "libdhcp_run_script.so", Parameters: &keaconf.HookParameters{Name: pdHook}})

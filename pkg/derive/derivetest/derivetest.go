@@ -10,7 +10,7 @@ import (
 
 // routerAPI is the API version of the router kinds, of derive.Group, which derivetest does not
 // import so that derive's own tests use it.
-const routerAPI = "nos.chalkos.dev/v1alpha1"
+const routerAPI = "router.chalkos.dev/v1alpha1"
 
 // Doc is a networkd document of kind called name, with spec in JSON, its numbers exact.
 func Doc(t testing.TB, kind, name, spec string) any {

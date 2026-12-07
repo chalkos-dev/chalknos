@@ -9,18 +9,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 	"github.com/chalkos-dev/chalkos/pkg/tool/tooltest"
 )
 
-// A TimeServer renders an allow line per masked client range, a rate limit per client and, with localStratum, the local
-// reference in orphan mode; a node without one gets no file.
+// A TimeServer renders an allow line per masked client range, a rate limit per client and, with
+// localStratum, the local reference in orphan mode; a node without one gets no file.
 func TestChronyServer(t *testing.T) {
 	timeServer := func(spec string) map[string][]any {
 		return map[string][]any{"TimeServer": {routerDoc(t, "TimeServer", "ntp", spec)}}
 	}
 	got := renderedFile(t, []string{"chrony-server"}, inputOf(t, timeServer(`{"listen": ["2001:db8:1::1", "192.0.2.1"], "allow": ["2001:db8:1::1/64", "192.0.2.0/24"], "localStratum": 10}`)), ChronyServerFile)
-	want := "# The node's TimeServer, rendered by chalknos render chrony-server.\n" +
+	want := "# The node's TimeServer, rendered by chalkos-router render chrony-server.\n" +
 		"allow 2001:db8:1::/64\n" +
 		"allow 192.0.2.0/24\n" +
 		"ratelimit interval 1 burst 16\n" +
@@ -29,7 +29,7 @@ func TestChronyServer(t *testing.T) {
 		t.Errorf("server.conf =\n%s\nwant\n%s", got, want)
 	}
 	got = renderedFile(t, []string{"chrony-server"}, inputOf(t, timeServer(`{"listen": ["2001:db8:1::1"], "allow": ["2001:db8:1::/64"], "localStratum": null}`)), ChronyServerFile)
-	if want := "# The node's TimeServer, rendered by chalknos render chrony-server.\nallow 2001:db8:1::/64\nratelimit interval 1 burst 16\n"; got != want {
+	if want := "# The node's TimeServer, rendered by chalkos-router render chrony-server.\nallow 2001:db8:1::/64\nratelimit interval 1 burst 16\n"; got != want {
 		t.Errorf("server.conf without localStratum =\n%s\nwant\n%s", got, want)
 	}
 	if got := renderedFiles(t, []string{"chrony-server"}, inputOf(t, map[string][]any{"TimeServer": {}})); got != "" {

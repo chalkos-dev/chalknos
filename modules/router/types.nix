@@ -7,7 +7,7 @@ let
   inherit (chalkosLib.types) portRange prefix ref;
   inherit (chalkosLib) cel;
   # The documents of a router kind in the delivered config, by name.
-  delivered = kind: cel.documents "config" "nos.chalkos.dev/v1alpha1" kind;
+  delivered = kind: cel.documents "config" "router.chalkos.dev/v1alpha1" kind;
   family = types.enum [
     "ipv4"
     "ipv6"
@@ -60,9 +60,9 @@ let
 in
 {
   # The API group and version of the router flavor's kinds, which the chalkos project keeps for
-  # chalknos.
+  # chalkos-router.
   group = {
-    group = "nos.chalkos.dev";
+    group = "router.chalkos.dev";
     version = "v1alpha1";
   };
   inherit delivered family;

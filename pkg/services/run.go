@@ -12,15 +12,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
-	"github.com/chalkos-dev/chalknos/pkg/keaconf"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/keaconf"
 	"github.com/chalkos-dev/chalkos/pkg/poll"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 	"github.com/chalkos-dev/chalkos/pkg/tool/systemctl"
 )
 
-// Host is what chalknos services runs a per-VRF service's instances on: systemctl through Run,
-// the devices in NetDir, /sys/class/net on a node, and the services' runtime directories, the
+// Host is what chalkos-router services runs a per-VRF service's instances on: systemctl through
+// Run, the devices in NetDir, /sys/class/net on a node, and the services' runtime directories, the
 // index records among them, in RunDir, /run on a node.
 type Host struct {
 	Run    tool.Runner
@@ -32,7 +32,7 @@ type Host struct {
 // command lines the services' names reach.
 var ShortName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]{0,13}[a-z0-9])?$`)
 
-// How long chalknos services waits for the devices of all the instances it runs, and then
+// How long chalkos-router services waits for the devices of all the instances it runs, and then
 // for all the instances it started, and how often it looks again.
 const (
 	deviceWait   = 30 * time.Second
@@ -40,9 +40,9 @@ const (
 	pollInterval = 200 * time.Millisecond
 )
 
-// PerVRF is a service of the router whose instances chalknos services runs, one per VRF of the
-// configs its output renders into Dir. Its fields are what the services differ in. A feature with
-// a per-VRF service adds it to Registry under the name its reconciler unit passes.
+// PerVRF is a service of the router whose instances chalkos-router services runs, one per VRF of
+// the configs its output renders into Dir. Its fields are what the services differ in. A feature
+// with a per-VRF service adds it to Registry under the name its reconciler unit passes.
 type PerVRF struct {
 	Dir   string
 	Units []Service
@@ -64,8 +64,8 @@ type PerVRF struct {
 	Then string
 }
 
-// Registry holds the per-VRF services chalknos services runs, by the name it takes; the command
-// gives each its output's directory, Dir. A feature with a per-VRF service adds it here.
+// Registry holds the per-VRF services chalkos-router services runs, by the name it takes; the
+// command gives each its output's directory, Dir. A feature with a per-VRF service adds it here.
 var Registry = map[string]PerVRF{
 	// unbound.service runs the default VRF's resolver.
 	"unbound": {Units: []Service{Unbound}, VRFsOnly: true},
@@ -77,7 +77,7 @@ var Registry = map[string]PerVRF{
 		Units:     []Service{Kea4, Kea6},
 		StopFirst: true,
 		Links:     keaconf.Interfaces,
-		Then:      "chalknos-dhcp6-routes.service",
+		Then:      "router-dhcp6-routes.service",
 	},
 	// dnsmasq reads its relays at start alone.
 	"relay": {Units: []Service{Relay}, StopFirst: true, Restart: true},
@@ -288,7 +288,7 @@ func renderedVRFs(dir string, svc Service) []string {
 
 // staleDevice says why the VRF service whose device index record holds no longer serves the VRF's
 // device, or "": systemd binds its sockets to the ifindex at start, and a re-created VRF gets a
-// new one, which chalknos services restarts the service on.
+// new one, which chalkos-router services restarts the service on.
 func (h *Host) staleDevice(vrf, record string) string {
 	index := func(path string) string {
 		data, err := os.ReadFile(path)

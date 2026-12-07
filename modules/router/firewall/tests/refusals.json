@@ -2,7 +2,7 @@
   "about": "A fabric edge's firewall, and per case a document of the firewall's kinds that their rules\nrefuse.",
   "base": [
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "Router",
       "metadata": {
         "name": "router"
@@ -28,7 +28,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "FirewallZone",
       "metadata": {
         "name": "wan"
@@ -40,7 +40,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "FirewallZone",
       "metadata": {
         "name": "fabric"
@@ -52,7 +52,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "AddressSet",
       "metadata": {
         "name": "office"
@@ -65,7 +65,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "FirewallPolicy",
       "metadata": {
         "name": "fabric-wan"
@@ -77,7 +77,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "NATRule",
       "metadata": {
         "name": "wan"
@@ -94,7 +94,7 @@
     "set-beside-ranges": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "FirewallPolicy",
           "metadata": {
             "name": "fabric-wan"
@@ -128,7 +128,7 @@
     "source-of-neither": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "FirewallPolicy",
           "metadata": {
             "name": "fabric-wan"
@@ -157,7 +157,7 @@
     "set-of-one-family-and-addresses-of-the-other": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "FirewallPolicy",
           "metadata": {
             "name": "fabric-wan"
@@ -193,7 +193,7 @@
     "icmp-types-without-a-protocol": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "FirewallPolicy",
           "metadata": {
             "name": "fabric-wan"
@@ -224,7 +224,7 @@
     "family-and-addresses-of-the-other": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "FirewallPolicy",
           "metadata": {
             "name": "fabric-wan"
@@ -262,7 +262,7 @@
     "icmp-with-ipv6-addresses": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "FirewallPolicy",
           "metadata": {
             "name": "fabric-wan"
@@ -296,7 +296,7 @@
     "ports-without-a-protocol": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "FirewallPolicy",
           "metadata": {
             "name": "fabric-wan"
@@ -327,7 +327,7 @@
     "dnat-with-out": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NATRule",
           "metadata": {
             "name": "web"
@@ -356,7 +356,7 @@
     "empty-place": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NATRule",
           "metadata": {
             "name": "wan"
@@ -377,7 +377,7 @@
     "masquerade-with-to": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NATRule",
           "metadata": {
             "name": "wan"
@@ -403,7 +403,7 @@
     "place-of-zone-and-interface": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NATRule",
           "metadata": {
             "name": "wan"
@@ -427,7 +427,7 @@
     "snat-without-to": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NATRule",
           "metadata": {
             "name": "wan"
@@ -450,7 +450,7 @@
     "nat-of-another-family": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NATRule",
           "metadata": {
             "name": "web"
@@ -482,7 +482,7 @@
     "nat-ports-without-a-protocol": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NATRule",
           "metadata": {
             "name": "web"
@@ -513,7 +513,7 @@
     "set-of-another-family": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "AddressSet",
           "metadata": {
             "name": "office"

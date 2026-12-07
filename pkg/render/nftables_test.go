@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 )
 
 // docs is a renderer's input of the documents by kind, each "name": spec.
@@ -26,7 +26,7 @@ func docs(t *testing.T, byKind map[string]map[string]string) derive.Input {
 				t.Fatalf("%s %s: %v", kind, name, err)
 			}
 			in.Documents[kind] = append(in.Documents[kind], map[string]any{
-				"apiVersion": "nos.chalkos.dev/v1alpha1", "kind": kind, "metadata": map[string]any{"name": name}, "spec": s,
+				"apiVersion": "router.chalkos.dev/v1alpha1", "kind": kind, "metadata": map[string]any{"name": name}, "spec": s,
 			})
 		}
 	}

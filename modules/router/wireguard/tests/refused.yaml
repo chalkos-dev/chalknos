@@ -1,6 +1,6 @@
 # WireGuards that the kinds' rules refuse: a name past 15 characters, one that starts as a NAT64's
 # link does, one that a VRF's device has, and keys whose Secret's key is no credential's name.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
@@ -12,19 +12,19 @@ metadata: {name: 10-mgmt}
 spec:
   match: {name: eth0}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: wg0}
 spec: {table: 100}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: WireGuard
 metadata: {name: wg0}
 spec:
   addresses: ["fd00:f0::1/64"]
   privateKey: {secretRef: {name: wireguard, key: "wg0 key"}}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: WireGuard
 metadata: {name: wg-of-the-office}
 spec:
@@ -32,7 +32,7 @@ spec:
   addresses: ["fd00:f1::1/64"]
   privateKey: {secretRef: {name: wireguard, key: office}}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: WireGuard
 metadata: {name: n64-wg}
 spec:
@@ -40,7 +40,7 @@ spec:
   addresses: ["fd00:f2::1/64"]
   privateKey: {secretRef: {name: wireguard, key: n64}}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: WireGuardPeer
 metadata: {name: laptop}
 spec:

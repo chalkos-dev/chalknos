@@ -1,16 +1,15 @@
-# DHCP on router images whose chalknos.dhcp.enable is true: the subnets the router leases addresses
-# of, one document each, which the output kea renders for Kea's DHCPv4 or DHCPv6 server of the
-# VRF the subnet's links are in (default.nix). Kea reads and answers DHCPv4 on raw sockets that
+# DHCP on router images whose chalkos.router.dhcp.enable is true: the subnets the router leases
+# addresses of, one document each, which the output kea renders for Kea's DHCPv4 or DHCPv6 server of
+# the VRF the subnet's links are in (default.nix). Kea reads and answers DHCPv4 on raw sockets that
 # the firewall does not see, so a subnet names each of its links: no glob serves a link by chance.
 #
-# CEL's cost limit (docs/reference/extension-runtime.md) allows two nested loops over a config's lists. It
-# costs every unbounded string as one of 256 characters and stops a rule at 10,000,000 on the config
-# it meets.
-# A subnet's rules see one document at a time, so a rule may compare two of its lists, as its
-# reservations with its pools; a pool is two addresses rather than a string to split, and
-# ip().compare() orders them. The lists those rules pair are bounded: 32 pools, 512 reservations and
-# 16 DNS servers, at which the costliest rule, reservations against pools, costs about 330,000, and
-# its message as much. The reservations' MAC addresses and addresses are unique. Checks across
+# CEL's cost limit (docs/reference/extension-runtime.md) allows two nested loops over a config's
+# lists. It costs every unbounded string as one of 256 characters and stops a rule at 10,000,000 on
+# the config it meets. A subnet's rules see one document at a time, so a rule may compare two of its
+# lists, as its reservations with its pools; a pool is two addresses rather than a string to split,
+# and ip().compare() orders them. The lists those rules pair are bounded: 32 pools, 512 reservations
+# and 16 DNS servers, at which the costliest rule, reservations against pools, costs about 330,000,
+# and its message as much. The reservations' MAC addresses and addresses are unique. Checks across
 # documents too costly for CEL live in the output kea's renderer (pkg/derive/dhcp.go).
 {
   chalkosLib,

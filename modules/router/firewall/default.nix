@@ -1,9 +1,9 @@
-# The router's firewall: the nftables table inet chalknos, which the output router-nftables renders
-# from the node's router documents, in place of NixOS's firewall. chalknos-firewall loads it before
+# The router's firewall: the nftables table inet router, which the output router-nftables renders
+# from the node's router documents, in place of NixOS's firewall. router-firewall loads it before
 # the network comes up, and a fallback ruleset when the node has none rendered; the output's
 # effect reloads it, in one transaction, when it changes.
 {
-  chalknos,
+  chalkos-router,
   chalkosLib,
   config,
   lib,
@@ -14,7 +14,7 @@
 }:
 let
   kinds = import ./kinds.nix { inherit chalkosLib lib routerTypes; };
-  render = "${lib.getExe chalknos} render";
+  render = "${lib.getExe chalkos-router} render";
   nft = "${pkgs.nftables}/bin/nft";
   unshare = "${pkgs.util-linux}/bin/unshare";
   # chalkd's port, which modules/node/chalkd.nix opens in NixOS's firewall on other images.
@@ -22,15 +22,15 @@ let
   ruleset = "${config.chalkos.outputs.router-nftables.dir}/ruleset.nft";
   # The ruleset of a node without a rendered one, as in maintenance mode or when its config did
   # not render: the protected rules and chalkd's port on every interface, and no forwarding.
-  fallback = pkgs.runCommand "chalknos-firewall-fallback.nft" { } ''
+  fallback = pkgs.runCommand "router-firewall-fallback.nft" { } ''
     mkdir out
     echo '{"node": {"name": ""}, "documents": {}}' | OUT=$PWD/out ${render} router-nftables-fallback ${chalkdPort}
     ${unshare} --map-root-user --net ${nft} --check --file out/ruleset.nft
     cp out/ruleset.nft $out
   '';
   # A rendered ruleset that nft refuses leaves the fallback in place and fails the unit.
-  # chalknos runs nft from the unit's path.
-  load = "${lib.getExe chalknos} firewall load ${ruleset} ${fallback}";
+  # chalkos-router runs nft from the unit's path.
+  load = "${lib.getExe chalkos-router} firewall load ${ruleset} ${fallback}";
 in
 {
   config = {
@@ -99,11 +99,11 @@ in
     };
     chalkos.effects.router-nftables = {
       outputs = [ "router-nftables" ];
-      reload = [ "chalknos-firewall.service" ];
+      reload = [ "router-firewall.service" ];
     };
 
     # Ordered as NixOS's nftables service, and after chalkos-config, which renders the ruleset.
-    systemd.services.chalknos-firewall = {
+    systemd.services.router-firewall = {
       description = "Load the router's firewall";
       after = [
         "sysinit.target"

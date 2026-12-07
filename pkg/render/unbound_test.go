@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 )
 
-// testTrustAnchor and testZoneFile stand for the store paths the image gives chalknos render
+// testTrustAnchor and testZoneFile stand for the store paths the image gives chalkos-router render
 // unbound.
 const (
 	testTrustAnchor = "/etc/unbound/root.key"
@@ -206,7 +206,7 @@ func TestUnboundPerVRF(t *testing.T) {
 		}
 		guest := got["unbound-guest.conf"]
 		for _, want := range []string{
-			"# Unbound's config, rendered by chalknos render unbound from the Resolver of VRF guest.\n",
+			"# Unbound's config, rendered by chalkos-router render unbound from the Resolver of VRF guest.\n",
 			"  interface: " + listen + "\n",
 			"  dns64-prefix: 64:ff9b::/96\n",
 			"remote-control:\n  control-enable: yes\n  control-interface: /run/unbound-guest/unbound.ctl\n",

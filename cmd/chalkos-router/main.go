@@ -1,27 +1,27 @@
-// chalknos runs the router flavor's commands on a node:
+// chalkos-router runs the router flavor's commands on a node:
 //
-//	chalknos render router-sysctl
-//	chalknos render router-nftables PORT
-//	chalknos render router-nftables-fallback PORT
-//	chalknos render frr
-//	chalknos render networkd SCHEMAS
-//	chalknos render unbound TRUSTANCHOR ZONEFILE
-//	chalknos render kea PDHOOK
-//	chalknos render dhcp-relay
-//	chalknos check kea KEA4 KEA6
-//	chalknos firewall load RULESET FALLBACK
-//	chalknos vrf prune NETDEVDIR...
-//	chalknos vrf record-device SERVICE VRF
-//	chalknos services NAME DIR [stop]
-//	chalknos resolver vrfs-ready RESOLVERDIR NETWORKDDIR
-//	chalknos render jool
-//	chalknos nat64 apply DIR [stop]
-//	chalknos diag nat64-sessions JOOL INSTANCE
-//	chalknos dhcp6 routes KEADIR
-//	chalknos diag dhcp-leases [--subnet=SUBNET] [--mac=MAC]
-//	chalknos render chrony-server
-//	chalknos check chrony-server CHRONYD DIR
-//	chalknos diag ntp-clients CHRONYC
+//	chalkos-router render router-sysctl
+//	chalkos-router render router-nftables PORT
+//	chalkos-router render router-nftables-fallback PORT
+//	chalkos-router render frr
+//	chalkos-router render networkd SCHEMAS
+//	chalkos-router render unbound TRUSTANCHOR ZONEFILE
+//	chalkos-router render kea PDHOOK
+//	chalkos-router render dhcp-relay
+//	chalkos-router check kea KEA4 KEA6
+//	chalkos-router firewall load RULESET FALLBACK
+//	chalkos-router vrf prune NETDEVDIR...
+//	chalkos-router vrf record-device SERVICE VRF
+//	chalkos-router services NAME DIR [stop]
+//	chalkos-router resolver vrfs-ready RESOLVERDIR NETWORKDDIR
+//	chalkos-router render jool
+//	chalkos-router nat64 apply DIR [stop]
+//	chalkos-router diag nat64-sessions JOOL INSTANCE
+//	chalkos-router dhcp6 routes KEADIR
+//	chalkos-router diag dhcp-leases [--subnet=SUBNET] [--mac=MAC]
+//	chalkos-router render chrony-server
+//	chalkos-router check chrony-server CHRONYD DIR
+//	chalkos-router diag ntp-clients CHRONYC
 //
 // render renders an output from the documents on standard input into the directory $OUT; PORT is
 // chalkd's TCP port, which the firewall accepts on the management interfaces. firewall load loads
@@ -39,8 +39,9 @@
 // render kea renders Kea's configs, whose DHCPv6 servers run PDHOOK for each delegated prefix, and
 // check kea checks them in $OUT with the programs KEA4 and KEA6. dhcp6 routes routes the prefixes
 // the hook recorded that the configs in KEADIR delegate. diag dhcp-leases prints the DHCP servers'
-// leases, of one subnet or MAC address when given. Run as chalknos-dhcp6-pd, chalknos is Kea's
-// run_script hook, which records the delegated prefixes: chalknos-dhcp6-pd HOOKPOINT.
+// leases, of one subnet or MAC address when given. Run as chalkos-router-dhcp6-pd, chalkos-router
+// is Kea's run_script hook, which records the delegated prefixes: chalkos-router-dhcp6-pd
+// HOOKPOINT.
 //
 // check chrony-server checks the output chrony-server rendered into DIR with chronyd of path
 // CHRONYD. diag ntp-clients prints the time server's clients and its counts of requests.
@@ -56,47 +57,47 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
-	"github.com/chalkos-dev/chalknos/pkg/dhcp"
-	"github.com/chalkos-dev/chalknos/pkg/dhcp6"
-	"github.com/chalkos-dev/chalknos/pkg/firewall"
-	"github.com/chalkos-dev/chalknos/pkg/kernel"
-	"github.com/chalkos-dev/chalknos/pkg/nat64"
-	"github.com/chalkos-dev/chalknos/pkg/ntp"
-	"github.com/chalkos-dev/chalknos/pkg/render"
-	"github.com/chalkos-dev/chalknos/pkg/services"
-	"github.com/chalkos-dev/chalknos/pkg/vrf"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/dhcp"
+	"github.com/chalkos-dev/chalkos-router/pkg/dhcp6"
+	"github.com/chalkos-dev/chalkos-router/pkg/firewall"
+	"github.com/chalkos-dev/chalkos-router/pkg/kernel"
+	"github.com/chalkos-dev/chalkos-router/pkg/nat64"
+	"github.com/chalkos-dev/chalkos-router/pkg/ntp"
+	"github.com/chalkos-dev/chalkos-router/pkg/render"
+	"github.com/chalkos-dev/chalkos-router/pkg/services"
+	"github.com/chalkos-dev/chalkos-router/pkg/vrf"
 	"github.com/chalkos-dev/chalkos/pkg/refusals"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
 
 const usage = `usage:
-  chalknos render router-sysctl
-  chalknos render router-nftables PORT
-  chalknos render router-nftables-fallback PORT
-  chalknos render frr
-  chalknos render networkd SCHEMAS
-  chalknos render unbound TRUSTANCHOR ZONEFILE
-  chalknos render kea PDHOOK
-  chalknos render dhcp-relay
-  chalknos check kea KEA4 KEA6
-  chalknos firewall load RULESET FALLBACK
-  chalknos vrf prune NETDEVDIR...
-  chalknos vrf record-device SERVICE VRF
-  chalknos services NAME DIR [stop]
-  chalknos resolver vrfs-ready RESOLVERDIR NETWORKDDIR
-  chalknos render jool
-  chalknos nat64 apply DIR [stop]
-  chalknos diag nat64-sessions JOOL INSTANCE
+  chalkos-router render router-sysctl
+  chalkos-router render router-nftables PORT
+  chalkos-router render router-nftables-fallback PORT
+  chalkos-router render frr
+  chalkos-router render networkd SCHEMAS
+  chalkos-router render unbound TRUSTANCHOR ZONEFILE
+  chalkos-router render kea PDHOOK
+  chalkos-router render dhcp-relay
+  chalkos-router check kea KEA4 KEA6
+  chalkos-router firewall load RULESET FALLBACK
+  chalkos-router vrf prune NETDEVDIR...
+  chalkos-router vrf record-device SERVICE VRF
+  chalkos-router services NAME DIR [stop]
+  chalkos-router resolver vrfs-ready RESOLVERDIR NETWORKDDIR
+  chalkos-router render jool
+  chalkos-router nat64 apply DIR [stop]
+  chalkos-router diag nat64-sessions JOOL INSTANCE
 
-  chalknos dhcp6 routes KEADIR
-  chalknos diag dhcp-leases [--subnet=SUBNET] [--mac=MAC]
-  chalknos-dhcp6-pd HOOKPOINT
-  chalknos render chrony-server
-  chalknos check chrony-server CHRONYD DIR
-  chalknos diag ntp-clients CHRONYC`
+  chalkos-router dhcp6 routes KEADIR
+  chalkos-router diag dhcp-leases [--subnet=SUBNET] [--mac=MAC]
+  chalkos-router-dhcp6-pd HOOKPOINT
+  chalkos-router render chrony-server
+  chalkos-router check chrony-server CHRONYD DIR
+  chalkos-router diag ntp-clients CHRONYC`
 
-// renderers are the outputs chalknos render writes, by name, with their arguments.
+// renderers are the outputs chalkos-router render writes, by name, with their arguments.
 var renderers = map[string]func(args []string, in derive.Input, out string) error{
 	"router-sysctl": func(args []string, in derive.Input, out string) error {
 		if len(args) != 0 {
@@ -150,8 +151,8 @@ var renderers = map[string]func(args []string, in derive.Input, out string) erro
 	},
 }
 
-// pdHookName is the name chalknos runs as when Kea's run_script hook runs it.
-const pdHookName = "chalknos-dhcp6-pd"
+// pdHookName is the name chalkos-router runs as when Kea's run_script hook runs it.
+const pdHookName = "chalkos-router-dhcp6-pd"
 
 // nftables renders the ruleset, closed for the fallback, which forwards nothing.
 func nftables(closed bool) func([]string, derive.Input, string) error {
@@ -168,7 +169,7 @@ const netDir = "/sys/class/net"
 
 // main prints the refusals of a refused config as a report on standard output, which chalkd reads,
 // and every error on standard error, which only the journal sees, since it can echo the documents.
-// Either fails the command, and so the output. Run as chalknos-dhcp6-pd, it is Kea's hook.
+// Either fails the command, and so the output. Run as chalkos-router-dhcp6-pd, it is Kea's hook.
 func main() {
 	if filepath.Base(os.Args[0]) == pdHookName {
 		// Kea runs the hook with the hook point's name and the leases' variables alone.
@@ -188,7 +189,7 @@ func main() {
 	}
 	if err != nil {
 		printRefusals(os.Stdout, err)
-		fmt.Fprintln(os.Stderr, "chalknos:", err)
+		fmt.Fprintln(os.Stderr, "chalkos-router:", err)
 		os.Exit(1)
 	}
 }

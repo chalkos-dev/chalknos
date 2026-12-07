@@ -8,7 +8,7 @@ description: "Put a router's links into VRFs, run a BGP instance in each and imp
 A VRF gives a set of links a routing table of their own. The router routes a packet that arrives
 on a VRF's link by that table alone, so two VRFs may use the same addresses. This page puts links
 into VRFs, runs BGP in each, imports routes from one VRF into another and checks the result.
-[VRFs on a router](../how-it-works/vrfs.md) explains how chalknos renders them.
+[VRFs on a router](../how-it-works/vrfs.md) explains how chalkos-router renders them.
 
 ## Before you begin
 
@@ -55,7 +55,7 @@ Keep the link you reach the router through out of every VRF. The `Router` docume
 it as the node API's interface:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
@@ -82,12 +82,12 @@ A `VRF` document names the VRF, which is also the name of its kernel device, and
 table and its links:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: internet}
 spec: {table: 100, interfaces: [eth1]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: tenant}
 spec: {table: 200, interfaces: [eth2, "swp*"]}
@@ -128,14 +128,14 @@ A router has one `BGP` document per VRF. `spec.vrf` names the VRF, and a documen
 or with `vrf: default`, serves the default VRF:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: bgp}
 spec:
   asn: 64512
   routerID: 192.0.2.1
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: internet}
 spec:
@@ -144,7 +144,7 @@ spec:
   routerID: 192.0.2.1
   networks: [{prefix: 198.51.100.0/24}]
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: tenant}
 spec:
@@ -168,7 +168,7 @@ Send a VRF's peers a default route with `defaultOriginate` in the peer's family 
 A `BGPPeer` names its VRF the same way:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: transit}
 spec:
@@ -177,7 +177,7 @@ spec:
   remoteAS: 64496
   families: {ipv4: {}}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: leaves}
 spec:
@@ -201,7 +201,7 @@ on the links of that VRF, and those of a peer of `address` from that address in 
 `spec.import` of a `BGP` document takes the routes of other VRFs' BGP instances, per family:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: bgp}
 spec:
@@ -210,7 +210,7 @@ spec:
   import:
     ipv6: {vrfs: [tenant], policy: from-tenant}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: tenant}
 spec:
@@ -221,13 +221,13 @@ spec:
   import:
     ipv4: {vrfs: [internet]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: from-tenant}
 spec:
   terms: [{match: {prefixList: tenant}, then: {action: accept}}]
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: tenant}
 spec:
@@ -262,7 +262,7 @@ reaches the internet through the VRF `internet`, which masquerades its IPv4. `in
 `tenant`'s IPv4 routes, so the replies find their way back:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: internet}
 spec:
@@ -273,27 +273,27 @@ spec:
   import:
     ipv4: {vrfs: [tenant]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: internet}
 spec: {vrfs: [internet]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: tenant}
 spec: {vrfs: [tenant]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: tenant-internet}
 spec: {from: tenant, to: internet, default: accept}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: internet-local}
 spec: {from: internet, to: local}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: NATRule
 metadata: {name: internet-out}
 spec:
@@ -312,7 +312,7 @@ a connection that a host of the other VRF opened. A conntrack zone of its own ke
 connections, and their translations, apart:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: guest}
 spec: {table: 300, interfaces: [eth3, eth4], conntrackZone: 1}

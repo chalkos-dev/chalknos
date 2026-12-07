@@ -1,16 +1,16 @@
 ---
 title: "Quick start"
-description: "Build a chalknos router image and a client image, run them as QEMU virtual machines with chalklab, and change the router's firewall on trial"
+description: "Build a chalkos-router router image and a client image, run them as QEMU virtual machines with chalklab, and change the router's firewall on trial"
 ---
 
 # Quick start
 
-This tutorial runs a chalknos router and a client machine behind it on your machine. The router
-takes its WAN address by DHCP, leases an address to the client, answers its DNS queries and
+This tutorial runs a chalkos-router router and a client machine behind it on your machine. The
+router takes its WAN address by DHCP, leases an address to the client, answers its DNS queries and
 masquerades its traffic to the internet. You check each of these from the client, then change the
 router's firewall on trial and remove the lab again. chalklab runs both machines as QEMU virtual
-machines with UEFI firmware, Secure Boot and a TPM. chalknos publishes no images, so the tutorial
-builds the router's image and the client's from the template's flake first.
+machines with UEFI firmware, Secure Boot and a TPM. chalkos-router publishes no images, so the
+tutorial builds the router's image and the client's from the template's flake first.
 
 ## Before you begin
 
@@ -24,7 +24,7 @@ You need:
 - git.
 
 You do not need root. The template's development shell gives you chalklab and chalkctl of the
-chalkos version that chalknos pins.
+chalkos version that chalkos-router pins.
 
 ## What the lab runs
 
@@ -55,14 +55,14 @@ Create a directory and initialise it from the `router-lab` template:
 
 ```sh
 mkdir router-lab && cd router-lab
-nix flake init -t github:chalkos-dev/chalknos#router-lab
+nix flake init -t github:chalkos-dev/chalkos-router#router-lab
 ```
 
 The files:
 
 | File | Holds |
 | --- | --- |
-| `flake.nix` | Pins chalknos, and through it chalkos. Builds `router-kvm` with the router flavor and `client-kvm` without a flavor, and has the development shell. |
+| `flake.nix` | Pins chalkos-router, and through it chalkos. Builds `router-kvm` with the router flavor and `client-kvm` without a flavor, and has the development shell. |
 | `chalkos.yaml` | The fleet documents: the cluster `router` of the router flavor with the node `router`, the cluster `clients` without a flavor with the node `client`, and each node's file. |
 | `nodes/router.yaml` | The router's interfaces, firewall, NAT, DHCP server and resolver. |
 | `nodes/client.yaml` | The client's interfaces. |
@@ -73,7 +73,7 @@ has a cluster of its own. The router's file holds every document of its role. It
 document has the firewall accept the node API on the WAN alone, where chalklab forwards its port:
 
 ```yaml title="nodes/router.yaml"
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
@@ -118,7 +118,7 @@ nodes' config against their images with
 [`chalkctl validate`](https://chalkos.dev/reference/cli/chalkctl_validate/):
 
 ```sh
-git add . && git commit -m "A chalknos router lab"
+git add . && git commit -m "A chalkos-router router lab"
 chalkctl validate
 ```
 
@@ -193,8 +193,8 @@ chalkctl node diag client dns-query name=example.org type=A server=192.168.50.1
 
 ## Open the node API to the LAN on trial
 
-The router's firewall drops connections from the LAN to the router, except DHCP, DNS and the
-traffic chalknos itself accepts. The node API on port 50000 is not among them, so this connection
+The router's firewall drops connections from the LAN to the router, except DHCP, DNS and the traffic
+chalkos-router itself accepts. The node API on port 50000 is not among them, so this connection
 fails:
 
 ```sh
@@ -205,7 +205,7 @@ Let the LAN reach the node API too. Add the LAN's card to the management interfa
 `nodes/router.yaml`:
 
 ```yaml title="nodes/router.yaml"
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:

@@ -12,7 +12,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
@@ -46,7 +46,7 @@ func ChronyServer(in derive.Input, out string) error {
 		return render.Within("TimeServer "+s.Name, err)
 	}
 	var b strings.Builder
-	b.WriteString("# The node's TimeServer, rendered by chalknos render chrony-server.\n")
+	b.WriteString("# The node's TimeServer, rendered by chalkos-router render chrony-server.\n")
 	for _, p := range allow {
 		fmt.Fprintf(&b, "allow %s\n", p)
 	}
@@ -88,7 +88,7 @@ var chronyServerLine = regexp.MustCompile(`^(# .*|allow [0-9A-Fa-f.:]+/[0-9]+|lo
 // chronyd parses the files of out as its confdir, and each line of server.conf is one ChronyServer
 // writes. A directory without server.conf passes.
 func CheckChronyServer(ctx context.Context, run tool.Runner, chronyd, out string) error {
-	conf, err := os.CreateTemp("", "chalknos-check-chrony-*.conf")
+	conf, err := os.CreateTemp("", "router-check-chrony-*.conf")
 	if err != nil {
 		return err
 	}

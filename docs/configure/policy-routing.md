@@ -5,12 +5,12 @@ description: "Send a router's forwarded traffic by source, port or DSCP into a V
 
 # Route traffic by policy
 
-A `PolicyRoute` document sends the traffic its rules match to a VRF's table, another table or a
-next hop, which a `NextHop` document declares. The router then routes that traffic by the
-target's table, whatever route its destination has in the table of the link it came in on. This
-page sends a LAN's traffic into a VRF, through a second uplink and back to the main table, and
-checks the result.
-[Policy routing on a router](../how-it-works/policy-routing.md) explains how chalknos renders it.
+A `PolicyRoute` document sends the traffic its rules match to a VRF's table, another table or a next
+hop, which a `NextHop` document declares. The router then routes that traffic by the target's table,
+whatever route its destination has in the table of the link it came in on. This page sends a LAN's
+traffic into a VRF, through a second uplink and back to the main table, and checks the result.
+[Policy routing on a router](../how-it-works/policy-routing.md) explains how chalkos-router renders
+it.
 
 ## Before you begin
 
@@ -33,7 +33,7 @@ The `PolicyRoute` `lan` sends guests' HTTPS and every packet of DSCP 46 from the
 the VRF `transit`:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: PolicyRoute
 metadata: {name: lan}
 spec:
@@ -46,12 +46,12 @@ spec:
     - match: {dscp: [46]}
       to: {vrf: transit}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: AddressSet
 metadata: {name: guests}
 spec: {family: ipv4, prefixes: [192.0.2.64/26]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: transit}
 spec: {table: 100, interfaces: [vt0]}
@@ -86,7 +86,7 @@ The `PolicyRoute` `servers` sends the servers' traffic through the router at the
 the rules name them in `to.nextHop`:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: PolicyRoute
 metadata: {name: servers}
 spec:
@@ -97,12 +97,12 @@ spec:
     - match: {source: {cidrs: ["2001:db8:1::20/123"]}}
       to: {nextHop: wanb6}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: NextHop
 metadata: {name: wanb4}
 spec: {address: 198.51.100.130, interface: wanb0, table: 200}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: NextHop
 metadata: {name: wanb6}
 spec: {address: "2001:db8:b::2", interface: wanb0, table: 201}
@@ -139,7 +139,7 @@ Rules in one document or in several can name the same `NextHop`. They share its 
 and its mark. The `PolicyRoute` `video` sends IPv4 of DSCP 34 from `lan1` through `wanb4` too:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: PolicyRoute
 metadata: {name: video}
 spec:

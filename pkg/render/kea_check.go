@@ -20,7 +20,7 @@ func KeaCheck(dhcp4, dhcp6, out string) error {
 	if err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp("", "chalknos-check-kea-*")
+	dir, err := os.MkdirTemp("", "router-check-kea-*")
 	if err != nil {
 		return err
 	}

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 )
 
 // input is a renderer's input with the Router documents given.
@@ -14,7 +14,7 @@ func input(t *testing.T, routers ...string) derive.Input {
 	t.Helper()
 	docs := make([]string, len(routers))
 	for i, spec := range routers {
-		docs[i] = `{"apiVersion": "nos.chalkos.dev/v1alpha1", "kind": "Router", "metadata": {"name": "r"}, "spec": ` + spec + `}`
+		docs[i] = `{"apiVersion": "router.chalkos.dev/v1alpha1", "kind": "Router", "metadata": {"name": "r"}, "spec": ` + spec + `}`
 	}
 	in, err := derive.Read(strings.NewReader(`{"node": {"name": "r1"}, "documents": {"Router": [` + strings.Join(docs, ",") + `]}}`))
 	if err != nil {

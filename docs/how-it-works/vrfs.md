@@ -1,6 +1,6 @@
 ---
 title: "VRFs on a router"
-description: "How a router image runs VRFs: management in the default VRF, the units networkd gets, the unreachable defaults, chalknos-vrf, FRR's instances, the firewall, NAT64s and resolvers in VRFs, and chalkd"
+description: "How a router image runs VRFs: management in the default VRF, the units networkd gets, the unreachable defaults, router-vrf, FRR's instances, the firewall, NAT64s and resolvers in VRFs, and chalkd"
 ---
 
 # VRFs on a router
@@ -39,9 +39,9 @@ the config back unless chalkctl confirms it over a new connection.
 
 ## The output networkd renders the VRFs
 
-On a router image the output `networkd` reads the `VRF` documents beside networkd's own and
-renders them with `chalknos render networkd`, which adds their units to the documents and renders
-all of them with chalkos's networkd renderer. The output keeps networkd's directory,
+On a router image the output `networkd` reads the `VRF` documents beside networkd's own and renders
+them with `chalkos-router render networkd`, which adds their units to the documents and renders all
+of them with chalkos's networkd renderer. The output keeps networkd's directory,
 `/run/systemd/network`, which no other output may share. The VRF `tenant` renders
 `00-vrf-tenant.netdev`:
 
@@ -128,18 +128,18 @@ The renderer of the output `networkd` also refuses a networkd document named as 
 a `NetDev` that creates a device of a VRF's name, in any `[NetDev]` section and any value of its
 `Name=`.
 
-## chalknos-vrf removes what networkd keeps
+## router-vrf removes what networkd keeps
 
-`networkctl reload` creates a VRF whose `.netdev` is new and moves links in and out of VRFs as
-their `.network` files say. It does not change the table of a VRF that exists, and it does not
-remove a VRF whose `.netdev` went. `chalknos-vrf.service` covers both: it runs
-`chalknos vrf prune`, which lists the kernel's devices over netlink and removes them with `ip`. It
-reads the `.netdev` files of `Kind=vrf` from networkd's directories, in networkd's order, with the
-first of a name winning as networkd reads them. It then
-removes each kernel VRF that no file declares with its table.
+`networkctl reload` creates a VRF whose `.netdev` is new and moves links in and out of VRFs as their
+`.network` files say. It does not change the table of a VRF that exists, and it does not remove a
+VRF whose `.netdev` went. `router-vrf.service` covers both: it runs `chalkos-router vrf prune`,
+which lists the kernel's devices over netlink and removes them with `ip`. It reads the `.netdev`
+files of `Kind=vrf` from networkd's directories, in networkd's order, with the first of a name
+winning as networkd reads them. It then removes each kernel VRF that no file declares with its
+table.
 
 The unreachable default routes stay in a table after its VRF goes, and a VRF that takes the table
-later would find them there. `chalknos-vrf.service` therefore flushes them from the old table
+later would find them there. `router-vrf.service` therefore flushes them from the old table
 first, and deletes the VRF only once they went. A run that fails between the two finds the VRF
 again and flushes once more.
 
@@ -149,13 +149,13 @@ of the VRF, and they start over. The `resolvers` effect checks the new table bef
 reconciling the resolvers on the new device.
 
 networkd keeps a WireGuard device whose `.netdev` went too, with its keys and peers, so a removed
-`WireGuard` document would leave its tunnel working. `chalknos-vrf.service` reads the `.netdev` files
+`WireGuard` document would leave its tunnel working. `router-vrf.service` reads the `.netdev` files
 of `Kind=wireguard` the same way, and deletes each kernel WireGuard device that none declares.
 
 The `vrf` and `networkd` effects fire together when the `networkd` output changes. The
 `networkd` effect runs after `vrf`, including when chalkd has to restart a failed
-`chalknos-vrf.service`. FRR reloads after its due network and firewall prerequisites. At boot,
-`chalknos-vrf.service` runs after `chalkos-config.service` and before networkd.
+`router-vrf.service`. FRR reloads after its due network and firewall prerequisites. At boot,
+`router-vrf.service` runs after `chalkos-config.service` and before networkd.
 
 ## FRR runs an instance per VRF
 
@@ -187,7 +187,7 @@ router bgp 64512 vrf tenant
  neighbor peer-leaves peer-group
  neighbor peer-leaves remote-as external
  neighbor peer-leaves bfd
- neighbor peer-leaves bfd profile chalknos-tenant
+ neighbor peer-leaves bfd profile router-tenant
  neighbor peer-leaves capability extended-nexthop
  neighbor swp1 interface peer-group peer-leaves
  neighbor swp2 interface peer-group peer-leaves
@@ -195,7 +195,7 @@ router bgp 64512 vrf tenant
 
 A peer group sits in the block of its peer's VRF. Prefix lists, community lists and route-maps are
 FRR's global objects, which every instance may use. Each instance with a BFD peer has a BFD
-profile of its timers: `chalknos` for the default VRF's, `chalknos-<vrf>` for another's. FRR finds
+profile of its timers: `router` for the default VRF's, `router-<vrf>` for another's. FRR finds
 the kernel's VRFs itself, so an instance whose VRF networkd has not created yet waits for it.
 
 A peer's `interfaces` expand only over the links of the peer's VRF, as the membership rules above
@@ -258,7 +258,7 @@ the ruleset matches them.
 ## NAT64s and resolvers join their VRFs
 
 A `NAT64` with `vrf` runs in a network namespace of its own, as every NAT64 does. Its link
-`n64-<name>` is a member of the VRF that no `VRF` document names: `chalknos-nat64.service` puts it
+`n64-<name>` is a member of the VRF that no `VRF` document names: `router-nat64.service` puts it
 into the VRF's device itself, and the output `networkd` renders a `.network` that leaves it to the
 unit. The VRF's table routes the NAT64's prefix and explicit pool to the link, and the forward
 chain matches the link's packets by `meta sdifname`. The renderer adds the link to the VRF's
@@ -272,7 +272,7 @@ A `Resolver` with `vrf` runs as `unbound@<vrf>.service`. Its unit sets
 resolver answers on the VRF's links and sends its queries through the VRF's table, while the unit
 keeps Unbound's hardening. `ip vrf exec` would need privileges that the hardening takes away.
 systemd binds the sockets to the index the device has when the unit starts. When networkd creates
-the VRF anew, `chalknos-resolvers.service` restarts the resolver on the new device. The input
+the VRF anew, `router-resolvers.service` restarts the resolver on the new device. The input
 chain opens the resolver's port 53 with the VRF's device as `iifname`.
 
 ## The hooks read the VRFs' state

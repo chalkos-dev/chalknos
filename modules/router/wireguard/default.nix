@@ -1,4 +1,4 @@
-# WireGuard on router images whose chalknos.wireguard.enable is true, the default: the output
+# WireGuard on router images whose chalkos.router.wireguard.enable is true, the default: the output
 # networkd renders a .netdev and a .network per WireGuard document beside the VRFs' units, and
 # systemd-networkd creates the interfaces. The .netdev names the private and preshared keys as
 # networkd's credentials, which chalkd loads from the Secrets the documents name, so no rendered
@@ -18,13 +18,13 @@ let
   wg = pkgs.callPackage ../../../nix/packages/wireguard-wg.nix { };
 in
 {
-  options.chalknos.wireguard.enable = lib.mkOption {
+  options.chalkos.router.wireguard.enable = lib.mkOption {
     type = lib.types.bool;
     default = true;
     description = "Whether the image runs WireGuard interfaces, which networkd creates, with wg from wireguard-tools for their diagnostic, and accepts the kinds ${lib.concatStringsSep ", " (lib.attrNames kinds)}.";
   };
 
-  config = lib.mkIf config.chalknos.wireguard.enable {
+  config = lib.mkIf config.chalkos.router.wireguard.enable {
     chalkos.kinds = kinds;
 
     # The networkd renderer writes the interfaces' units, whose effect reloads networkd, and the

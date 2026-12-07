@@ -58,23 +58,23 @@ spec:
 ---
 # chalkctl reaches the router on the home network and through the tunnel; the firewall accepts
 # chalkd's port on these interfaces alone.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
   management: {interfaces: [wan, wg0]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: wan}
 spec: {interfaces: [wan]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: fabric}
 spec: {interfaces: [fabric]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: vpn}
 spec: {interfaces: [wg0]}
@@ -83,17 +83,17 @@ spec: {interfaces: [wg0]}
 # network reaches the fabric. Traffic between two machines goes through the router and back onto
 # the fabric. The workstation and the machines reach each other through the tunnel. The NAT64's
 # connections need no policy: the firewall accepts them ahead of the policies.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: fabric-fabric}
 spec: {from: fabric, to: fabric, default: accept}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: vpn-fabric}
 spec: {from: vpn, to: fabric, default: accept}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: fabric-vpn}
 spec: {from: fabric, to: vpn, default: accept}
@@ -101,7 +101,7 @@ spec: {from: fabric, to: vpn, default: accept}
 # The resolver of the fabric and the tunnel, which answers for every name with AAAA records in the
 # NAT64's prefix, made from its A records. The fabric reaches the internet over NAT64 alone, so a
 # name's own AAAA records would give addresses the machines have no route to. It looks names up from the root servers itself. The firewall accepts DNS from allow to listen.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Resolver
 metadata: {name: resolver}
 spec:
@@ -111,7 +111,7 @@ spec:
 ---
 # BGP towards the machines. Each port of a machine has a session of its own, so the router installs
 # two equal paths to a machine with two ports and keeps one when a port fails.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: bgp}
 spec:
@@ -123,7 +123,7 @@ spec:
 # their addresses by SLAAC, so the router does not know them in advance. It takes only host routes
 # from fdc8:a1b2:c3d4:ff::/64, the machines' own addresses and VIPs. The export policy rejects all
 # routes because the machines learn their gateway from router advertisements.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: machines}
 spec:
@@ -135,19 +135,19 @@ spec:
   families:
     ipv6: {import: from-machines, export: to-machines}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: from-machines}
 spec:
   terms:
     - {match: {prefixList: machine-addresses}, then: {action: accept}}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: to-machines}
 spec: {default: reject}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: machine-addresses}
 spec:
@@ -156,7 +156,7 @@ spec:
 ---
 # The tunnel to the workstation. The firewall accepts its UDP port from anywhere, and wg0 drops
 # every packet that no peer's key decrypts.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: WireGuard
 metadata: {name: wg0}
 spec:
@@ -172,7 +172,7 @@ spec:
 # workstation reaches the internet as before, so 64:ff9b::/96 stays out of its allowed IPs. The
 # keepalive matters: each delivery to the router sets its peers anew, and the router reaches the
 # workstation again once the workstation sends.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: WireGuardPeer
 metadata: {name: workstation}
 spec:
@@ -182,7 +182,7 @@ spec:
 ---
 # The fabric's time server: the router's chrony serves the time it keeps over wan, and the firewall
 # accepts NTP from the lab's addresses on the fabric's first address alone.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: TimeServer
 metadata: {name: ntp}
 spec:

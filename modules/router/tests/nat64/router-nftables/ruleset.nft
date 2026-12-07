@@ -1,8 +1,8 @@
-# The router's firewall, rendered by chalknos render router-nftables. Loading the file
-# replaces the table inet chalknos in one transaction.
-table inet chalknos
-delete table inet chalknos
-table inet chalknos {
+# The router's firewall, rendered by chalkos-router render router-nftables. Loading the file
+# replaces the table inet router in one transaction.
+table inet router
+delete table inet router
+table inet router {
 	chain policy-lan-wan {
 		accept
 	}

@@ -1,10 +1,9 @@
 # Security policy
 
-This file says which releases of chalknos receive security fixes, how to report a vulnerability,
-and what the maintainers do with a report. chalknos is a flavor of
-[chalkos](https://github.com/chalkos-dev/chalkos), whose
-[security policy](https://github.com/chalkos-dev/chalkos/blob/main/SECURITY.md) covers chalkos
-itself.
+This file says which releases of chalkos-router receive security fixes, how to report a
+vulnerability, and what the maintainers do with a report. chalkos-router is a flavor of
+[chalkos](https://github.com/chalkos-dev/chalkos), whose [security
+policy](https://github.com/chalkos-dev/chalkos/blob/main/SECURITY.md) covers chalkos itself.
 
 ## Supported versions
 
@@ -18,16 +17,16 @@ Before 1.0, the project supports the latest release alone. A fix ships in a new 
 
 ## Report a vulnerability
 
-Report a vulnerability privately through GitHub's private vulnerability reporting: open
-[a new report](https://github.com/chalkos-dev/chalknos/security/advisories/new), or select Report
-a vulnerability on the repository's Security tab. Only the maintainers and the reporter see the
+Report a vulnerability privately through GitHub's private vulnerability reporting: open [a new
+report](https://github.com/chalkos-dev/chalkos-router/security/advisories/new), or select Report a
+vulnerability on the repository's Security tab. Only the maintainers and the reporter see the
 report. Never report a vulnerability in a public issue, pull request or discussion.
 
 A useful report names:
 
 - the release, image or commit that has the vulnerability
 - the component, such as the router image's configuration, the firewall, routing or the
-  `chalknos` program
+  `chalkos-router` program
 - the steps that reproduce it, with the node config that shows it where possible
 - what an attacker gains, and from where: the network, a node or a workstation
 
@@ -36,7 +35,7 @@ A useful report names:
 The maintainers aim to:
 
 1. acknowledge the report within 7 days
-2. assess it within 14 days: whether it is a vulnerability in chalknos, how severe it is, and
+2. assess it within 14 days: whether it is a vulnerability in chalkos-router, how severe it is, and
    which releases it affects
 3. release a fix and disclose the vulnerability in coordination with the reporter, normally
    within 90 days of the report
@@ -50,12 +49,12 @@ unless they decline, and request a CVE for it when the vulnerability warrants on
 
 The policy covers:
 
-- the code of this repository: the router flavor's NixOS modules, kinds and the `chalknos`
+- the code of this repository: the router flavor's NixOS modules, kinds and the `chalkos-router`
   program
-- the configuration that chalknos generates for the components it runs, such as FRRouting, the
+- the configuration that chalkos-router generates for the components it runs, such as FRRouting, the
   firewall or the resolver
 
 A vulnerability in chalkos belongs to chalkos's policy, and one in an upstream component, such as
 the Linux kernel, FRRouting, a nixpkgs package or a Go module, to its upstream project: report it
-there too. chalknos ships the fix in a release once chalkos, nixpkgs or the module has it. How
-chalknos configures or exposes an upstream component is in scope.
+there too. chalkos-router ships the fix in a release once chalkos, nixpkgs or the module has it. How
+chalkos-router configures or exposes an upstream component is in scope.

@@ -13,7 +13,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	"github.com/chalkos-dev/chalknos/pkg/kernel"
+	"github.com/chalkos-dev/chalkos-router/pkg/kernel"
 	hookv1 "github.com/chalkos-dev/chalkos/pkg/api/hook/v1"
 	"github.com/chalkos-dev/chalkos/pkg/hook"
 	"github.com/chalkos-dev/chalkos/pkg/hook/display"
@@ -169,7 +169,7 @@ func upRouter(t *testing.T) (*Hooks, *tooltest.Runner, string) {
 	neighbors := `{"default": {"vrfId": 0, "vrfName": "default", "eth1": {"peerGroup": "peer-fabric", "bgpState": "Established", "bgpTimerUpMsec": 1000,
 		"addressFamilyInfo": {"ipv6Unicast": {"acceptedPrefixCounter": 3, "sentPrefixCounter": 1}}}}}`
 	run := &tooltest.Runner{Rules: []tooltest.Rule{{Prefix: "/frr/vtysh -c show bgp vrf all neighbors json", Out: neighbors}}}
-	marker := filepath.Join(t.TempDir(), "chalknos", "bgp-shutdown")
+	marker := filepath.Join(t.TempDir(), "router", "bgp-shutdown")
 	return New(Options{Run: run, Vtysh: "/frr/vtysh", Systemctl: "/bin/systemctl", Marker: marker}), run, marker
 }
 

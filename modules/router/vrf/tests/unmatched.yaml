@@ -1,5 +1,5 @@
 # A VRF of an interface that no Network document names, which the renderers refuse.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
@@ -11,7 +11,7 @@ metadata: {name: 10-mgmt}
 spec:
   match: {name: eth0}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: tenant}
 spec: {table: 100, interfaces: [eth9]}

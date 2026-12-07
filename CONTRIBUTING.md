@@ -1,8 +1,9 @@
-# Contributing to chalknos
+# Contributing to chalkos-router
 
-chalknos takes changes as pull requests against `main`. It follows chalkos's conventions, which
-[chalkos's contributing guide](https://github.com/chalkos-dev/chalkos/blob/main/CONTRIBUTING.md)
-and its [Contribute](https://chalkos.dev/contribute/) pages describe in more detail.
+chalkos-router takes changes as pull requests against `main`. It follows chalkos's conventions,
+which [chalkos's contributing
+guide](https://github.com/chalkos-dev/chalkos/blob/main/CONTRIBUTING.md) and its
+[Contribute](https://chalkos.dev/contribute/) pages describe in more detail.
 
 ## Set up
 
@@ -10,8 +11,8 @@ You need an x86-64 Linux machine with Nix and flakes enabled, and `/dev/kvm` for
 boot virtual machines. The development shell has every other tool:
 
 ```sh
-git clone https://github.com/chalkos-dev/chalknos
-cd chalknos
+git clone https://github.com/chalkos-dev/chalkos-router
+cd chalkos-router
 nix develop
 ```
 
@@ -58,10 +59,10 @@ Every change reaches `main` through a pull request, which a squash merge puts on
 commit, with the template's checklist filled in. The pull request's title becomes that commit's
 subject, and release-please writes the changelog from it, so the title is a Conventional Commit
 too. CI checks the title and every commit's sign-off and runs `nix flake check` on every pull
-request. chalknos has no end-to-end tiers behind labels yet, so a pull request needs no `e2e`
+request. chalkos-router has no end-to-end tiers behind labels yet, so a pull request needs no `e2e`
 label.
 
 ## Licence
 
-chalknos is licensed under the [Apache License 2.0](LICENSE). A contribution is licensed under
+chalkos-router is licensed under the [Apache License 2.0](LICENSE). A contribution is licensed under
 the same terms.

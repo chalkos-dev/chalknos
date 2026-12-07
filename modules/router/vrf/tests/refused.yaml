@@ -1,6 +1,6 @@
 # A VRF of the kernel's main table, an empty zone, and a VRF that a Network's [Match] does not
 # reach.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
@@ -12,12 +12,12 @@ metadata: {name: 10-mgmt}
 spec:
   match: {name: eth0}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: main}
 spec: {table: 254}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: empty}
 spec: {}

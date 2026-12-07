@@ -5,10 +5,10 @@ description: "Group a router's interfaces into zones, write firewall policies be
 
 # Filter and translate traffic
 
-This page shows how to filter what a router forwards and accepts, and how to translate addresses.
-A router without firewall documents forwards everything and accepts the node API and the traffic
-chalknos protects. [The router's firewall](../how-it-works/firewall.md) explains the chains these
-documents add to.
+This page shows how to filter what a router forwards and accepts, and how to translate addresses. A
+router without firewall documents forwards everything and accepts the node API and the traffic
+chalkos-router protects. [The router's firewall](../how-it-works/firewall.md) explains the chains
+these documents add to.
 
 ## Before you begin
 
@@ -20,12 +20,12 @@ LAN on `eth1` and the VLAN interfaces `vlan*`, and its node API on `eth1`.
 A zone names the interfaces whose traffic the policies treat alike:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: wan}
 spec: {interfaces: [eth0]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: lan}
 spec: {interfaces: [eth1, "vlan*"]}
@@ -42,7 +42,7 @@ On a router with [VRFs](vrfs.md), a zone can hold a whole VRF in `vrfs`. The lin
 VRF later belong to the zone too:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: tenant}
 spec: {vrfs: [tenant]}
@@ -66,7 +66,7 @@ zones, the router forwards only what a policy accepts. It drops traffic between
 zones without a policy, and from or to an interface in no zone. Let the LAN reach the WAN:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: lan-wan}
 spec: {from: lan, to: wan, default: accept}
@@ -79,7 +79,7 @@ The policy also stops the router forwarding between `eth1` and the VLANs, which 
 `lan`. Let them reach each other with a policy from the zone to itself:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: lan-lan}
 spec: {from: lan, to: lan, default: accept}
@@ -92,7 +92,7 @@ order, and the first that matches decides. `default` takes the rest, and is `dro
 policy says otherwise:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: wan-local}
 spec:
@@ -102,7 +102,7 @@ spec:
     - {protocol: tcp, destinationPorts: [8080], source: {set: monitoring}, action: accept}
     - {protocol: tcp, destinationPorts: ["8443-8444"], source: {cidrs: [198.51.100.0/24, "2001:db8:3::/48"]}, action: accept}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: AddressSet
 metadata: {name: monitoring}
 spec: {family: ipv6, prefixes: ["2001:db8:2::/64"]}
@@ -124,7 +124,7 @@ firewall adds before the policies, and so does DHCP on a relay's links, as
 of the WAN, and forward the WAN's port 8443 to a server on the LAN:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: NATRule
 metadata: {name: masquerade}
 spec:
@@ -132,7 +132,7 @@ spec:
   out: {zone: wan}
   match: {source: [192.0.2.0/24]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: NATRule
 metadata: {name: web}
 spec:
@@ -175,7 +175,7 @@ reads `nft refused /run/chalkos/outputs/router-nftables/ruleset.nft; loading the
 which forwards nothing`:
 
 ```sh
-chalkctl logs r1 --unit=chalknos-firewall.service
+chalkctl logs r1 --unit=router-firewall.service
 ```
 
 The next delivery that changes the firewall documents loads the rendered ruleset again.

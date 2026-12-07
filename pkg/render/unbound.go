@@ -8,9 +8,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
-	"github.com/chalkos-dev/chalknos/pkg/dns"
-	"github.com/chalkos-dev/chalknos/pkg/services"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/dns"
+	"github.com/chalkos-dev/chalkos-router/pkg/services"
 	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
 	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )
@@ -78,7 +78,7 @@ func unboundConfig(name string, r derive.ResolverSpec, vrf, trustAnchor, zoneFil
 	if vrf != derive.DefaultVRF {
 		from = "the Resolver of VRF " + vrf
 	}
-	b.WriteString("# Unbound's config, rendered by chalknos render unbound from " + from + ".\n" +
+	b.WriteString("# Unbound's config, rendered by chalkos-router render unbound from " + from + ".\n" +
 		"# unbound-control reload_keep_cache applies it.\n" +
 		"server:\n" +
 		"  username: \"\"\n" +

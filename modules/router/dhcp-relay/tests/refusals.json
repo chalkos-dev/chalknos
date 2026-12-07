@@ -2,7 +2,7 @@
   "about": "Per case a DHCPRelay document that the DHCPRelay rules refuse.",
   "base": [
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "Router",
       "metadata": {
         "name": "router"
@@ -49,7 +49,7 @@
     "link-local-server": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "DHCPRelay",
           "metadata": {
             "name": "office"
@@ -76,7 +76,7 @@
     "multicast-server": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "DHCPRelay",
           "metadata": {
             "name": "office"

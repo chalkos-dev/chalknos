@@ -10,7 +10,7 @@ let
   vtysh = description: show: parameters: {
     inherit description parameters;
     command = [
-      "${config.chalknos.frr.package}/bin/vtysh"
+      "${config.chalkos.router.frr.package}/bin/vtysh"
       "-c"
       show
     ];
@@ -28,7 +28,7 @@ let
   };
 in
 {
-  config = lib.mkIf config.chalknos.frr.enable {
+  config = lib.mkIf config.chalkos.router.frr.enable {
     chalkos.diagnostics = {
       bgp-summary =
         vtysh "One VRF's BGP sessions of each address family, as show bgp summary prints them."

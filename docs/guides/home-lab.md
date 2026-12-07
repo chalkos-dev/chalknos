@@ -1,12 +1,12 @@
 ---
 title: "Build a home lab router"
-description: "Run a chalknos router on an amd64 machine between a home network and an IPv6 fabric, with NAT64, DNS64, a time server, BGP from the fabric's machines and a WireGuard tunnel for the workstation"
+description: "Run a chalkos-router router on an amd64 machine between a home network and an IPv6 fabric, with NAT64, DNS64, a time server, BGP from the fabric's machines and a WireGuard tunnel for the workstation"
 ---
 
 # Build a home lab router
 
 This tutorial installs the router of the
-[home lab example](https://github.com/chalkos-dev/chalknos/tree/main/examples/homelab) on an
+[home lab example](https://github.com/chalkos-dev/chalkos-router/tree/main/examples/homelab) on an
 amd64 machine with two Ethernet ports. One port sits on your home network; the other sits on a
 switch with the lab's machines, an IPv6 fabric that the router gives addresses, a resolver with
 DNS64, a time server and a NAT64 to the IPv4 internet. The machines on the fabric may announce
@@ -71,8 +71,8 @@ Copy the example into a repository of your own, and put it under git, because Ni
 from the files git tracks:
 
 ```sh
-git clone https://github.com/chalkos-dev/chalknos
-cp -r chalknos/examples/homelab homelab
+git clone https://github.com/chalkos-dev/chalkos-router
+cp -r chalkos-router/examples/homelab homelab
 cd homelab
 git init && git add .
 ```
@@ -81,7 +81,7 @@ Run every later command in `homelab`. The example's files explain themselves in 
 
 | File | Holds |
 | --- | --- |
-| `flake.nix` | Builds `router-metal` and the installer, with the chalkos that chalknos pins. |
+| `flake.nix` | Builds `router-metal` and the installer, with the chalkos that chalkos-router pins. |
 | `chalkos.yaml` | The fleet documents: the cluster `edge` with the router, its address, image and files, and the secrets file. |
 | `router/router.yaml` | The router's ports, disk, firewall, resolver, time server, BGP and WireGuard. |
 | `router/nat64.yaml` | The NAT64, the fabric's way to the IPv4 internet. A lab without internet access leaves it out. |
@@ -89,8 +89,8 @@ Run every later command in `homelab`. The example's files explain themselves in 
 
 ### Get the tools
 
-The flake's shell holds chalkctl and chalkbuild of the chalkos that chalknos pins, and wg. Lock
-the flake and enter the shell:
+The flake's shell holds chalkctl and chalkbuild of the chalkos that chalkos-router pins, and wg.
+Lock the flake and enter the shell:
 
 ```sh
 nix flake lock
@@ -386,5 +386,5 @@ network. After a delivery to the router, the tunnel works again once the worksta
 
 - [Status and logs](https://chalkos.dev/operate/status-and-logs/) reads the rest of
   `chalkctl status`.
-- [chalknos](../index.md) lists the router's features and their pages.
+- [chalkos-router](../index.md) lists the router's features and their pages.
 - [Run WireGuard](../configure/wireguard.md) adds more peers to the tunnel.

@@ -29,7 +29,7 @@ let
 in
 {
   Router = {
-    group = "nos.chalkos.dev";
+    group = "router.chalkos.dev";
     version = "v1alpha1";
     description = "How the router forwards: the families it forwards, its reverse-path filter, how it spreads flows over equal-cost routes, its connection table and the interfaces that reach its node API.";
     spec = {

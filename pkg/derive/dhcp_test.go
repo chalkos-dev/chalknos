@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive/derivetest"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive/derivetest"
 )
 
 // relayDoc is a DHCPRelay document of the links and servers given in JSON.

@@ -1,5 +1,5 @@
 // Package vrf removes the VRFs and WireGuard devices that no networkd unit declares, which
-// networkd itself keeps: chalknos vrf prune runs it in chalknos-vrf.service before networkd
+// networkd itself keeps: chalkos-router vrf prune runs it in router-vrf.service before networkd
 // reloads.
 package vrf
 
@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/chalkos-dev/chalknos/pkg/kernel"
+	"github.com/chalkos-dev/chalkos-router/pkg/kernel"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
 
@@ -124,7 +124,7 @@ func Prune(ctx context.Context, run tool.Runner, links func() ([]kernel.Link, er
 		}
 	}
 	for _, name := range failed {
-		fmt.Fprintf(stderr, "chalknos vrf prune: failed to remove the device %s\n", name)
+		fmt.Fprintf(stderr, "chalkos-router vrf prune: failed to remove the device %s\n", name)
 	}
 	if len(failed) > 0 {
 		return ErrPrune

@@ -1,5 +1,5 @@
-# chalknos's programs, built with the Go toolchain of the pinned chalkos, which names the Go
-# release of chalkos's go.mod: `chalknos`, which renders the outputs. Its Go tests run in the
+# chalkos-router's programs, built with the Go toolchain of the pinned chalkos, which names the Go
+# release of chalkos's go.mod: `chalkos-router`, which renders the outputs. Its Go tests run in the
 # check go-test, which builds the same source.
 {
   lib,
@@ -7,7 +7,7 @@
   chalkos,
 }:
 (buildGoModule.override { inherit (chalkos) go; }) {
-  pname = "chalknos";
+  pname = "chalkos-router";
   version = import ../../version.nix;
   src = lib.fileset.toSource {
     root = ../..;
@@ -22,10 +22,10 @@
       ../../test/e2e
     ];
   };
-  vendorHash = "sha256-lu2GhJAD/fywugRWlS2WLEHmlrI0XeAEuJbGLGSpFuk=";
-  subPackages = [ "cmd/chalknos" ];
+  vendorHash = "sha256-J8tvK/T1T/FKgbm0JD5aohKm3cKXMmymEbKB81fxQCw=";
+  subPackages = [ "cmd/chalkos-router" ];
   doCheck = false;
   env.CGO_ENABLED = 0;
   ldflags = [ "-s" ];
-  meta.mainProgram = "chalknos";
+  meta.mainProgram = "chalkos-router";
 }

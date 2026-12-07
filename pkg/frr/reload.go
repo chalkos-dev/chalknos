@@ -67,7 +67,7 @@ func Reload(ctx context.Context, r tool.Runner, vtysh, dir string, target *Confi
 // apply runs the plan's script with vtysh -f, which reads the file once per daemon, so it is a
 // file in dir, readable by its owner alone as it holds the passwords, rather than a pipe.
 func apply(ctx context.Context, r tool.Runner, vtysh, dir string, plan Plan) error {
-	f, err := os.CreateTemp(dir, "chalknos-frr-reload-*.conf")
+	f, err := os.CreateTemp(dir, "chalkos-router-frr-reload-*.conf")
 	if err != nil {
 		return err
 	}

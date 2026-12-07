@@ -6,31 +6,31 @@
 # the 192.0.2.0/24 it announces too, and its resolver answers the fabric with DNS64. Its WireGuard
 # wg0 takes a laptop as a peer, with a preshared key, and dials an office whose network it routes
 # through the tunnel.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
   conntrackMax: 262144
   management: {interfaces: [eth0]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: wan}
 spec: {interfaces: [eth0]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: fabric}
 spec: {interfaces: [eth1, eth2]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: AddressSet
 metadata: {name: office}
 spec:
   family: ipv6
   prefixes: ["2001:db8:1::/48", "2001:db8:1:2::/64"]
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: wan-local}
 spec:
@@ -41,17 +41,17 @@ spec:
     - {protocol: udp, sourcePorts: [123], destinationPorts: ["1024-65535"], action: accept}
     - {source: {cidrs: [192.0.2.0/24, "2001:db8:ffff::/48"]}, action: reject}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: fabric-wan}
 spec: {from: fabric, to: wan, default: accept}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: NATRule
 metadata: {name: wan}
 spec: {type: masquerade, out: {zone: wan}}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: NATRule
 metadata: {name: web}
 spec:
@@ -74,7 +74,7 @@ spec:
   match: {name: [eth1, eth2]}
   network: {ipv6AcceptRA: false}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: bgp}
 spec:
@@ -86,7 +86,7 @@ spec:
     - {prefix: "64:ff9b::/96", policy: nat64}
     - {prefix: 192.0.2.0/24}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: fabric}
 spec:
@@ -99,14 +99,14 @@ spec:
   families:
     ipv6: {defaultOriginate: true, defaultOriginateWhen: wan-default, import: from-fabric, export: to-fabric}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: wan-default}
 spec:
   family: ipv6
   entries: [{prefix: "::/0"}]
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: transit}
 spec:
@@ -115,7 +115,7 @@ spec:
   families:
     ipv4: {import: from-transit, export: to-transit, maxPrefix: 1000}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: from-fabric}
 spec:
@@ -123,7 +123,7 @@ spec:
     - {match: {prefixList: fabric}, then: {action: accept}}
   default: reject
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: to-fabric}
 spec:
@@ -131,7 +131,7 @@ spec:
     - {match: {prefixList: edge-originated}, then: {action: accept}}
   default: reject
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: from-transit}
 spec:
@@ -141,28 +141,28 @@ spec:
       then: {action: accept, localPref: 200, removeCommunities: ["65001:100"]}
     - then: {action: accept, addCommunities: ["64512:100", "64512:100:1"]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: nat64}
 spec:
   terms:
     - then: {action: accept, addCommunities: ["64512:64"]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: to-transit}
 spec:
   terms:
     - {match: {prefixList: transit-out}, then: {action: accept, med: 50, prepend: 2}}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: fabric}
 spec:
   family: ipv6
   entries: [{prefix: "2001:db8::/32", le: 128}]
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: edge-originated}
 spec:
@@ -172,14 +172,14 @@ spec:
     - {prefix: "64:ff9b::/96"}
     - {prefix: "::/0", action: deny}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: transit-out}
 spec:
   family: ipv4
   entries: [{prefix: 192.0.2.0/24, ge: 25, le: 32}, {prefix: 192.0.2.0/24}]
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: CommunityList
 metadata: {name: blackhole}
 spec: {communities: ["65001:666"]}
@@ -190,13 +190,13 @@ metadata: {name: bgp}
 spec:
   data: {fabric: example-password}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: NAT64
 metadata: {name: edge}
 spec:
   pool4: [{prefix: 192.0.2.252/30}]
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Resolver
 metadata: {name: resolver}
 spec:
@@ -204,14 +204,14 @@ spec:
   allow: ["2001:db8::/32"]
   dns64: {prefix: "64:ff9b::/96"}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: WireGuard
 metadata: {name: wg0}
 spec:
   addresses: ["2001:db8:f0::1/64"]
   privateKey: {secretRef: {name: wireguard, key: private}}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: WireGuardPeer
 metadata: {name: laptop}
 spec:
@@ -220,7 +220,7 @@ spec:
   allowedIPs: ["2001:db8:f0::2/128"]
   presharedKey: {secretRef: {name: wireguard, key: laptop}}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: WireGuardPeer
 metadata: {name: office}
 spec:

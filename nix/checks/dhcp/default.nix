@@ -1,40 +1,40 @@
 # The VM check dhcp: Kea's DHCPv4 and DHCPv6 servers on the configs the dhcp and dhcp6 examples
 # render (modules/router/tests), those of the default VRF and those of the VRFs guest and access,
 # with their sockets bound to their VRF's device as their units bind them, behind the dhcp6
-# example's firewall. Clients run in network namespaces: busybox's udhcpc on lan0 and on vlan20,
-# in guest, and dhcpcd on lan0 and, as a home router, on cust0, in access. The clients get their
-# pools' addresses, reservations, options and boot files; the home router's delegated prefix is
-# recorded by chalknos-dhcp6-pd and routed in access's table by chalknos dhcp6 routes, and its
-# release removes both; chalknos diag dhcp-leases lists the leases of every VRF, which a restart of
-# the servers keeps; and the firewall without DHCPv6's opening answers no DHCPv6 client.
+# example's firewall. Clients run in network namespaces: busybox's udhcpc on lan0 and on vlan20, in
+# guest, and dhcpcd on lan0 and, as a home router, on cust0, in access. The clients get their pools'
+# addresses, reservations, options and boot files; the home router's delegated prefix is recorded by
+# chalkos-router-dhcp6-pd and routed in access's table by chalkos-router dhcp6 routes, and its
+# release removes both; chalkos-router diag dhcp-leases lists the leases of every VRF, which a
+# restart of the servers keeps; and the firewall without DHCPv6's opening answers no DHCPv6 client.
 #
 # Then the dhcp-relay example's dnsmasq relays, of the default VRF and of the VRF guest, bound as
 # their units bind them, relay a client's DHCPv4 and DHCPv6 requests on lan0 and another client's
 # DHCPv4 requests on vlan20 to central Kea servers in a namespace of their own, whichever relay
-# starts first, behind the example's firewall; behind the firewall of the none example, which
-# opens no relay's ports, the clients get nothing.
+# starts first, behind the example's firewall; behind the firewall of the none example, which opens
+# no relay's ports, the clients get nothing.
 {
   pkgs,
   lib,
 }:
 let
   kea = pkgs.callPackage ../../packages/kea.nix { };
-  chalknos = pkgs.callPackage ../../packages/chalknos.nix { };
+  chalkos-router = pkgs.callPackage ../../packages/chalkos-router.nix { };
   tests = ../../../modules/router/tests;
-  # The hook as the image links it: chalknos under the name it runs the hook by.
-  pdHook = pkgs.runCommand "chalknos-dhcp6-pd" { } ''
+  # The hook as the image links it: chalkos-router under the name it runs the hook by.
+  pdHook = pkgs.runCommand "chalkos-router-dhcp6-pd" { } ''
     mkdir -p $out/bin
-    ln -s ${lib.getExe chalknos} $out/bin/chalknos-dhcp6-pd
+    ln -s ${lib.getExe chalkos-router} $out/bin/chalkos-router-dhcp6-pd
   '';
   # The configs' directory, as the output kea's.
   dir = "/run/kea-test";
-  records = "/var/lib/chalknos-dhcp6-pd/records";
+  records = "/var/lib/router-dhcp6-pd/records";
   # The dhcp6 example's configs with the hook of this check in place of the golden files', whose
   # store path has its hash written as e's.
   kea6Configs = pkgs.runCommand "kea-dhcp6" { nativeBuildInputs = [ pkgs.jq ]; } ''
     mkdir $out
     for f in ${tests}/dhcp6/kea/*.json; do
-      jq --arg hook ${pdHook}/bin/chalknos-dhcp6-pd \
+      jq --arg hook ${pdHook}/bin/chalkos-router-dhcp6-pd \
         '(.Dhcp6["hooks-libraries"][] | select(.library == "libdhcp_run_script.so") | .parameters.name) = $hook' \
         "$f" >$out/$(basename "$f")
     done
@@ -104,10 +104,10 @@ let
   hookPath = "-E KEA_HOOK_SCRIPTS_PATH=${pdHook}/bin";
 in
 pkgs.testers.runNixOSTest {
-  name = "chalknos-dhcp";
+  name = "chalkos-router-dhcp";
   nodes.machine = {
     environment.systemPackages = [
-      chalknos
+      chalkos-router
       pkgs.dhcpcd
       pkgs.nftables
     ];
@@ -203,11 +203,11 @@ pkgs.testers.runNixOSTest {
         machine.wait_until_succeeds(f"test -e {record}", timeout=30)
         cpe = machine.succeed(ns("cpe", "ip -6 -o addr show dev eth0 scope link | awk '{print $4}' | cut -d/ -f1")).strip()
         got(machine.succeed(f"cut -d' ' -f1 {record}").strip(), cpe, "the record's next hop")
-        machine.succeed("chalknos dhcp6 routes ${dir}")
+        machine.succeed("chalkos-router dhcp6 routes ${dir}")
         machine.succeed(f"ip -6 route show table 500 proto 65 | grep -q '^2001:db8:100::/56 via {cpe} dev cust0 '")
         machine.succeed(ns("cpe", "dhcpcd -6 -k eth0"))
         machine.wait_until_succeeds(f"test ! -e {record}", timeout=30)
-        machine.succeed("chalknos dhcp6 routes ${dir}")
+        machine.succeed("chalkos-router dhcp6 routes ${dir}")
         got(machine.succeed("ip -6 route show table 500 proto 65").strip(), "", "the routes after the release")
 
     printer4 = "default\toffice\t192.0.2.10\t52:54:00:12:34:56\tprinter"
@@ -215,14 +215,14 @@ pkgs.testers.runNixOSTest {
     printer6 = "default\toffice6\t2001:db8:1::10\t52:54:00:12:34:56\tprinter"
 
     def listed(args):
-        return machine.succeed(f"chalknos diag dhcp-leases {args} | tail -n +2 | cut -f 1-5").strip()
+        return machine.succeed(f"chalkos-router diag dhcp-leases {args} | tail -n +2 | cut -f 1-5").strip()
 
     def leases_listed(when):
         got(listed("--subnet=office --mac=52:54:00:12:34:56"), printer4, f"the printer's DHCPv4 lease {when}")
         got(listed("--subnet=guests"), guest4, f"the guest's DHCPv4 lease {when}")
         got(listed("--subnet=office6"), printer6, f"the printer's DHCPv6 lease {when}")
 
-    with subtest("chalknos diag dhcp-leases lists every VRF's leases, which a restart keeps"):
+    with subtest("chalkos-router diag dhcp-leases lists every VRF's leases, which a restart keeps"):
         leases_listed("")
         machine.succeed("systemctl stop kea-dhcp4 kea-dhcp4-guest kea-dhcp6 kea-dhcp6-access")
         start_all_kea()
