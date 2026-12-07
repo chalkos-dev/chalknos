@@ -256,7 +256,15 @@
                   "state",
                   "vrf"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-chalkos-order": [
+                  "node",
+                  "vrf",
+                  "name",
+                  "neighbor",
+                  "state",
+                  "established"
+                ]
               },
               "type": [
                 "array",
@@ -272,7 +280,12 @@
             "peers",
             "shutdown"
           ],
-          "type": "object"
+          "type": "object",
+          "x-chalkos-order": [
+            "bgp",
+            "shutdown",
+            "peers"
+          ]
         },
         "name": "facts",
         "timeout": "30s"
@@ -445,7 +458,13 @@
             "source",
             "table"
           ],
-          "type": "object"
+          "type": "object",
+          "x-chalkos-order": [
+            "source",
+            "prefix",
+            "protocol",
+            "table"
+          ]
         },
         "effect": "EFFECT_READ",
         "facts": {
@@ -669,13 +688,22 @@
                       "columns",
                       "rows"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-chalkos-order": [
+                      "columns",
+                      "rows"
+                    ]
                   }
                 },
                 "required": [
                   "line"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-chalkos-order": [
+                  "line",
+                  "table",
+                  "problem"
+                ]
               },
               "type": [
                 "array",
