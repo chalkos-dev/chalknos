@@ -2,7 +2,7 @@
   description = "A chalknos router and a client on its LAN that chalklab runs on this machine";
 
   # chalknos pins the chalkos whose tools and lib build and run the lab.
-  inputs.chalknos.url = "github:chalkos-dev/chalknos/v0.4.0"; # x-release-please-version
+  inputs.chalknos.url = "github:chalkos-dev/chalknos/v0.5.0"; # x-release-please-version
 
   outputs =
     { self, chalknos, ... }:
