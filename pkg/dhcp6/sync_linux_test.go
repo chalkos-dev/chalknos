@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/chalkos-dev/chalknos/pkg/kernel"
+	"github.com/chalkos-dev/chalkos-router/pkg/kernel"
 	"github.com/chalkos-dev/chalkos/pkg/tool/tooltest"
 )
 

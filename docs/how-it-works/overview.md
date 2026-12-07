@@ -5,32 +5,33 @@ description: "What the router flavor adds to a chalkos node: its kinds, outputs,
 
 # How a router works
 
-chalknos is the router flavor of chalkos. Its NixOS modules, `chalknos.nixosModules.router`, go
-into an image's modules like any other module and set the image's flavor to `router`. A node of
-such an image forwards IPv4 and IPv6 packets between its interfaces and accepts the kinds of
-`nos.chalkos.dev/v1alpha1`. Its interfaces, addresses and static routes stay networkd's
-`Network` and `NetDev` documents, as on every chalkos node.
+chalkos-router is the router flavor of chalkos. Its NixOS modules,
+`chalkos-router.nixosModules.router`, go into an image's modules like any other module and set the
+image's flavor to `router`. A node of such an image forwards IPv4 and IPv6 packets between its
+interfaces and accepts the kinds of `router.chalkos.dev/v1alpha1`. Its interfaces, addresses and
+static routes stay networkd's `Network` and `NetDev` documents, as on every chalkos node.
 
-chalknos builds on chalkos's extension points alone: kinds, outputs, effects, units, hooks and
-diagnostics. chalkd runs no router code. Every router program belongs to chalknos and runs as a
-renderer, a systemd unit or a hook.
+chalkos-router builds on chalkos's extension points alone: kinds, outputs, effects, units, hooks and
+diagnostics. chalkd runs no router code. Every router program belongs to chalkos-router and runs as
+a renderer, a systemd unit or a hook.
 
 ## The flavor adds kinds, outputs and units
 
-| Part | What chalknos adds |
+| Part | What chalkos-router adds |
 | --- | --- |
 | Kinds | `Router`, `FirewallZone`, `FirewallPolicy`, `AddressSet`, `NATRule`, `VRF`, `PolicyRoute` and `NextHop`, always; `BGP`, `BGPPeer`, `PrefixList`, `CommunityList` and `RoutingPolicy` with BGP; `NAT64`; `Resolver`; `DHCPSubnet`; `DHCPRelay`; `TimeServer`; `WireGuard` and `WireGuardPeer`. |
-| Outputs | `router-sysctl`, the kernel settings of the `Router`; `router-nftables`, the firewall; `networkd`, chalkos's own output, whose renderer chalknos replaces to add the units of VRFs, NAT64 links, WireGuard interfaces and policy routes; `frr`, FRR's config; `jool`, Jool's NAT64 instances; `unbound`, Unbound's config per VRF; `kea`, Kea's DHCP servers per VRF; `dhcp-relay`, dnsmasq's DHCP relays per VRF; `chrony-server`, chrony's server lines. Each renders with `chalknos render <output>`. |
-| Effects | `router-sysctl` restarts `systemd-sysctl.service`; `router-nftables` reloads `chalknos-firewall.service`; `vrf` reloads `chalknos-vrf.service` before networkd reloads; `frr` reloads `frr.service`; `jool` reloads `chalknos-nat64.service`; `unbound` and `unbound-start` reload or start `unbound.service`; `resolvers` reloads `chalknos-resolvers.service`; `dhcp` reloads `chalknos-dhcp.service`; `dhcp-relay` reloads `chalknos-dhcp-relays.service`; `chrony-server` restarts `chronyd.service`. |
-| Units | `chalknos-firewall` loads the ruleset; `chalknos-vrf` removes VRF and WireGuard devices that no unit declares; FRR's daemons run from `nixosModules.frr`; `chalknos-nat64` runs the NAT64 instances; `chalknos-resolvers` runs `unbound@<vrf>` per VRF; `chalknos-dhcp` runs `kea-dhcp4` and `kea-dhcp6` per VRF, and `chalknos-dhcp6-routes` routes delegated prefixes; `chalknos-dhcp-relays` runs `dnsmasq-relay` per VRF. |
-| Hooks | `chalknos-hooks` answers `facts`, `status` (the router's section of `chalkctl status`), `routes` (`chalkctl router routes`), `routing`, `peer-carries`, `bgp-shutdown` and `bgp-restore`, which hold BGP around a reboot. |
+| Outputs | `router-sysctl`, the kernel settings of the `Router`; `router-nftables`, the firewall; `networkd`, chalkos's own output, whose renderer chalkos-router replaces to add the units of VRFs, NAT64 links, WireGuard interfaces and policy routes; `frr`, FRR's config; `jool`, Jool's NAT64 instances; `unbound`, Unbound's config per VRF; `kea`, Kea's DHCP servers per VRF; `dhcp-relay`, dnsmasq's DHCP relays per VRF; `chrony-server`, chrony's server lines. Each renders with `chalkos-router render <output>`. |
+| Effects | `router-sysctl` restarts `systemd-sysctl.service`; `router-nftables` reloads `router-firewall.service`; `vrf` reloads `router-vrf.service` before networkd reloads; `frr` reloads `frr.service`; `jool` reloads `router-nat64.service`; `unbound` and `unbound-start` reload or start `unbound.service`; `resolvers` reloads `router-resolvers.service`; `dhcp` reloads `router-dhcp.service`; `dhcp-relay` reloads `router-dhcp-relays.service`; `chrony-server` restarts `chronyd.service`. |
+| Units | `router-firewall` loads the ruleset; `router-vrf` removes VRF and WireGuard devices that no unit declares; FRR's daemons run from `nixosModules.frr`; `router-nat64` runs the NAT64 instances; `router-resolvers` runs `unbound@<vrf>` per VRF; `router-dhcp` runs `kea-dhcp4` and `kea-dhcp6` per VRF, and `router-dhcp6-routes` routes delegated prefixes; `router-dhcp-relays` runs `dnsmasq-relay` per VRF. |
+| Hooks | `chalkos-router-hooks` answers `facts`, `status` (the router's section of `chalkctl status`), `routes` (`chalkctl router routes`), `routing`, `peer-carries`, `bgp-shutdown` and `bgp-restore`, which hold BGP around a reboot. |
 | Diagnostics | `traceroute`, beside chalkos's own; `bgp-summary`, `bgp-neighbor`, `bgp-route` and `bfd-peers` with BGP; `nat64-sessions`; `dhcp-leases`; `ntp-clients`; `wireguard`. |
 
 Every feature except the firewall, VRFs and policy routing has an image option that is on by
-default: `chalknos.bgp.enable`, `chalknos.nat64.enable`, `chalknos.resolver.enable`,
-`chalknos.dhcp.enable`, `chalknos.dhcpRelay.enable`, `chalknos.ntp.enable` and `chalknos.wireguard.enable`. An image that sets
-one to `false` carries none of that feature's packages, kinds, outputs, effects, units or
-diagnostics, and refuses documents of its kinds:
+default: `chalkos.router.bgp.enable`, `chalkos.router.nat64.enable`,
+`chalkos.router.resolver.enable`, `chalkos.router.dhcp.enable`, `chalkos.router.dhcpRelay.enable`,
+`chalkos.router.ntp.enable` and `chalkos.router.wireguard.enable`. An image that sets one to `false`
+carries none of that feature's packages, kinds, outputs, effects, units or diagnostics, and refuses
+documents of its kinds:
 
 ```nix
 images = [
@@ -38,8 +39,8 @@ images = [
     name = "router-kvm";
     platform = "kvm";
     modules = [
-      chalknos.nixosModules.router
-      { chalknos.dhcp.enable = false; }
+      chalkos-router.nixosModules.router
+      { chalkos.router.dhcp.enable = false; }
     ];
   }
 ];
@@ -69,7 +70,7 @@ their addresses, protocol and ports, and answers the node API on every interface
 a LAN router:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
@@ -78,10 +79,10 @@ spec:
   management: {interfaces: [lan0]}
 ```
 
-The output `router-sysctl` renders its kernel part into `/run/sysctl.d/90-chalknos-router.conf`:
+The output `router-sysctl` renders its kernel part into `/run/sysctl.d/90-router.conf`:
 
 ```text
-# The kernel settings of the node's Router, rendered by chalknos render router-sysctl.
+# The kernel settings of the node's Router, rendered by chalkos-router render router-sysctl.
 net.ipv4.ip_forward = 1
 net.ipv6.conf.all.forwarding = 1
 net.ipv4.fib_multipath_hash_policy = 0
@@ -108,22 +109,22 @@ follow in this order:
 ```mermaid
 flowchart LR
     config["chalkos-config renders the outputs"] --> sysctl["systemd-sysctl applies router-sysctl"]
-    config --> firewall["chalknos-firewall loads router-nftables"]
+    config --> firewall["router-firewall loads router-nftables"]
     firewall --> networkd["networkd configures the interfaces"]
-    config --> vrf["chalknos-vrf removes stale VRF and WireGuard devices"]
+    config --> vrf["router-vrf removes stale VRF and WireGuard devices"]
     vrf --> networkd
-    networkd --> nat64["chalknos-nat64 runs the NAT64s"]
+    networkd --> nat64["router-nat64 runs the NAT64s"]
     firewall --> nat64
     nat64 --> frr["FRR fills in the passwords and starts"]
     networkd --> frr
-    nat64 --> resolvers["unbound and chalknos-resolvers"]
-    networkd --> dhcp["chalknos-dhcp runs the DHCP servers"]
+    nat64 --> resolvers["unbound and router-resolvers"]
+    networkd --> dhcp["router-dhcp runs the DHCP servers"]
 ```
 
-`chalknos-firewall.service` runs `chalknos firewall load` with the rendered ruleset. When the node
-has none, as in maintenance mode, or nft refuses it, the unit loads the fallback ruleset that the
-image carries. The fallback accepts chalkd's port on every interface and forwards nothing. After a
-refused ruleset the unit fails, and the next delivery that changes the ruleset restarts it.
+`router-firewall.service` runs `chalkos-router firewall load` with the rendered ruleset. When the
+node has none, as in maintenance mode, or nft refuses it, the unit loads the fallback ruleset that
+the image carries. The fallback accepts chalkd's port on every interface and forwards nothing. After
+a refused ruleset the unit fails, and the next delivery that changes the ruleset restarts it.
 
 ## A delivery reloads the firewall first
 
@@ -132,7 +133,7 @@ A delivery renders and checks the outputs before it changes anything. The check 
 so the kernel refuses a ruleset it would not load before the node stores the config.
 
 chalkd then takes the effects in their order. The firewall reloads first, in one nftables
-transaction that replaces the table `inet chalknos` and leaves every other table alone.
+transaction that replaces the table `inet router` and leaves every other table alone.
 networkd, NAT64, FRR, the resolvers and the DHCP servers follow, so a new peer's port is open
 before FRR reloads and a NAT64 prefix's route exists before FRR announces it.
 
@@ -167,5 +168,5 @@ deadline unless chalkctl confirms it over a new connection, which the new rulese
 
 - [The router's firewall](firewall.md): the table, its chains and what each default does.
 - [Set up a router](../configure/set-up.md): the first config of a router.
-- [Extension API](https://chalkos.dev/reference/extension-api/): the chalkos options chalknos
+- [Extension API](https://chalkos.dev/reference/extension-api/): the chalkos options chalkos-router
   builds on.

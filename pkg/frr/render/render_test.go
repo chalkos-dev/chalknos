@@ -4,22 +4,22 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chalkos-dev/chalknos/pkg/frr/credentials"
+	"github.com/chalkos-dev/chalkos-router/pkg/frr/credentials"
 )
 
 // A node name FRR's hostname does not take renders no hostname, whatever it holds.
 func TestHeaderHostname(t *testing.T) {
 	for name, want := range map[string]bool{"r1": true, "r1\nrouter bgp 64999": false, "-r1": false, "": false} {
 		var b strings.Builder
-		Header(&b, "chalknos render frr", name)
+		Header(&b, "chalkos-router render frr", name)
 		if got := strings.Contains(b.String(), "\nhostname "); got != want || strings.Contains(b.String(), "router bgp") {
 			t.Errorf("node %q renders\n%s", name, b.String())
 		}
 	}
 	var b strings.Builder
-	Header(&b, "chalknos render frr", "r1")
-	want := "! FRR's config, rendered by chalknos render frr. frr.service fills in the passwords, and\n" +
-		"! chalknos-frr reload applies the changes.\nfrr defaults traditional\nhostname r1\n" +
+	Header(&b, "chalkos-router render frr", "r1")
+	want := "! FRR's config, rendered by chalkos-router render frr. frr.service fills in the passwords, and\n" +
+		"! chalkos-router-frr reload applies the changes.\nfrr defaults traditional\nhostname r1\n" +
 		"log syslog informational\nservice integrated-vtysh-config\n!\n"
 	if b.String() != want {
 		t.Errorf("header =\n%s\nwant\n%s", b.String(), want)
@@ -49,8 +49,8 @@ func TestBFDProfiles(t *testing.T) {
 	if b.Len() != 0 {
 		t.Errorf("no profiles render %q", b.String())
 	}
-	BFDProfiles(&b, []string{"chalknos"}, []BFDTimers{{100, 200, 3}})
-	want := "bfd\n profile chalknos\n  receive-interval 100\n  transmit-interval 200\n  detect-multiplier 3\n exit\nexit\n!\n"
+	BFDProfiles(&b, []string{"router"}, []BFDTimers{{100, 200, 3}})
+	want := "bfd\n profile router\n  receive-interval 100\n  transmit-interval 200\n  detect-multiplier 3\n exit\nexit\n!\n"
 	if b.String() != want {
 		t.Errorf("profiles =\n%s\nwant\n%s", b.String(), want)
 	}

@@ -1,5 +1,5 @@
 # The router flavor: an image that imports this module forwards IPv4 and IPv6 packets between the
-# node's interfaces and accepts the kinds of nos.chalkos.dev. Each part is a file or directory
+# node's interfaces and accepts the kinds of router.chalkos.dev. Each part is a file or directory
 # below; sysctl.nix renders the Router's kernel settings, firewall/ the zone firewall, bgp/ BGP
 # with FRR of ../frr, vrf/ and policy-routing/ VRFs and policy routing, resolver/ the DNS
 # resolvers, nat64/ NAT64, dhcp/ the DHCP servers, dhcp-relay/ the DHCP relays, ntp/ the time
@@ -12,9 +12,9 @@
   ...
 }:
 let
-  # chalknos's programs, built from the image's own nixpkgs, so an image of another architecture
-  # gets binaries of its own.
-  chalknos = pkgs.callPackage ../../nix/packages/chalknos.nix { };
+  # chalkos-router's programs, built from the image's own nixpkgs, so an image of another
+  # architecture gets binaries of its own.
+  chalkos-router = pkgs.callPackage ../../nix/packages/chalkos-router.nix { };
   # The option types and CEL the router kinds share.
   routerTypes = import ./types.nix { inherit chalkosLib lib; };
   # The outputs of the flavor, which the examples' tests compare with golden files.
@@ -23,12 +23,12 @@ let
     "router-nftables"
     "networkd"
   ]
-  ++ lib.optional config.chalknos.bgp.enable "frr"
-  ++ lib.optional config.chalknos.resolver.enable "unbound"
-  ++ lib.optional config.chalknos.nat64.enable "jool"
-  ++ lib.optional config.chalknos.dhcp.enable "kea"
-  ++ lib.optional config.chalknos.dhcpRelay.enable "dhcp-relay"
-  ++ lib.optional config.chalknos.ntp.enable "chrony-server";
+  ++ lib.optional config.chalkos.router.bgp.enable "frr"
+  ++ lib.optional config.chalkos.router.resolver.enable "unbound"
+  ++ lib.optional config.chalkos.router.nat64.enable "jool"
+  ++ lib.optional config.chalkos.router.dhcp.enable "kea"
+  ++ lib.optional config.chalkos.router.dhcpRelay.enable "dhcp-relay"
+  ++ lib.optional config.chalkos.router.ntp.enable "chrony-server";
 in
 {
   imports = [
@@ -50,7 +50,7 @@ in
   ];
 
   _module.args = {
-    inherit chalknos routerTypes;
+    inherit chalkos-router routerTypes;
     # The image tests of each feature's refusal cases, from its tests/refusals.json.
     refusalTests = import ./refusal-tests.nix { inherit lib pkgs; };
   };

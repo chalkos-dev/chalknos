@@ -1,6 +1,6 @@
 # The VM check frr: FRR's units of nixosModules.frr on a VM without /bin/sh, which FRR's own
 # scripts and watchfrr would run. For pairs of the configs of pkg/frr/testdata, frr.service starts
-# FRR on one and its reload, chalknos-frr reload,
+# FRR on one and its reload, chalkos-router-frr reload,
 # applies the other in one pass that vtysh takes whole, after which FRR's running config is the
 # one FRR shows when it starts on the second, and for which the reload plans nothing. Then FRR
 # runs a BGP session with a password to a peer in a network namespace: after bgpd is killed, and
@@ -13,7 +13,9 @@
 }:
 let
   frr = pkgs.callPackage ../../packages/frr.nix { };
-  reload = "${lib.getExe (pkgs.callPackage ../../packages/chalknos-frr.nix { })} reload -vtysh vtysh";
+  reload = "${
+    lib.getExe (pkgs.callPackage ../../packages/chalkos-router-frr.nix { })
+  } reload -vtysh vtysh";
   # The daemons, each in a unit of its own that loads its config before it is active.
   daemons = [
     "mgmtd"
@@ -176,7 +178,7 @@ let
   '';
 in
 pkgs.testers.runNixOSTest {
-  name = "chalknos-frr";
+  name = "chalkos-router-frr";
   nodes.machine =
     { lib, ... }:
     {
@@ -189,7 +191,7 @@ pkgs.testers.runNixOSTest {
       config = {
         # The module argument images get, whose sandbox the units take.
         _module.args.chalkosLib = chalkosLib;
-        chalknos.frr = {
+        chalkos.router.frr = {
           enable = true;
           inherit rendered;
           fallback = goldens.router-none;
@@ -250,7 +252,7 @@ pkgs.testers.runNixOSTest {
             cursor = machine.succeed("journalctl -n 1 -o export | sed -n 's/^__CURSOR=//p'").strip()
             machine.succeed(f"install -m 644 {goldens[b]} ${rendered} && systemctl reload frr")
             journal = f"journalctl -u frr.service -o cat --after-cursor='{cursor}'"
-            machine.wait_until_succeeds(f"{journal} | grep -q 'chalknos-frr: FRR runs frr.conf'", timeout=30)
+            machine.wait_until_succeeds(f"{journal} | grep -q 'chalkos-router-frr: FRR runs frr.conf'", timeout=30)
             out = machine.succeed(journal)
             print(out)
             if "vtysh refused commands" in out or "pass 2" in out:

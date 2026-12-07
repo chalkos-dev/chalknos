@@ -7,14 +7,14 @@ description: "Give a router a BGP instance, peer with its neighbours on interfac
 
 This page shows how to run BGP on a router: its instance, its peers, the policies on their routes
 and how to check them. A router without a `BGP` document runs no BGP.
-[BGP on a router](../how-it-works/bgp.md) explains how chalknos turns the documents into FRR's
+[BGP on a router](../how-it-works/bgp.md) explains how chalkos-router turns the documents into FRR's
 config.
 
 ## Before you begin
 
 You need a router set up as [Set up a router](set-up.md) describes and an operator client file.
 Its image must carry FRR. Router images do unless their modules set the image option
-`chalknos.bgp.enable` to `false`.
+`chalkos.router.bgp.enable` to `false`.
 An image without FRR does not accept the BGP kinds: `chalkctl validate` reports that it
 `does not accept kind "BGP"`. Ask the image author for an image with BGP.
 
@@ -44,7 +44,7 @@ A node has one `BGP` document per VRF. This page uses the default VRF, whose doc
 instance its AS number and router ID:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: bgp}
 spec:
@@ -73,7 +73,7 @@ A `BGPPeer` of `interfaces` runs a session on each link it names, with the neigh
 there by its IPv6 link-local address:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: fabric}
 spec:
@@ -129,7 +129,7 @@ digits, `.`, `_` and `-` alone.
 A peer of `address` runs one session with that neighbour:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: transit}
 spec:
@@ -157,7 +157,7 @@ can take a session from each of them with one peer. A `BGPPeer` of `listen` acce
 every neighbour whose address lies in `range`:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: hosts}
 spec:
@@ -201,7 +201,7 @@ order, and the first that matches decides. `default` decides the rest, and is `r
 policy says otherwise:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: from-fabric}
 spec:
@@ -209,7 +209,7 @@ spec:
     - {match: {prefixList: fabric}, then: {action: accept}}
   default: reject
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: to-fabric}
 spec:
@@ -217,14 +217,14 @@ spec:
     - {match: {prefixList: edge-originated}, then: {action: accept}}
   default: reject
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: fabric}
 spec:
   family: ipv6
   entries: [{prefix: "2001:db8::/32", le: 128}]
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: edge-originated}
 spec:
@@ -247,7 +247,7 @@ routes out, prefer the routes of its own AS and tag the rest. They announce the 
 range, and the ranges within it from `/25`, with a MED of 50 and a longer AS path:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: from-transit}
 spec:
@@ -257,26 +257,26 @@ spec:
       then: {action: accept, localPref: 200, removeCommunities: ["65001:100"]}
     - then: {action: accept, addCommunities: ["64512:100", "64512:100:1"]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: to-transit}
 spec:
   terms:
     - {match: {prefixList: transit-out}, then: {action: accept, med: 50, prepend: 2}}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: transit-out}
 spec:
   family: ipv4
   entries: [{prefix: 192.0.2.0/24, ge: 25, le: 32}, {prefix: 192.0.2.0/24}]
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: CommunityList
 metadata: {name: blackhole}
 spec: {communities: ["65001:666"]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: nat64}
 spec:
@@ -305,14 +305,14 @@ way out is the IPv6 default route that the WAN's router advertisements give the 
 `defaultOriginateWhen`:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: wan-default}
 spec:
   family: ipv6
   entries: [{prefix: "::/0"}]
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: fabric}
 spec:

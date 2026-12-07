@@ -37,59 +37,59 @@ spec:
   match: {name: site0}
   network: {address: [100.64.0.1/24], ipv6AcceptRA: false}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: tenant}
 spec: {table: 100, interfaces: [ten0]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: lan}
 spec: {interfaces: [lan0]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: wan}
 spec: {interfaces: [wan0]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: tenant}
 spec: {vrfs: [tenant]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: v6}
 spec: {interfaces: [v6c0]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: lan-wan}
 spec: {from: lan, to: wan, default: accept}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: tenant-wan}
 spec: {from: tenant, to: wan, default: accept}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: v6-wan}
 spec: {from: v6, to: wan, default: accept}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: NAT64
 metadata: {name: edge}
 spec: {}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: WireGuard
 metadata: {name: wg0}
 spec:
   addresses: [10.99.0.1/24]
   privateKey: {secretRef: {name: wireguard, key: private}}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: WireGuardPeer
 metadata: {name: site}
 spec:
@@ -97,12 +97,12 @@ spec:
   publicKey: AOqWqVnIeuvEUWmQjwDYLah+JFbfPm6eFtQIoPJgp34=
   allowedIPs: [10.99.0.2/32]
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: vpn}
 spec: {interfaces: [wg0]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: vpn-wan}
 spec: {from: vpn, to: wan, default: accept}

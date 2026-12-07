@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
-	"github.com/chalkos-dev/chalknos/pkg/kernel"
-	"github.com/chalkos-dev/chalknos/pkg/services"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/kernel"
+	"github.com/chalkos-dev/chalkos-router/pkg/services"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
 

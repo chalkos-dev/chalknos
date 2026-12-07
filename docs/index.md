@@ -1,15 +1,15 @@
 ---
-title: "chalknos"
-description: "chalknos, the router flavor of chalkos: what it adds to a node, the image options of its features, and where to start"
+title: "chalkos-router"
+description: "chalkos-router, the router flavor of chalkos: what it adds to a node, the image options of its features, and where to start"
 ---
 
-# chalknos
+# chalkos-router
 
-chalknos is the router flavor of [chalkos](https://chalkos.dev/). An image whose modules list
-`chalknos.nixosModules.router` makes its nodes routers: they forward IPv4 and IPv6 between their
-interfaces and accept the kinds of `nos.chalkos.dev/v1alpha1`. A router installs, upgrades and
-recovers like any chalkos node, as [Operate nodes](https://chalkos.dev/operate/) describes, and its
-interfaces and addresses are networkd's `Network` documents as on any node.
+chalkos-router is the router flavor of [chalkos](https://chalkos.dev/). An image whose modules list
+`chalkos-router.nixosModules.router` makes its nodes routers: they forward IPv4 and IPv6 between
+their interfaces and accept the kinds of `router.chalkos.dev/v1alpha1`. A router installs, upgrades
+and recovers like any chalkos node, as [Operate nodes](https://chalkos.dev/operate/) describes, and
+its interfaces and addresses are networkd's `Network` documents as on any node.
 
 A router's own documents set how it forwards, what its firewall lets through, whom it exchanges
 routes with over BGP, which links share a routing table, how it translates IPv6 to IPv4 and
@@ -55,10 +55,10 @@ An image that turns one off carries none of the feature's software and refuses i
 
 | Option | What images carry | Kinds an image accepts only with it |
 | --- | --- | --- |
-| `chalknos.bgp.enable` | FRR, which runs BGP and BFD | `BGP`, `BGPPeer`, `CommunityList`, `PrefixList`, `RoutingPolicy` |
-| `chalknos.dhcp.enable` | the DHCP server, Kea, which chalknos builds from source | `DHCPSubnet` |
-| `chalknos.dhcpRelay.enable` | the DHCP relay, dnsmasq | `DHCPRelay` |
-| `chalknos.nat64.enable` | Jool, the kernel module and tool of the NAT64 instances | `NAT64` |
-| `chalknos.ntp.enable` | an NTP server, the node's chrony | `TimeServer` |
-| `chalknos.resolver.enable` | Unbound, the DNS resolvers of the router's VRFs | `Resolver` |
-| `chalknos.wireguard.enable` | WireGuard, whose interfaces networkd runs, with wg from wireguard-tools for its diagnostic | `WireGuard`, `WireGuardPeer` |
+| `chalkos.router.bgp.enable` | FRR, which runs BGP and BFD | `BGP`, `BGPPeer`, `CommunityList`, `PrefixList`, `RoutingPolicy` |
+| `chalkos.router.dhcp.enable` | the DHCP server, Kea, which chalkos-router builds from source | `DHCPSubnet` |
+| `chalkos.router.dhcpRelay.enable` | the DHCP relay, dnsmasq | `DHCPRelay` |
+| `chalkos.router.nat64.enable` | Jool, the kernel module and tool of the NAT64 instances | `NAT64` |
+| `chalkos.router.ntp.enable` | an NTP server, the node's chrony | `TimeServer` |
+| `chalkos.router.resolver.enable` | Unbound, the DNS resolvers of the router's VRFs | `Resolver` |
+| `chalkos.router.wireguard.enable` | WireGuard, whose interfaces networkd runs, with wg from wireguard-tools for its diagnostic | `WireGuard`, `WireGuardPeer` |

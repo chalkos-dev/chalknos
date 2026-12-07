@@ -23,7 +23,7 @@ chalkctl node diag r1 traceroute address=2001:db8:2::1
 
 You need a router image, an operator client file and a node installed as
 [Install a node](https://chalkos.dev/operate/install/) describes. A router image lists
-`chalknos.nixosModules.router` in its modules:
+`chalkos-router.nixosModules.router` in its modules:
 
 ```nix
 images = chalkos.lib.mkImages {
@@ -32,7 +32,7 @@ images = chalkos.lib.mkImages {
     {
       name = "router-metal";
       platform = "metal";
-      modules = [ chalknos.nixosModules.router ];
+      modules = [ chalkos-router.nixosModules.router ];
     }
   ];
 };
@@ -70,7 +70,7 @@ A router without a `Router` document forwards both families and answers the node
 interface. Add one to the node's file to answer it on the LAN alone:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
@@ -121,7 +121,7 @@ chalkctl node diag r1 nft-ruleset
 chalkctl node diag r1 traceroute address=2001:db8:2::1
 ```
 
-`nft-ruleset` prints the table `inet chalknos`, whose chains
+`nft-ruleset` prints the table `inet router`, whose chains
 [The router's firewall](../how-it-works/firewall.md) explains. `traceroute` prints a line for
 each router on the path, 30 at most. Both need an operator client.
 

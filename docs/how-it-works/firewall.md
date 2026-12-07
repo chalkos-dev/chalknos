@@ -5,19 +5,19 @@ description: "The nftables table of a router image: the protected rules, chalkd'
 
 # The router's firewall
 
-A router image filters with one nftables table, `inet chalknos`, which the output
+A router image filters with one nftables table, `inet router`, which the output
 `router-nftables` renders from the node's router documents. NixOS's firewall and its nftables
 service are off on these images, so no other table filters the router's traffic. This
 page describes the table's chains in the order a packet meets them.
 
 ## One table holds every rule
 
-nftables runs every base chain of a hook, and a packet that one chain drops stays dropped
-whatever the others accept. A second table could therefore not protect anything from the first.
-The renderer writes one table instead, and the rules chalknos protects come first in each of its
-base chains. No document can change them.
+nftables runs every base chain of a hook, and a packet that one chain drops stays dropped whatever
+the others accept. A second table could therefore not protect anything from the first. The renderer
+writes one table instead, and the rules chalkos-router protects come first in each of its base
+chains. No document can change them.
 
-The file starts with `table inet chalknos` and `delete table inet chalknos`. Loading it replaces the
+The file starts with `table inet router` and `delete table inet router`. Loading it replaces the
 table in the same transaction that defines the new one.
 
 A NixOS module of the image that opens a port through `networking.firewall`, such as
@@ -245,17 +245,16 @@ the order.
 
 ## The fallback ruleset
 
-`chalknos-firewall.service` loads a fallback ruleset when the node has no rendered one: in
+`router-firewall.service` loads a fallback ruleset when the node has no rendered one: in
 maintenance mode, before the first install, and when the node's config did not render at boot.
 The fallback is the ruleset of a node without router documents, with a forward chain that drops
 what the protected rules do not accept. Its node API answers on every interface, so an operator
 can reach the node to deliver config.
 
-The unit also loads the fallback when nft refuses the rendered ruleset at boot, and then fails.
-Its start runs `chalknos firewall load` with both rulesets, which runs `nft -f` on each in turn;
-its reload runs `nft -f` on the rendered ruleset alone.
-The node keeps the fallback until a delivery changes the ruleset: chalkd then restarts the failed
-unit, which loads the new one.
+The unit also loads the fallback when nft refuses the rendered ruleset at boot, and then fails. Its
+start runs `chalkos-router firewall load` with both rulesets, which runs `nft -f` on each in turn;
+its reload runs `nft -f` on the rendered ruleset alone. The node keeps the fallback until a delivery
+changes the ruleset: chalkd then restarts the failed unit, which loads the new one.
 
 ## Limits
 

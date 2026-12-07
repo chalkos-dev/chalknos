@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 )
 
 // nat64UnitPrefix starts the name of the files of a NAT64 link's .network of networkd,
@@ -39,7 +39,7 @@ type joolPool4 struct {
 
 // Jool writes Jool's out/<name>.json per NAT64 document, an instance in netfilter mode with
 // the document's prefix as pool6 and an entry per protocol of its pool as pool4, and
-// out/<name>.veth, from which chalknos-nat64.service joins the instance's namespace to its VRF.
+// out/<name>.veth, from which router-nat64.service joins the instance's namespace to its VRF.
 // Without NAT64 documents it writes nothing.
 func Jool(in derive.Input, out string) error {
 	d, err := derive.Build(in)
@@ -82,7 +82,7 @@ func joolOf(n derive.NAT64Instance) joolInstance {
 	return inst
 }
 
-// linkOf is the file of the NAT64 n's link, which names the default VRF by null, as chalknos-nat64
+// linkOf is the file of the NAT64 n's link, which names the default VRF by null, as router-nat64
 // reads it.
 func linkOf(n derive.NAT64Instance) nat64Link {
 	var vrf *string

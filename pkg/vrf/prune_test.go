@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/chalkos-dev/chalknos/pkg/kernel"
+	"github.com/chalkos-dev/chalkos-router/pkg/kernel"
 	"github.com/chalkos-dev/chalkos/pkg/tool/tooltest"
 )
 
@@ -90,7 +90,7 @@ func TestPruneDevices(t *testing.T) {
 	if !slices.Equal(r.Calls, want) {
 		t.Errorf("calls = %q, want %q", r.Calls, want)
 	}
-	if got := stderr.String(); got != "chalknos vrf prune: failed to remove the device gone\n" {
+	if got := stderr.String(); got != "chalkos-router vrf prune: failed to remove the device gone\n" {
 		t.Errorf("said %q", got)
 	}
 }

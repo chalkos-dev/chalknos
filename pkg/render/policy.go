@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
 	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )

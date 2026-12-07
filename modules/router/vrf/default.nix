@@ -1,11 +1,11 @@
 # VRFs on router images: the output networkd renders the VRF documents beside networkd's own, with
-# chalknos render networkd, which hands them to chalkos's networkd renderer: a VRF device's units
-# and VRF= on its members' Networks. networkd creates a VRF on reload but neither changes an
-# existing VRF's table nor removes a VRF whose unit went, so chalknos-vrf removes those before
+# chalkos-router render networkd, which hands them to chalkos's networkd renderer: a VRF device's
+# units and VRF= on its members' Networks. networkd creates a VRF on reload but neither changes an
+# existing VRF's table nor removes a VRF whose unit went, so router-vrf removes those before
 # networkd creates them anew with their members. networkd keeps a WireGuard device whose unit went
-# too, with its keys and peers, so chalknos-vrf removes those as well.
+# too, with its keys and peers, so router-vrf removes those as well.
 {
-  chalknos,
+  chalkos-router,
   chalkosLib,
   config,
   lib,
@@ -40,7 +40,7 @@ let
     );
   prune = lib.escapeShellArgs (
     [
-      (lib.getExe chalknos)
+      (lib.getExe chalkos-router)
       "vrf"
       "prune"
     ]
@@ -54,15 +54,15 @@ in
   # the VRF documents.
   chalkos.outputs.networkd = {
     inputs = lib.attrNames kinds;
-    render = "${lib.getExe chalknos} render networkd ${config.system.build.chalkosNetworkdSchemas}";
+    render = "${lib.getExe chalkos-router} render networkd ${config.system.build.chalkosNetworkdSchemas}";
   };
   # The firewall and FRR read the VRFs, and the firewall the links each holds.
   chalkos.outputs.router-nftables.inputs = [
     "VRF"
     "Network"
   ];
-  chalkos.outputs.frr = lib.mkIf config.chalknos.bgp.enable { inputs = [ "VRF" ]; };
-  chalkos.effects.vrf = chalkosLib.reloadOn { outputs = [ "networkd" ]; } [ "chalknos-vrf.service" ];
+  chalkos.outputs.frr = lib.mkIf config.chalkos.router.bgp.enable { inputs = [ "VRF" ]; };
+  chalkos.effects.vrf = chalkosLib.reloadOn { outputs = [ "networkd" ]; } [ "router-vrf.service" ];
 
   # Both effects fire on the networkd output. Order the cleanup before networkd reloads,
   # including when recovery requires restarting the failed cleanup unit.
@@ -109,7 +109,7 @@ in
   };
 
   # The same ordering applies at boot.
-  systemd.services.chalknos-vrf = {
+  systemd.services.router-vrf = {
     description = "Remove the VRFs and WireGuard devices the config no longer declares";
     after = [ "chalkos-config.service" ];
     before = [ "systemd-networkd.service" ];

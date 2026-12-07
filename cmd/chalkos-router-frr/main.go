@@ -1,7 +1,7 @@
-// Command chalknos-frr is what frr.service runs: fill writes the config the daemons load from the
-// rendered frr.conf, with the peers' passwords filled in from the unit's credentials, and reload
-// applies a changed config to the running FRR without restarting it, so that the BGP sessions the
-// change leaves alone stay up.
+// Command chalkos-router-frr is what frr.service runs: fill writes the config the daemons load from
+// the rendered frr.conf, with the peers' passwords filled in from the unit's credentials, and
+// reload applies a changed config to the running FRR without restarting it, so that the BGP
+// sessions the change leaves alone stay up.
 package main
 
 import (
@@ -17,12 +17,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/chalkos-dev/chalknos/pkg/frr"
+	"github.com/chalkos-dev/chalkos-router/pkg/frr"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
 
-const usage = `usage: chalknos-frr fill [-shutdown-marker FILE] RENDERED FALLBACK
-       chalknos-frr reload [-n] [-vtysh PATH] FILE
+const usage = `usage: chalkos-router-frr fill [-shutdown-marker FILE] RENDERED FALLBACK
+       chalkos-router-frr reload [-n] [-vtysh PATH] FILE
 
 fill writes /run/frr/frr.conf, readable by root alone, from RENDERED, or from FALLBACK while
 RENDERED is missing, with each peer group's password placeholder @secret_<secret>.<key>@ filled
@@ -32,7 +32,7 @@ FRR through vtysh; -n prints the commands that would apply it and runs none.`
 
 func main() {
 	log.SetFlags(0)
-	log.SetPrefix("chalknos-frr: ")
+	log.SetPrefix("chalkos-router-frr: ")
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		if errors.Is(err, errUsage) {
 			fmt.Fprintln(os.Stderr, usage)

@@ -1,4 +1,4 @@
-# NTP on router images whose chalknos.ntp.enable is true: the router's chrony answers the
+# NTP on router images whose chalkos.router.ntp.enable is true: the router's chrony answers the
 # clients of a TimeServer, which the output chrony-server renders as a fragment of chrony's config
 # (default.nix). The router keeps its own clock with its TimeSync, as every node does.
 {

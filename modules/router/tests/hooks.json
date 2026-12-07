@@ -4,11 +4,11 @@
   "hooks": {
     "bgp-restore": {
       "program": [
-        "<store>/bin/chalknos-hooks",
+        "<store>/bin/chalkos-router-hooks",
         "-systemctl",
         "<store>/bin/systemctl",
         "-marker",
-        "/run/chalknos/bgp-shutdown",
+        "/run/router/bgp-shutdown",
         "-vtysh",
         "<store>/bin/vtysh",
         "-jool",
@@ -47,7 +47,7 @@
         "ProtectKernelTunables": true,
         "ProtectSystem": "strict",
         "ReadWritePaths": [
-          "/run/chalknos"
+          "/run/router"
         ],
         "RestrictAddressFamilies": [
           "AF_UNIX",
@@ -80,11 +80,11 @@
     },
     "bgp-shutdown": {
       "program": [
-        "<store>/bin/chalknos-hooks",
+        "<store>/bin/chalkos-router-hooks",
         "-systemctl",
         "<store>/bin/systemctl",
         "-marker",
-        "/run/chalknos/bgp-shutdown",
+        "/run/router/bgp-shutdown",
         "-vtysh",
         "<store>/bin/vtysh",
         "-jool",
@@ -123,7 +123,7 @@
         "ProtectKernelTunables": true,
         "ProtectSystem": "strict",
         "ReadWritePaths": [
-          "/run/chalknos"
+          "/run/router"
         ],
         "RestrictAddressFamilies": [
           "AF_UNIX",
@@ -156,11 +156,11 @@
     },
     "facts": {
       "program": [
-        "<store>/bin/chalknos-hooks",
+        "<store>/bin/chalkos-router-hooks",
         "-systemctl",
         "<store>/bin/systemctl",
         "-marker",
-        "/run/chalknos/bgp-shutdown",
+        "/run/router/bgp-shutdown",
         "-vtysh",
         "<store>/bin/vtysh",
         "-jool",
@@ -280,11 +280,11 @@
     },
     "peer-carries": {
       "program": [
-        "<store>/bin/chalknos-hooks",
+        "<store>/bin/chalkos-router-hooks",
         "-systemctl",
         "<store>/bin/systemctl",
         "-marker",
-        "/run/chalknos/bgp-shutdown",
+        "/run/router/bgp-shutdown",
         "-vtysh",
         "<store>/bin/vtysh",
         "-jool",
@@ -365,11 +365,11 @@
     },
     "routes": {
       "program": [
-        "<store>/bin/chalknos-hooks",
+        "<store>/bin/chalkos-router-hooks",
         "-systemctl",
         "<store>/bin/systemctl",
         "-marker",
-        "/run/chalknos/bgp-shutdown",
+        "/run/router/bgp-shutdown",
         "-vtysh",
         "<store>/bin/vtysh",
         "-jool",
@@ -481,11 +481,11 @@
     },
     "routing": {
       "program": [
-        "<store>/bin/chalknos-hooks",
+        "<store>/bin/chalkos-router-hooks",
         "-systemctl",
         "<store>/bin/systemctl",
         "-marker",
-        "/run/chalknos/bgp-shutdown",
+        "/run/router/bgp-shutdown",
         "-vtysh",
         "<store>/bin/vtysh",
         "-jool",
@@ -554,11 +554,11 @@
     },
     "status": {
       "program": [
-        "<store>/bin/chalknos-hooks",
+        "<store>/bin/chalkos-router-hooks",
         "-systemctl",
         "<store>/bin/systemctl",
         "-marker",
-        "/run/chalknos/bgp-shutdown",
+        "/run/router/bgp-shutdown",
         "-vtysh",
         "<store>/bin/vtysh",
         "-jool",

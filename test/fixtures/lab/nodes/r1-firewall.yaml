@@ -1,21 +1,21 @@
 # r1 forwards the fabric's connections to the uplink, masqueraded, and accepts chalkd's port from
 # the fabric.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: uplink}
 spec: {interfaces: [enp0s2]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallZone
 metadata: {name: fabric}
 spec: {interfaces: [enp0s3]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: fabric-uplink}
 spec: {from: fabric, to: uplink, default: accept}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: fabric-local}
 spec:
@@ -24,7 +24,7 @@ spec:
   rules:
     - {protocol: tcp, destinationPorts: [50000], action: accept}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: NATRule
 metadata: {name: fabric}
 spec:

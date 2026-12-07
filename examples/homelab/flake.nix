@@ -1,13 +1,13 @@
 {
-  description = "A chalknos home lab: a router between the home network and an IPv6 fabric";
+  description = "A chalkos-router home lab: a router between the home network and an IPv6 fabric";
 
-  # chalknos pins the chalkos whose tools and lib build the images.
-  inputs.chalknos.url = "github:chalkos-dev/chalknos/v0.5.0"; # x-release-please-version
+  # chalkos-router pins the chalkos whose tools and lib build the images.
+  inputs.chalkos-router.url = "github:chalkos-dev/chalkos-router/v0.5.0"; # x-release-please-version
 
   outputs =
-    { self, chalknos, ... }:
+    { self, chalkos-router, ... }:
     let
-      inherit (chalknos.inputs) chalkos;
+      inherit (chalkos-router.inputs) chalkos;
       system = "x86_64-linux";
       pkgs = chalkos.inputs.nixpkgs.legacyPackages.${system};
       images = chalkos.lib.mkImages {
@@ -19,7 +19,7 @@
           {
             name = "router-metal";
             platform = "metal";
-            modules = [ chalknos.nixosModules.router ];
+            modules = [ chalkos-router.nixosModules.router ];
           }
         ];
       };
@@ -38,8 +38,8 @@
       # nix flake check: the image's tests, chalkos.tests.
       checks.${system} = chalkos.lib.testsOf images;
 
-      # nix develop: chalkctl and chalkbuild of the chalkos that chalknos pins, and the tools the
-      # guide runs.
+      # nix develop: chalkctl and chalkbuild of the chalkos that chalkos-router pins, and the tools
+      # the guide runs.
       devShells.${system}.default = pkgs.mkShellNoCC {
         packages = [
           chalkos.packages.${system}.chalkctl

@@ -2,7 +2,7 @@
   "about": "Per case a Resolver document that the Resolver's schema or rules refuse.",
   "base": [
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "Router",
       "metadata": {
         "name": "router"
@@ -32,7 +32,7 @@
     "listen-on-the-unspecified-address": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -59,7 +59,7 @@
     "listen-on-an-ipv4-mapped-address": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -86,7 +86,7 @@
     "listen-on-a-link-local-address": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -113,7 +113,7 @@
     "forwarder-on-loopback": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -143,7 +143,7 @@
     "link-local-forwarder": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -173,7 +173,7 @@
     "dns64-prefix-of-95-bits": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -203,7 +203,7 @@
     "dns64-prefix-that-sets-bits-64-to-71": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -233,7 +233,7 @@
     "record-outside-its-zone": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -272,7 +272,7 @@
     "a-record-of-ipv6": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -311,7 +311,7 @@
     "aaaa-record-of-ipv4": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -350,7 +350,7 @@
     "ipv4-mapped-aaaa-record": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -389,7 +389,7 @@
     "aaaa-record-of-a-zone": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -428,7 +428,7 @@
     "a-record-of-no-address": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -467,7 +467,7 @@
     "cname-in-capitals": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -506,7 +506,7 @@
     "cname-of-the-roots-dot": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -545,7 +545,7 @@
     "ptr-of-no-name": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -584,7 +584,7 @@
     "mx-without-a-name": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -623,7 +623,7 @@
     "mx-of-a-leading-zero": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -662,7 +662,7 @@
     "srv-of-a-big-port": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -701,7 +701,7 @@
     "srv-of-two-spaces": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -740,7 +740,7 @@
     "name-of-254-characters": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -779,7 +779,7 @@
     "ipv4only-arpa-beside-dns64": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -810,7 +810,7 @@
     "redirect-zones-record-below-it": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -850,7 +850,7 @@
     "zone-in-capitals": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -879,7 +879,7 @@
     "zone-of-the-roots-dot": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -908,7 +908,7 @@
     "txt-of-a-line-break": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -944,7 +944,7 @@
     "txt-of-double-quotes": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -980,7 +980,7 @@
     "txt-of-a-single-quote": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"
@@ -1016,7 +1016,7 @@
     "txt-of-a-backslash": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "Resolver",
           "metadata": {
             "name": "resolver"

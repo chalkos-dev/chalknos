@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/chalkos-dev/chalknos/pkg/services"
+	"github.com/chalkos-dev/chalkos-router/pkg/services"
 )
 
 // JoolInstancesArgs are jool's arguments that list its instances.
@@ -17,7 +17,7 @@ var JoolInstancesArgs = []string{"instance", "display", "--csv", "--no-headers"}
 // not exist in its network namespace, such as one removed while the status hook asks about it.
 const JoolMissingInstance = "This namespace lacks an instance named"
 
-// nat64Namespace is the path of the network namespace in which chalknos-nat64 runs the Jool
+// nat64Namespace is the path of the network namespace in which router-nat64 runs the Jool
 // instance of the NAT64 document of the name, which ShortName matched.
 func nat64Namespace(instance string) string { return "/run/netns/nat64-" + instance }
 

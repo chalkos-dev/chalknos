@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive/derivetest"
-	"github.com/chalkos-dev/chalknos/pkg/keaconf"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive/derivetest"
+	"github.com/chalkos-dev/chalkos-router/pkg/keaconf"
 )
 
 // testPDHook is the program the tests' DHCPv6 servers record delegated prefixes with.
-const testPDHook = "/run/current-system/sw/bin/chalknos-dhcp6-pd"
+const testPDHook = "/run/current-system/sw/bin/chalkos-router-dhcp6-pd"
 
 // The renderer guards, with an internal error, values that Kea's check passes and that would
 // panic the renderer or that Kea's option data would read as more values. The validator router

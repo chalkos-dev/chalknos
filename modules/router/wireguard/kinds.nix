@@ -1,4 +1,4 @@
-# WireGuard on router images whose chalknos.wireguard.enable is true: the router's WireGuard
+# WireGuard on router images whose chalkos.router.wireguard.enable is true: the router's WireGuard
 # interfaces and their peers, which the output networkd renders into a .netdev and a .network per
 # interface (default.nix).
 #

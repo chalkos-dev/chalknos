@@ -1,11 +1,11 @@
 # The end-to-end checks, which boot the router image in chalklab VMs with chalkos.lib.e2eCheck: a
-# check per test, built from test/e2e with chalknos's source and vendored modules. They need KVM,
-# so they are no flake checks: CI builds them as the labels of a pull request name them, and
+# check per test, built from test/e2e with chalkos-router's source and vendored modules. They need
+# KVM, so they are no flake checks: CI builds them as the labels of a pull request name them, and
 # nix build .#e2e.router-pair runs one by hand.
 {
   pkgs,
   chalkos,
-  chalknos,
+  chalkos-router,
   images,
 }:
 let
@@ -13,9 +13,9 @@ let
     name: run:
     chalkos.lib.e2eCheck {
       inherit pkgs run;
-      goPackage = chalknos;
-      name = "chalknos-e2e-${name}";
-      images.CHALKNOS_ROUTER_IMAGE_DIR = images.router-kvm;
+      goPackage = chalkos-router;
+      name = "chalkos-router-e2e-${name}";
+      images.CHALKOS_ROUTER_ROUTER_IMAGE_DIR = images.router-kvm;
       secrets = ../test/fixtures/secrets/secrets.json;
       fixtures = ../test/fixtures/lab;
     };

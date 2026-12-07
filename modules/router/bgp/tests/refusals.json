@@ -2,7 +2,7 @@
   "about": "A valid fabric peer, and per case a document of the BGP kinds that their schemas or rules refuse.",
   "base": [
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "Router",
       "metadata": {
         "name": "router"
@@ -28,7 +28,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "BGP",
       "metadata": {
         "name": "bgp"
@@ -39,7 +39,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "BGPPeer",
       "metadata": {
         "name": "fabric"
@@ -58,7 +58,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "RoutingPolicy",
       "metadata": {
         "name": "from-fabric"
@@ -77,7 +77,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "RoutingPolicy",
       "metadata": {
         "name": "to-fabric"
@@ -96,7 +96,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "PrefixList",
       "metadata": {
         "name": "fabric"
@@ -112,7 +112,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "PrefixList",
       "metadata": {
         "name": "edge"
@@ -128,7 +128,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "PrefixList",
       "metadata": {
         "name": "v4"
@@ -159,7 +159,7 @@
     "no-family": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -182,7 +182,7 @@
     "policy-of-the-other-family": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -210,7 +210,7 @@
     "policy-of-both-families": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "RoutingPolicy",
           "metadata": {
             "name": "from-fabric"
@@ -249,7 +249,7 @@
     "long-as-path": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "RoutingPolicy",
           "metadata": {
             "name": "to-fabric"
@@ -281,7 +281,7 @@
     "ipv4-from-an-ipv6-range": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "hosts"
@@ -307,7 +307,7 @@
     "network-policy-of-the-other-family": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "bgp"
@@ -336,7 +336,7 @@
     "interface-named-as-an-address": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -362,7 +362,7 @@
     "interfaces-named-as-addresses": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "fabric"
@@ -403,7 +403,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -435,7 +435,7 @@
     "long-description": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -462,7 +462,7 @@
     "rejecting-term-that-sets": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "RoutingPolicy",
           "metadata": {
             "name": "from-fabric"
@@ -494,7 +494,7 @@
     "ge-below-the-length": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PrefixList",
           "metadata": {
             "name": "edge"
@@ -520,7 +520,7 @@
     "le-below-ge": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PrefixList",
           "metadata": {
             "name": "edge"
@@ -547,7 +547,7 @@
     "le-past-ipv4": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PrefixList",
           "metadata": {
             "name": "v4"
@@ -573,7 +573,7 @@
     "entry-of-another-family": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PrefixList",
           "metadata": {
             "name": "fabric"
@@ -604,7 +604,7 @@
     "standard-and-large-communities": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "CommunityList",
           "metadata": {
             "name": "blackhole"
@@ -627,7 +627,7 @@
     "default-when-alone": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "fabric"
@@ -657,7 +657,7 @@
     "default-when-of-the-other-family": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -686,7 +686,7 @@
     "router-id-0.0.0.0": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "bgp"
@@ -709,7 +709,7 @@
     "router-id-224.0.0.5": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "bgp"
@@ -732,7 +732,7 @@
     "router-id-255.255.255.255": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "bgp"
@@ -755,7 +755,7 @@
     "neighbour-0.0.0.0": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -781,7 +781,7 @@
     "neighbour-ipv6-unspecified": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -807,7 +807,7 @@
     "neighbour-127.0.0.1": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -833,7 +833,7 @@
     "neighbour-ipv6-loopback": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -859,7 +859,7 @@
     "neighbour-169.254.0.1": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -885,7 +885,7 @@
     "neighbour-fe80-1": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -911,7 +911,7 @@
     "neighbour-224.0.0.1": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -937,7 +937,7 @@
     "neighbour-ff02-1": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -963,7 +963,7 @@
     "neighbour-255.255.255.255": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -989,7 +989,7 @@
     "neighbour-ffff-198.51.100.1": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -1015,7 +1015,7 @@
     "listen-fe80-64": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "hosts"
@@ -1043,7 +1043,7 @@
     "listen-127.0.0.0-8": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "hosts"
@@ -1071,7 +1071,7 @@
     "listen-224.0.0.0-4": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "hosts"
@@ -1099,7 +1099,7 @@
     "listen-ff02-16": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "hosts"
@@ -1127,7 +1127,7 @@
     "listen-ffff-198.51.100.0-120": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "hosts"
@@ -1155,7 +1155,7 @@
     "listen-ipv6-default": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "hosts"
@@ -1183,7 +1183,7 @@
     "listen-ipv4-default": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "hosts"
@@ -1235,7 +1235,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "tenant"
@@ -1248,7 +1248,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "lab"
@@ -1261,7 +1261,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "tenant"
@@ -1281,7 +1281,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PrefixList",
           "metadata": {
             "name": "tenant"
@@ -1297,7 +1297,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "RoutingPolicy",
           "metadata": {
             "name": "from-tenant"
@@ -1350,7 +1350,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "tenant"
@@ -1363,7 +1363,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "lab"
@@ -1376,7 +1376,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "tenant"
@@ -1388,7 +1388,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PrefixList",
           "metadata": {
             "name": "tenant"
@@ -1404,7 +1404,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "RoutingPolicy",
           "metadata": {
             "name": "from-tenant"
@@ -1423,7 +1423,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "bgp"
@@ -1477,7 +1477,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "tenant"
@@ -1490,7 +1490,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "lab"
@@ -1503,7 +1503,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "tenant"
@@ -1515,7 +1515,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PrefixList",
           "metadata": {
             "name": "tenant"
@@ -1531,7 +1531,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "RoutingPolicy",
           "metadata": {
             "name": "from-tenant"
@@ -1550,7 +1550,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "bgp"
@@ -1605,7 +1605,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "tenant"
@@ -1618,7 +1618,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "lab"
@@ -1631,7 +1631,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "tenant"
@@ -1648,7 +1648,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PrefixList",
           "metadata": {
             "name": "tenant"
@@ -1664,7 +1664,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "RoutingPolicy",
           "metadata": {
             "name": "from-tenant"
@@ -1717,7 +1717,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "tenant"
@@ -1730,7 +1730,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "lab"
@@ -1743,7 +1743,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "tenant"
@@ -1760,7 +1760,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PrefixList",
           "metadata": {
             "name": "tenant"
@@ -1776,7 +1776,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "RoutingPolicy",
           "metadata": {
             "name": "from-tenant"
@@ -1805,7 +1805,7 @@
     "router-id-of-a-leading-zero": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "bgp"
@@ -1825,7 +1825,7 @@
     "community-65536-1": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "CommunityList",
           "metadata": {
             "name": "blackhole"
@@ -1846,7 +1846,7 @@
     "community-64512-70000": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "CommunityList",
           "metadata": {
             "name": "blackhole"
@@ -1867,7 +1867,7 @@
     "community-64512-0100": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "CommunityList",
           "metadata": {
             "name": "blackhole"
@@ -1888,7 +1888,7 @@
     "community-1-2-03": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "CommunityList",
           "metadata": {
             "name": "blackhole"
@@ -1909,7 +1909,7 @@
     "community-4294967296-1-1": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "CommunityList",
           "metadata": {
             "name": "blackhole"
@@ -1930,7 +1930,7 @@
     "community-64512-1-9999999999": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "CommunityList",
           "metadata": {
             "name": "blackhole"
@@ -1951,7 +1951,7 @@
     "added-community-past-16-bits": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "RoutingPolicy",
           "metadata": {
             "name": "tag"
@@ -1979,7 +1979,7 @@
     "added-community-of-a-leading-zero": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "RoutingPolicy",
           "metadata": {
             "name": "tag"
@@ -2007,7 +2007,7 @@
     "removed-large-community-past-32-bits": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "RoutingPolicy",
           "metadata": {
             "name": "tag"
@@ -2035,7 +2035,7 @@
     "as-path-of-two-spaces": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "RoutingPolicy",
           "metadata": {
             "name": "tag"
@@ -2063,7 +2063,7 @@
     "as-path-of-a-leading-space": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "RoutingPolicy",
           "metadata": {
             "name": "tag"
@@ -2091,7 +2091,7 @@
     "description-of-two-spaces": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -2115,7 +2115,7 @@
     "description-of-a-trailing-space": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"
@@ -2139,7 +2139,7 @@
     "description-of-a-placeholder": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGPPeer",
           "metadata": {
             "name": "upstream"

@@ -32,7 +32,7 @@ func TestLoad(t *testing.T) {
 			r := &tooltest.Runner{}
 			ruleset := filepath.Join(t.TempDir(), "ruleset.nft")
 			if c.rendered {
-				if err := os.WriteFile(ruleset, []byte("table inet chalknos {}\n"), 0o644); err != nil {
+				if err := os.WriteFile(ruleset, []byte("table inet router {}\n"), 0o644); err != nil {
 					t.Fatal(err)
 				}
 			}

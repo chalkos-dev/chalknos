@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
-	frrrender "github.com/chalkos-dev/chalknos/pkg/frr/render"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
+	frrrender "github.com/chalkos-dev/chalkos-router/pkg/frr/render"
 	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
 	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )
@@ -27,7 +27,7 @@ const (
 	acceptAll = "accept-all"
 	// bfdProfile holds the BFD timers of the default VRF's BGP document; another VRF's profile
 	// is bfdProfile-<vrf>.
-	bfdProfile = "chalknos"
+	bfdProfile = "router"
 	// originatePrefix names the route-map do-<list> that sends a peer's default route while a
 	// route of the PrefixList exists.
 	originatePrefix = "do-"
@@ -37,7 +37,7 @@ const (
 	trackPrefix = "track-"
 	leakPrefix  = "leak-"
 	// trackedList is the large-community list that matches trackedCommunity.
-	trackedList = "chalknos-tracked"
+	trackedList = "router-tracked"
 )
 
 // trackedCommunity marks the routes an instance redistributes to track them, a large community of
@@ -64,7 +64,7 @@ func FRR(in derive.Input, out string) error {
 
 func frrConfig(m derive.Model, node string) (string, error) {
 	var b strings.Builder
-	frrrender.Header(&b, "chalknos render frr", node)
+	frrrender.Header(&b, "chalkos-router render frr", node)
 	switch {
 	case len(m.BGP) == 0 && len(m.Peers) > 0:
 		return "", render.InternalErrorf("the config holds BGPPeer documents but no BGP document")
@@ -505,7 +505,7 @@ func prefixEntries(l derive.PrefixListSpec) []string {
 
 // prefixLists renders each PrefixList as a prefix-list of its family, an entry a sequence number.
 // The numbers follow the entries' positions, so an entry put before others renumbers those after
-// it, which chalknos-frr reload then rewrites.
+// it, which chalkos-router-frr reload then rewrites.
 func (c *frr) prefixLists(b *strings.Builder) {
 	for _, l := range c.prefixes {
 		for i, e := range c.entries[l.Name] {
@@ -563,7 +563,7 @@ func asPathList(policy string, i int) string { return fmt.Sprintf("asp-%s-%d", p
 
 // termSeq is the route-map sequence number of term i; the default is 65535. The numbers follow
 // the terms' positions, so a term put before others renumbers those after it, which
-// chalknos-frr reload then rewrites.
+// chalkos-router-frr reload then rewrites.
 func termSeq(i int) int { return 10 * (i + 1) }
 
 // routeMaps renders each RoutingPolicy as a route-map: an entry per term, and its default last,
@@ -643,9 +643,9 @@ func (c *frr) routeMaps(b *strings.Builder) {
 // it rendered any. Blackhole routes, the VRF tables' unreachable defaults among them, count for
 // nothing: zebra reads their kernel metric as a distance and a metric of its own, so the route-maps
 // match their type. A tracked path takes distance 255, so a path a peer sends for the same prefix
-// stays the best one, which bgpd installs, announces and leaks. It takes weight 0 too: bgpd compares no distance against a network of the
-// instance, whose weight of 32768 would keep it the best path even when its policy prepends or
-// lowers its local preference.
+// stays the best one, which bgpd installs, announces and leaks. It takes weight 0 too: bgpd
+// compares no distance against a network of the instance, whose weight of 32768 would keep it the
+// best path even when its policy prepends or lowers its local preference.
 func (c *frr) trackingMaps(b *strings.Builder) bool {
 	lists := map[string]bool{}
 	for _, byFamily := range c.tracked {

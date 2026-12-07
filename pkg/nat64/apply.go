@@ -18,7 +18,7 @@ import (
 
 	"github.com/vishvananda/netlink"
 
-	"github.com/chalkos-dev/chalknos/pkg/kernel"
+	"github.com/chalkos-dev/chalkos-router/pkg/kernel"
 	"github.com/chalkos-dev/chalkos/pkg/poll"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
@@ -148,19 +148,19 @@ func (n *nat64Instance) readLink(veth string) error {
 	return nil
 }
 
-// reconcileNAT64 brings Jool's instances, their namespaces and links and the routes to them to the files
-// of the output jool, or with stop removes them all, as a missing output directory (maintenance
-// mode) does. Every file is checked first, so a file jool or the link's form refuses, or a pool
-// holding an address of a router link, changes no instance. Each instance runs in the namespace
-// nat64-<name>, joined to its VRF by the veth pair n64-<name> (end nat64 inside): Jool's hook takes
-// the packets of every link of its namespace, so in the router's own it would translate other
-// VRFs' packets too. The namespace forwards nothing: Jool sends what it translates, and a packet
-// it leaves alone would loop back until its hop limit ran out. An instance is created or replaced
-// in place, keeping its sessions, except on a new pool6, which Jool cannot change: then it is
-// removed first and loses them. The VRF's table routes the prefix and an explicit pool to the
-// link with protocol 64. Protocol-64 routes, links and namespaces no file names are removed in
-// that order, so no route goes with its link first. A failed step does not stop the others; the
-// run then fails naming each. A failed instance keeps its routes.
+// reconcileNAT64 brings Jool's instances, their namespaces and links and the routes to them to the
+// files of the output jool, or with stop removes them all, as a missing output directory
+// (maintenance mode) does. Every file is checked first, so a file jool or the link's form refuses,
+// or a pool holding an address of a router link, changes no instance. Each instance runs in the
+// namespace nat64-<name>, joined to its VRF by the veth pair n64-<name> (end nat64 inside): Jool's
+// hook takes the packets of every link of its namespace, so in the router's own it would translate
+// other VRFs' packets too. The namespace forwards nothing: Jool sends what it translates, and a
+// packet it leaves alone would loop back until its hop limit ran out. An instance is created or
+// replaced in place, keeping its sessions, except on a new pool6, which Jool cannot change: then it
+// is removed first and loses them. The VRF's table routes the prefix and an explicit pool to the
+// link with protocol 64. Protocol-64 routes, links and namespaces no file names are removed in that
+// order, so no route goes with its link first. A failed step does not stop the others; the run then
+// fails naming each. A failed instance keeps its routes.
 func (h *Host) Apply(ctx context.Context, stop bool, stderr io.Writer) error {
 	refuse := func(err error) error {
 		fmt.Fprintf(stderr, "chalkd router nat64: %v\n", err)

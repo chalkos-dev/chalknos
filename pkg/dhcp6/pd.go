@@ -20,12 +20,12 @@ var (
 	pdNumber = regexp.MustCompile(`^[0-9]+$`)
 )
 
-// PD is Kea's run_script hook for the hook point hook, run with the leases' variables alone in
-// env. It records each prefix a DHCPv6 server delegates in a file <link>_<prefix>_<length> of
-// dir, PDRecordDir on a router, readable by every user, that holds the link-local address that asked for it and when
-// its lease ends; release, decline or expiry removes it. Values reach a file name only once they
-// match the forms of a link, an IPv6 address and a length; chalknos dhcp6 routes checks them
-// again. Other hook points change nothing.
+// PD is Kea's run_script hook for the hook point hook, run with the leases' variables alone in env.
+// It records each prefix a DHCPv6 server delegates in a file <link>_<prefix>_<length> of dir,
+// PDRecordDir on a router, readable by every user, that holds the link-local address that asked for
+// it and when its lease ends; release, decline or expiry removes it. Values reach a file name only
+// once they match the forms of a link, an IPv6 address and a length; chalkos-router dhcp6 routes
+// checks them again. Other hook points change nothing.
 func PD(dir, hook string, env func(string) string) error {
 	link := env("QUERY6_IFACE_NAME")
 	if !pdLink.MatchString(link) {
@@ -103,9 +103,9 @@ func count(v string) int {
 // removeRecord removes the record f, which may be gone already.
 func removeRecord(f string) { _ = os.Remove(f) }
 
-// writeRecord writes the record f whole in dir.new, a directory of its own on the same file
-// system, then renames it into place, so that chalknos dhcp6 routes never reads half a record and
-// the path unit sees the record once.
+// writeRecord writes the record f whole in dir.new, a directory of its own on the same file system,
+// then renames it into place, so that chalkos-router dhcp6 routes never reads half a record and the
+// path unit sees the record once.
 func writeRecord(dir, f, content string) error {
 	tmp, err := os.CreateTemp(dir+".new", "")
 	if err != nil {

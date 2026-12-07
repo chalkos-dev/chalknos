@@ -1,6 +1,6 @@
 ---
 title: "DHCP on a router"
-description: "How a router image leases addresses with Kea and relays DHCP with dnsmasq: the configs the outputs render per VRF and family, the sockets and the firewall, chalknos-dhcp and the servers of each VRF, the routes of delegated prefixes, the relays, the lease files and the state the hooks read"
+description: "How a router image leases addresses with Kea and relays DHCP with dnsmasq: the configs the outputs render per VRF and family, the sockets and the firewall, router-dhcp and the servers of each VRF, the routes of delegated prefixes, the relays, the lease files and the state the hooks read"
 ---
 
 # DHCP on a router
@@ -9,25 +9,25 @@ A router image leases addresses with Kea's DHCPv4 server, `kea-dhcp4`, and its D
 `kea-dhcp6`, and relays DHCP with dnsmasq. The output `kea` renders Kea's whole config of the
 `DHCPSubnet` documents, one config per VRF and family whose links they serve. The default VRF's
 servers run as `kea-dhcp4.service` and `kea-dhcp6.service`, and each other VRF's as
-`kea-dhcp4@<vrf>.service` and `kea-dhcp6@<vrf>.service`. `chalknos-dhcp.service` starts, reloads
+`kea-dhcp4@<vrf>.service` and `kea-dhcp6@<vrf>.service`. `router-dhcp.service` starts, reloads
 and stops them. The image carries Kea without its MySQL, PostgreSQL and Kerberos backends, its
 hooks other than the lease commands and run_script, and its Python shell, about 8 MiB of the
 image's compressed store. The output `dhcp-relay` renders a config of dnsmasq per VRF whose links
 `DHCPRelay` documents relay, which `dnsmasq-relay.service` and `dnsmasq-relay@<vrf>.service` run.
 
-The image option `chalknos.dhcp.enable`, `true` by default, decides whether a router image carries
-DHCP. An image built with it `false` has no Kea, no output `kea`, no effect `dhcp`, no servers or
-`chalknos-dhcp.service`, no diagnostic `dhcp-leases` and no kind `DHCPSubnet`, so its nodes refuse
-`DHCPSubnet` documents. Its build then needs no local build of Kea, which the binary cache does
-not hold in this form.
+The image option `chalkos.router.dhcp.enable`, `true` by default, decides whether a router image
+carries DHCP. An image built with it `false` has no Kea, no output `kea`, no effect `dhcp`, no
+servers or `router-dhcp.service`, no diagnostic `dhcp-leases` and no kind `DHCPSubnet`, so its nodes
+refuse `DHCPSubnet` documents. Its build then needs no local build of Kea, which the binary cache
+does not hold in this form.
 
-`chalknos.dhcpRelay.enable`, `true` by default, decides whether a router image carries the relay.
-An image built with it `false` has no dnsmasq, no output or effect `dhcp-relay`, no relays or
-`chalknos-dhcp-relays.service`, no user `dnsmasq` and no kind `DHCPRelay`.
+`chalkos.router.dhcpRelay.enable`, `true` by default, decides whether a router image carries the
+relay. An image built with it `false` has no dnsmasq, no output or effect `dhcp-relay`, no relays or
+`router-dhcp-relays.service`, no user `dnsmasq` and no kind `DHCPRelay`.
 
 ## The output kea renders a server per VRF
 
-`chalknos render kea` writes `kea-dhcp4.json` and `kea-dhcp6.json` for the default VRF and
+`chalkos-router render kea` writes `kea-dhcp4.json` and `kea-dhcp6.json` for the default VRF and
 `kea-dhcp4-<vrf>.json` and `kea-dhcp6-<vrf>.json` for each VRF that a subnet's links are in, a
 file for each family it serves there. For the office of
 [Lease addresses with DHCP](../configure/dhcp.md) it writes, among others, these parts of
@@ -128,7 +128,7 @@ one subnet applies to that subnet's clients alone.
 Kea reads DHCP requests on a raw socket of each link and sends the replies through it. Raw
 sockets take a link's frames before the kernel's IP stack and nftables see them, and frames
 sent through them pass no netfilter hook. A client without an address can therefore ask and get
-an answer, and the router's firewall needs no port for DHCPv4: the table `inet chalknos` has no
+an answer, and the router's firewall needs no port for DHCPv4: the table `inet router` has no
 line for it, and a `FirewallPolicy` of a zone to `local` does not filter it. The subnets'
 `interfaces` alone decide which links get DHCP, which is why each names its links one by one.
 
@@ -167,30 +167,29 @@ alone that lacks both flags.
 ## Delegated prefixes become routes
 
 Kea delegates prefixes but routes none of them. A delegated prefix needs a route on the router to
-the router that asked for it, at its link-local address on the link. Kea's run_script hook,
-loaded by a DHCPv6 server whose subnets delegate prefixes, runs `chalknos-dhcp6-pd` as the user
-`kea` on each committed, released, declined and expired lease. Kea runs a path with the hook
-point's name as its only argument, so the hook's path is a link to `chalknos` named
-`chalknos-dhcp6-pd`, and `chalknos` takes the command from the link's name. For a
-committed prefix it writes a record in `/var/lib/chalknos-dhcp6-pd/records`, named
-`<link>_<prefix>_<length>`, readable by every user. The record holds the address the request
-came from and when the lease ends. The hook writes it in `/var/lib/chalknos-dhcp6-pd/records.new`
-first and renames it into place, so the record appears whole and once. A release or an expiry
-removes it. `kea` owns both directories, the records' of mode 0755, but root owns their parent,
-so `kea` cannot put another directory in their place. The server's sandbox makes the parent
-writable as one mount, because a rename between two mounts fails. Kea runs
-only scripts of the directory that the unit's `KEA_HOOK_SCRIPTS_PATH` names, which holds
-`chalknos-dhcp6-pd` alone.
+the router that asked for it, at its link-local address on the link. Kea's run_script hook, loaded
+by a DHCPv6 server whose subnets delegate prefixes, runs `chalkos-router-dhcp6-pd` as the user `kea`
+on each committed, released, declined and expired lease. Kea runs a path with the hook point's name
+as its only argument, so the hook's path is a link to `chalkos-router` named
+`chalkos-router-dhcp6-pd`, and `chalkos-router` takes the command from the link's name. For a
+committed prefix it writes a record in `/var/lib/router-dhcp6-pd/records`, named
+`<link>_<prefix>_<length>`, readable by every user. The record holds the address the request came
+from and when the lease ends. The hook writes it in `/var/lib/router-dhcp6-pd/records.new` first and
+renames it into place, so the record appears whole and once. A release or an expiry removes it.
+`kea` owns both directories, the records' of mode 0755, but root owns their parent, so `kea` cannot
+put another directory in their place. The server's sandbox makes the parent writable as one mount,
+because a rename between two mounts fails. Kea runs only scripts of the directory that the unit's
+`KEA_HOOK_SCRIPTS_PATH` names, which holds `chalkos-router-dhcp6-pd` alone.
 
 Kea runs the hook without waiting for it. A release that comes right after its commit may run
 first and leave the commit's record behind. The route of the released prefix then lasts until
 the lease would have ended, the subnet's lease time at most.
 
-`chalknos-dhcp6-routes.service` runs `chalknos dhcp6 routes` as root with `CAP_NET_ADMIN`
+`router-dhcp6-routes.service` runs `chalkos-router dhcp6 routes` as root with `CAP_NET_ADMIN`
 alone, for 30 seconds at most, with no limit on how often it starts. A `.path` unit starts it
 when a record changes. A change during a run starts no other, so a timer starts the unit every
 minute as well, which also routes again the prefixes of a link that went down and came back. It
-runs at boot after `chalknos-dhcp.service`, which starts it after each run too. It routes each
+runs at boot after `router-dhcp.service`, which starts it after each run too. It routes each
 record whose prefix a rendered config delegates on the record's link, of the pool's length, to a
 link-local address, while its lease lasts:
 
@@ -222,7 +221,7 @@ the VRF.
 
 ## Relays run dnsmasq
 
-`chalknos render dhcp-relay` writes `dnsmasq-relay.conf` for the default VRF and
+`chalkos-router render dhcp-relay` writes `dnsmasq-relay.conf` for the default VRF and
 `dnsmasq-relay-<vrf>.conf` for each VRF that a relay's links are in:
 
 ```text
@@ -240,8 +239,8 @@ dhcp-relay=2001:db8:1::1,2001:db8:ff::53
 `port=0` turns dnsmasq's DNS off, and the config holds no range, so dnsmasq relays and serves
 nothing. Each `dhcp-relay` line relays the requests of the link that holds the first address to
 the server, and the server tells the client's subnet by that address. dnsmasq reads the lines at
-start alone. The effect `dhcp-relay` reloads `chalknos-dhcp-relays.service` when `dhcp-relay` or
-`networkd` changes, and that unit, with `chalknos services relay`, stops the relays without
+start alone. The effect `dhcp-relay` reloads `router-dhcp-relays.service` when `dhcp-relay` or
+`networkd` changes, and that unit, with `chalkos-router services relay`, stops the relays without
 a config, then restarts those that run and starts those that do not. A relay keeps no state and
 finds its links' addresses as requests come, so it starts before its links exist. A VRF's relay
 waits up to 30 seconds for the VRF's device.
@@ -280,13 +279,13 @@ one VRF, or when one of the two is in the default VRF, for both families alike. 
 side by side in any two VRFs, as their sockets take `SO_REUSEADDR`, and so do two DHCPv6 servers.
 Different families never collide.
 
-## chalknos-dhcp runs the servers
+## router-dhcp runs the servers
 
 Kea refuses a config that names a link the system lacks, at start and at a reload, and stops in
 the second case. So no server starts by itself at boot.
-`chalknos-dhcp.service`, a oneshot unit after `chalkos-config.service`, `chalknos-vrf.service`,
-`systemd-networkd.service` and `chalknos-firewall.service`, runs the servers of both families with
-`chalknos services kea`, and the effect `dhcp` reloads it whenever the output `kea` or
+`router-dhcp.service`, a oneshot unit after `chalkos-config.service`, `router-vrf.service`,
+`systemd-networkd.service` and `router-firewall.service`, runs the servers of both families with
+`chalkos-router services kea`, and the effect `dhcp` reloads it whenever the output `kea` or
 `networkd` changes. A start and a reload do the same:
 
 1. It stops and resets the servers that have no config, so that a subnet moved to another VRF
@@ -295,12 +294,12 @@ the second case. So no server starts by itself at boot.
 2. For each rendered config, it waits up to 30 seconds altogether for the config's links and its
    VRF's device to exist, as networkd creates VLANs and VRFs without waiting. A server whose links
    do not appear is neither started nor reloaded, and the unit fails naming it:
-   `chalknos: failed to run kea-dhcp4@guest.service, whose devices vlan20 do not exist`.
+   `chalkos-router: failed to run kea-dhcp4@guest.service, whose devices vlan20 do not exist`.
 3. It starts a server that does not run and reloads one that does. A reload sends Kea `SIGHUP`,
-   and Kea reads its config again and keeps its leases. A VRF's server whose VRF chalknos-vrf
+   and Kea reads its config again and keeps its leases. A VRF's server whose VRF router-vrf
    removed and networkd created anew restarts instead, as described below.
 4. It waits up to 30 seconds for the servers it started to run.
-5. It starts `chalknos-dhcp6-routes.service`, which routes the delegated prefixes of the configs
+5. It starts `router-dhcp6-routes.service`, which routes the delegated prefixes of the configs
    it now has.
 
 `stop` stops every server. In maintenance mode the node renders no output, so it runs no server.
@@ -317,14 +316,14 @@ systemd binds the unit's IP sockets to the VRF's device with `BindNetworkInterfa
 `unbound@` does for a VRF's resolver; without it, Kea cannot bind the address and fails. The
 unit requires the device's unit and records the device's index in
 `/run/kea/kea-dhcp4-<vrf>.ifindex` or `/run/kea/kea-dhcp6-<vrf>.ifindex` before Kea starts. A VRF
-that networkd made anew has a new index, so `chalknos-dhcp.service` restarts its server instead of
+that networkd made anew has a new index, so `router-dhcp.service` restarts its server instead of
 reloading it.
 
 Every server runs as the user `kea` with NixOS's usual sandbox: a read-only system, private
 devices and temporary files, and no other address families than Unix, netlink, IPv4 and IPv6. A
 DHCPv4 server also has `CAP_NET_RAW` and packet sockets, for its raw sockets, and
 `CAP_NET_BIND_SERVICE`, for port 67. A DHCPv6 server has `CAP_NET_BIND_SERVICE` alone, for port
-547, and may write below `/var/lib/chalknos-dhcp6-pd`, the records of its delegated prefixes.
+547, and may write below `/var/lib/router-dhcp6-pd`, the records of its delegated prefixes.
 
 ## Leases live in /var/lib/kea
 
@@ -344,7 +343,7 @@ and upgrades, so a lease outlives both.
 The DHCPv6 servers share their server identifier, a DUID that Kea keeps in
 `/var/lib/kea/kea-dhcp6-serverid`. DHCPv6 asks for one identifier per server, and the router's
 servers serve different links. The records of delegated prefixes live apart from the leases, in
-`/var/lib/chalknos-dhcp6-pd/records`, as
+`/var/lib/router-dhcp6-pd/records`, as
 [Delegated prefixes become routes](#delegated-prefixes-become-routes) describes.
 
 ## The status hook reads the servers' state
@@ -365,10 +364,10 @@ A DHCPv6 server's counts are its subnets' addresses (`assigned-nas`, `total-nas`
 (`assigned-pds`, `total-pds`). A server the hook cannot ask shows `unknown` in its rows and marks
 the block as a problem.
 
-The diagnostic `dhcp-leases` runs `chalknos diag dhcp-leases` as a member of the group `kea`. It
-connects to each server's control socket in `/run/kea` and asks for its config and its leases
-with `config-get` and `lease4-get-all` or `lease6-get-all` by the server's family, commands of
-the lease commands' hook, and prints a line per lease.
+The diagnostic `dhcp-leases` runs `chalkos-router diag dhcp-leases` as a member of the group `kea`.
+It connects to each server's control socket in `/run/kea` and asks for its config and its leases
+with `config-get` and `lease4-get-all` or `lease6-get-all` by the server's family, commands of the
+lease commands' hook, and prints a line per lease.
 
 The `status` hook also lists each rendered relay config's VRF with the state of its unit, which
 `systemctl show` gives, in a `dhcp-relay` block. A relay whose unit is not active marks the block

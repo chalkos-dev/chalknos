@@ -1,6 +1,6 @@
-// Package e2e holds chalknos's end-to-end tests, which boot the router images in chalklab VMs
-// through chalkos's harness, pkg/lab/labtest. chalkos.lib.e2eCheck runs them in the flake's
-// checks with the variables the harness reads, and CHALKNOS_ROUTER_IMAGE_DIR, the router image.
+// Package e2e holds chalkos-router's end-to-end tests, which boot the router images in chalklab VMs
+// through chalkos's harness, pkg/lab/labtest. chalkos.lib.e2eCheck runs them in the flake's checks
+// with the variables the harness reads, and CHALKOS_ROUTER_ROUTER_IMAGE_DIR, the router image.
 package e2e
 
 import (

@@ -1,5 +1,5 @@
 # A router's documents in the simulations, which the descriptor reads none of.
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec: {}

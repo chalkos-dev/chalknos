@@ -1,22 +1,22 @@
 # The units of the router's per-VRF services, which any feature with a service of one instance per
 # VRF builds its units from: the resolver's Unbound now, and later Kea's DHCP servers and the DHCP
-# relays. A feature imports this file with { chalknos, config, lib, chalkosLib }.
+# relays. A feature imports this file with { chalkos-router, config, lib, chalkosLib }.
 {
-  chalknos,
+  chalkos-router,
   chalkosLib,
   config,
   lib,
 }:
 {
-  # The template unit <name>@ of a per-VRF service, whose sockets systemd binds to the device of
-  # the VRF %I, as ip vrf exec would. systemd starts a unit whose interface it cannot find without
+  # The template unit <name>@ of a per-VRF service, whose sockets systemd binds to the device of the
+  # VRF %I, as ip vrf exec would. systemd starts a unit whose interface it cannot find without
   # binding its sockets, so recordDevice fails it instead; without its rendered config conf, as in
   # maintenance mode, it does not start. A device that goes and comes back stops nothing: the
   # reconciler restarts the unit once the device is back. systemd may see the old device go only
   # after that, and BindsTo= would then stop the restarted unit, hence Requires=. Its ExecStartPre=,
-  # chalknos vrf record-device, keeps the index of the VRF's device in
-  # $RUNTIME_DIRECTORY/<name>-<vrf>.ifindex, where chalknos services reads it, and fails while the
-  # VRF has no device, so that the instance does not start with its sockets bound to none.
+  # chalkos-router vrf record-device, keeps the index of the VRF's device in
+  # $RUNTIME_DIRECTORY/<name>-<vrf>.ifindex, where chalkos-router services reads it, and fails while
+  # the VRF has no device, so that the instance does not start with its sockets bound to none.
   vrfService =
     {
       name,
@@ -33,15 +33,15 @@
         ConditionPathExists = conf;
       };
       serviceConfig = serviceConfig // {
-        ExecStartPre = "${lib.getExe chalknos} vrf record-device ${name} %I";
+        ExecStartPre = "${lib.getExe chalkos-router} vrf record-device ${name} %I";
         BindNetworkInterface = "%I";
       };
     };
 
-  # The unit that runs `chalknos services <service> <dir>`, after chalknos-vrf and networkd, which
-  # remove and create the VRFs: it stops the service's units without a rendered config in dir, the
-  # output's directory, starts those of the rendered configs that do not run, once their VRF's
-  # device exists, and reloads the others; `stop` stops all. A VRF that chalknos-vrf removed and
+  # The unit that runs `chalkos-router services <service> <dir>`, after router-vrf and networkd,
+  # which remove and create the VRFs: it stops the service's units without a rendered config in dir,
+  # the output's directory, starts those of the rendered configs that do not run, once their VRF's
+  # device exists, and reloads the others; `stop` stops all. A VRF that router-vrf removed and
   # networkd created anew has a new ifindex, or no device yet, so its unit restarts on the new
   # device. systemctl reaches systemd over its socket, for which root needs no capability; groups
   # lets it read the records of vrf record-device. The service is one of pkg/services.Registry.
@@ -54,15 +54,15 @@
       groups ? [ ],
     }:
     let
-      reconcile = "${lib.getExe chalknos} services ${service} ${dir}";
+      reconcile = "${lib.getExe chalkos-router} services ${service} ${dir}";
     in
     {
       inherit description;
       after = [
         "chalkos-config.service"
-        "chalknos-vrf.service"
+        "router-vrf.service"
         "systemd-networkd.service"
-        "chalknos-firewall.service"
+        "router-firewall.service"
       ]
       ++ after;
       wantedBy = [ "multi-user.target" ];

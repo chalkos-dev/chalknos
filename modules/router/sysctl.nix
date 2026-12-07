@@ -1,11 +1,11 @@
 # The router's kernel settings, which the output router-sysctl renders from the node's Router
 # document into /run/sysctl.d. systemd-sysctl applies them at boot, once chalkos-config rendered
 # them, and again when they change.
-{ chalknos, lib, ... }:
+{ chalkos-router, lib, ... }:
 {
   chalkos.outputs.router-sysctl = {
     inputs = [ "Router" ];
-    render = "${lib.getExe chalknos} render router-sysctl";
+    render = "${lib.getExe chalkos-router} render router-sysctl";
     dir = "/run/sysctl.d";
   };
   chalkos.effects.router-sysctl = {

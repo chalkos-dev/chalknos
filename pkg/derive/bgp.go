@@ -6,7 +6,7 @@ import (
 	"net/netip"
 	"slices"
 
-	frrrender "github.com/chalkos-dev/chalknos/pkg/frr/render"
+	frrrender "github.com/chalkos-dev/chalkos-router/pkg/frr/render"
 	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
 	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )

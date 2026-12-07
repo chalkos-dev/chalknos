@@ -2,7 +2,7 @@
 # and Nix code, and that go.mod and flake.lock pin the same chalkos.
 {
   pkgs,
-  chalknos,
+  chalkos-router,
   outPath,
   orchestration,
 }:
@@ -16,7 +16,7 @@ in
   # against their golden files; regenerate them with
   # nix build .#checks.x86_64-linux.hooks 2>&1 | less, or with the jq of the check.
   hooks =
-    pkgs.runCommand "chalknos-hooks-golden"
+    pkgs.runCommand "chalkos-router-hooks-golden"
       {
         nativeBuildInputs = [
           pkgs.jq
@@ -34,8 +34,8 @@ in
         touch $out
       '';
 
-  go-test = chalknos.overrideAttrs {
-    pname = "chalknos-go-test";
+  go-test = chalkos-router.overrideAttrs {
+    pname = "chalkos-router-go-test";
     buildPhase = ''
       runHook preBuild
       go vet ./...
@@ -47,7 +47,7 @@ in
   };
 
   lint =
-    pkgs.runCommand "chalknos-lint"
+    pkgs.runCommand "chalkos-router-lint"
       {
         nativeBuildInputs = [
           pkgs.chalkos.go

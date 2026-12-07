@@ -14,8 +14,8 @@ import (
 	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )
 
-// Group is the API group of the router flavor's kinds, which the project keeps for chalknos.
-const Group = "nos.chalkos.dev"
+// Group is the API group of the router flavor's kinds, which the project keeps for chalkos-router.
+const Group = "router.chalkos.dev"
 
 // Input is what a renderer reads on standard input: the node's name and the documents of each
 // kind it takes, with their schema defaults.

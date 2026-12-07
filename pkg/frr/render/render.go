@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-// File is the file a renderer writes into its output's directory, which chalknos.frr.rendered
+// File is the file a renderer writes into its output's directory, which chalkos.router.frr.rendered
 // names.
 const File = "frr.conf"
 
@@ -30,7 +30,7 @@ var hostName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,62})$`)
 // node's name as FRR's hostname when FRR takes it, and the log.
 func Header(b *strings.Builder, renderer, node string) {
 	fmt.Fprintf(b, "! FRR's config, rendered by %s. frr.service fills in the passwords, and\n"+
-		"! chalknos-frr reload applies the changes.\n"+
+		"! chalkos-router-frr reload applies the changes.\n"+
 		"frr defaults traditional\n", renderer)
 	if hostName.MatchString(node) {
 		b.WriteString("hostname " + node + "\n")

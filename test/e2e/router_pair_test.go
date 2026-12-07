@@ -23,8 +23,8 @@ const r1Fabric = "192.168.200.1"
 
 // hostAddress is the address of QEMU's user-mode network that chalklab forwards to the test's
 // listener on the host. It is not the host's own address there, 10.0.2.2, which chalkctl's
-// connections come from: r2 routes hostAddress through r1, and its answers to chalkctl go out of its
-// own uplink.
+// connections come from: r2 routes hostAddress through r1, and its answers to chalkctl go out of
+// its own uplink.
 const hostAddress = "10.0.2.100"
 
 // hostPort is the port of hostAddress.
@@ -43,7 +43,7 @@ type routerPair struct {
 // firewall forwards it masqueraded out of its own uplink, enp0s2, where chalkctl reaches both
 // routers.
 func TestRouterPair(t *testing.T) {
-	labtest.RequireEnv(t, "CHALKLAB_CHALKLAB", "CHALKLAB_CHALKCTL", "CHALKLAB_SECRETS", "CHALKLAB_FIXTURES", "CHALKNOS_ROUTER_IMAGE_DIR")
+	labtest.RequireEnv(t, "CHALKLAB_CHALKLAB", "CHALKLAB_CHALKCTL", "CHALKLAB_SECRETS", "CHALKLAB_FIXTURES", "CHALKOS_ROUTER_ROUTER_IMAGE_DIR")
 	dir := labtest.VMDir(t)
 	forward := fmt.Sprintf("%s:%d=%s", hostAddress, hostPort, listen(t))
 	labtest.StartNTP(t)

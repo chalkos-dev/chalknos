@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
-	"github.com/chalkos-dev/chalknos/pkg/services"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/services"
 )
 
 // The output dhcp-relay: dnsmasq's DHCP relay of each VRF whose links DHCPRelay documents relay,
@@ -59,7 +59,7 @@ func DHCPRelay(in derive.Input, out string) error {
 		// default VRF's relay, whose sockets no device binds, and a VRF's relay of the same
 		// family do not bind beside each other. Unlike bind-interfaces, it waits for links
 		// that do not exist yet.
-		fmt.Fprintf(&b, "# dnsmasq's DHCP relay of the VRF %s, rendered by chalknos render dhcp-relay. It relays\n"+
+		fmt.Fprintf(&b, "# dnsmasq's DHCP relay of the VRF %s, rendered by chalkos-router render dhcp-relay. It relays\n"+
 			"# the requests of the clients on its links to the servers, and serves neither DHCP nor DNS.\n"+
 			"port=0\nbind-dynamic\nno-resolv\nno-hosts\nquiet-dhcp\nquiet-dhcp6\n", vrf)
 		slices.Sort(v.links)

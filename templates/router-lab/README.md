@@ -1,4 +1,4 @@
-# A chalknos router lab
+# A chalkos-router router lab
 
 A router and a client on its LAN, which `chalklab` runs as QEMU virtual machines on this machine,
 each with Secure Boot and a TPM. The router takes its WAN address by DHCP from QEMU's user-mode
@@ -16,7 +16,7 @@ The files:
 
 | File | Holds |
 | --- | --- |
-| `flake.nix` | Pins chalknos, and through it chalkos. Builds the images: `router-kvm` with the router flavor, and `client-kvm` without a flavor. |
+| `flake.nix` | Pins chalkos-router, and through it chalkos. Builds the images: `router-kvm` with the router flavor, and `client-kvm` without a flavor. |
 | `chalkos.yaml` | The fleet documents: the images, the secrets file, and the clusters with their nodes and config files. |
 | `nodes/router.yaml` | The router's interfaces, firewall, NAT, DHCP server and resolver. |
 | `nodes/client.yaml` | The client's interfaces. |
@@ -27,7 +27,7 @@ Create the lab:
 ```sh
 # The flake sees the files git tracks.
 git init && git add .
-# A shell with chalklab and chalkctl of the chalkos that chalknos pins.
+# A shell with chalklab and chalkctl of the chalkos that chalkos-router pins.
 nix develop
 # The fleet's secrets: secrets.json, which stays out of git, and secrets.pub.json, which the
 # images carry.
@@ -37,7 +37,7 @@ git add secrets.pub.json
 nix build .#router-kvm -o images/router-kvm
 nix build .#client-kvm -o images/client-kvm
 # Commit flake.lock with the rest, so the lab keeps the same versions.
-git add . && git commit -m "A chalknos router lab"
+git add . && git commit -m "A chalkos-router router lab"
 # Check the nodes' config against their images.
 chalkctl validate
 # Start the VMs and install the nodes.

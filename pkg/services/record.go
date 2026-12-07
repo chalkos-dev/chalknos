@@ -8,13 +8,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/chalkos-dev/chalknos/pkg/kernel"
+	"github.com/chalkos-dev/chalkos-router/pkg/kernel"
 )
 
 // RecordDevice keeps the index of the device of the VRF vrf, as netDir, /sys/class/net on a node,
-// shows it, in <runtimeDir>/<service>-<vrf>.ifindex, where chalknos services reads it, and fails
-// while the VRF has no device, so that the VRF's instance of a per-VRF service does not start with
-// its sockets bound to none. A per-VRF service's unit runs it as its ExecStartPre=.
+// shows it, in <runtimeDir>/<service>-<vrf>.ifindex, where chalkos-router services reads it, and
+// fails while the VRF has no device, so that the VRF's instance of a per-VRF service does not start
+// with its sockets bound to none. A per-VRF service's unit runs it as its ExecStartPre=.
 func RecordDevice(netDir, service, vrf, runtimeDir string) error {
 	if runtimeDir == "" {
 		return errors.New("RUNTIME_DIRECTORY is not set; run it as a unit's ExecStartPre= with a RuntimeDirectory=")
@@ -27,8 +27,8 @@ func RecordDevice(netDir, service, vrf, runtimeDir string) error {
 	return os.WriteFile(filepath.Join(runtimeDir, service+"-"+vrf+".ifindex"), []byte(strings.TrimSpace(line)+"\n"), 0o666)
 }
 
-// ErrNotReady is the error of a readiness probe that asks to be run again, which chalknos exits
-// with NotReady for.
+// ErrNotReady is the error of a readiness probe that asks to be run again, which chalkos-router
+// exits with NotReady for.
 var ErrNotReady = errors.New("not ready")
 
 // NotReady is the exit status of a readiness probe that asks to be run again, as an effect's
@@ -69,7 +69,7 @@ func ResolverVRFsReady(resolverDir, networkdDir string, links func() ([]kernel.L
 	return nil
 }
 
-// netdevTable is the value of each line Table=<value> of a VRF's .netdev as chalknos render
+// netdevTable is the value of each line Table=<value> of a VRF's .netdev as chalkos-router render
 // networkd writes it, a line each.
 func netdevTable(data []byte) string {
 	var tables []string

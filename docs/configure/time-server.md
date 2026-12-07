@@ -12,10 +12,10 @@ the time servers of its own `TimeSync`, as every node does, and passes that time
 
 ## Before you begin
 
-You need a router set up as [Set up a router](set-up.md) describes and an operator client file.
-Its image must accept the kind `TimeServer`. Router images do unless their modules set the image
-option `chalknos.ntp.enable` to `false`. An image without the time server refuses the kind: `chalkctl validate` reports that it
-`does not accept kind "TimeServer"`.
+You need a router set up as [Set up a router](set-up.md) describes and an operator client file. Its
+image must accept the kind `TimeServer`. Router images do unless their modules set the image option
+`chalkos.router.ntp.enable` to `false`. An image without the time server refuses the kind: `chalkctl
+validate` reports that it `does not accept kind "TimeServer"`.
 
 The examples configure a LAN router `r1` with the addresses `192.0.2.1/24` and
 `2001:db8:1::1/64` on `lan0`, whose clients are in `192.0.2.0/24` and `2001:db8:1::/64`.
@@ -25,7 +25,7 @@ The examples configure a LAN router `r1` with the addresses `192.0.2.1/24` and
 A router has one `TimeServer` at most:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: TimeServer
 metadata: {name: ntp}
 spec:

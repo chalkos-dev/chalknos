@@ -1,5 +1,5 @@
 // Renovate's configuration, laid out as chalkos's: the Mend Renovate App opens a pull request per
-// group each Monday morning. renovate-fixup.yml sets the vendor hash of nix/packages/chalknos.nix
+// group each Monday morning. renovate-fixup.yml sets the vendor hash of nix/packages/chalkos-router.nix
 // after Renovate's commit to a Go module branch.
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
@@ -13,7 +13,7 @@
   dependencyDashboard: true,
   labels: ['dependencies'],
   semanticCommits: 'enabled',
-  // deps is release-please's patch-releasing type: an update of what chalknos ships releases.
+  // deps is release-please's patch-releasing type: an update of what chalkos-router ships releases.
   // CI's own dependencies stay ci(deps), which do not.
   semanticCommitType: 'deps',
   semanticCommitScope: null,

@@ -1,4 +1,4 @@
-# NAT64 on router images whose chalknos.nat64.enable is true: the router's stateful NAT64
+# NAT64 on router images whose chalkos.router.nat64.enable is true: the router's stateful NAT64
 # instances, each in a network namespace of its own joined to its VRF, which the output jool
 # renders for Jool (default.nix).
 #
@@ -140,7 +140,7 @@ in
         type = types.listOf poolEntry;
         default = [ ];
         example = [ { prefix = "192.0.2.10/32"; } ];
-        description = "IPv4 addresses, with their ports, that the translated connections leave from: addresses routed to the router, not addresses of its links, which the router answers itself. The rules refuse an address that a `Network` document gives a link. An address a link takes from DHCP passes them, and `chalknos-nat64.service` then fails without changing an instance; leave pool4 empty instead. Empty takes the address of the link a connection leaves through, with the ports 61001 to 65535, which the router masquerades. The pools of two NAT64s share no address, which the renderers check. The firewall's NAT rules leave the translated connections alone.";
+        description = "IPv4 addresses, with their ports, that the translated connections leave from: addresses routed to the router, not addresses of its links, which the router answers itself. The rules refuse an address that a `Network` document gives a link. An address a link takes from DHCP passes them, and `router-nat64.service` then fails without changing an instance; leave pool4 empty instead. Empty takes the address of the link a connection leaves through, with the ports 61001 to 65535, which the router masquerades. The pools of two NAT64s share no address, which the renderers check. The firewall's NAT rules leave the translated connections alone.";
         rules = [
           {
             description = "A pool's entries are IPv4 ranges of 65536 addresses at most.";

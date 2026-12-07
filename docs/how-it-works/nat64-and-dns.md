@@ -15,7 +15,7 @@ and `BGP.spec.networks` the prefix BGP announces.
 
 ## The output jool renders an instance and a link per NAT64
 
-`chalknos render jool` writes two files per `NAT64`, named after it. The edge of
+`chalkos-router render jool` writes two files per `NAT64`, named after it. The edge of
 [Translate to IPv4 and resolve names](../configure/nat64-and-dns.md) renders `edge.json`, in
 Jool's own format:
 
@@ -152,21 +152,21 @@ networkd leaves the NAT64s' links alone. On a router image the output `networkd`
 networkd document of that name, a `NetDev` that creates a device of the link's name and a
 `Network` that networkd would apply to the link first.
 
-## chalknos-nat64 brings the instances to the rendered files
+## router-nat64 brings the instances to the rendered files
 
-`chalknos-nat64.service` runs the instances. It is a oneshot unit that starts at boot after
-`chalkos-config.service`, `chalknos-firewall.service` and `systemd-networkd.service`, and before
+`router-nat64.service` runs the instances. It is a oneshot unit that starts at boot after
+`chalkos-config.service`, `router-firewall.service` and `systemd-networkd.service`, and before
 `frr.service`. Each delivery that changes the output reloads it. A start and a reload both run
-`chalknos nat64 apply /run/chalkos/outputs/jool`, and its stop runs the same with `stop`.
-`chalknos` reads the kernel's links, addresses and routes over netlink, and runs `ip`, `nsenter`, `sysctl` and `jool` for each
-change. A start and a reload do the same:
+`chalkos-router nat64 apply /run/chalkos/outputs/jool`, and its stop runs the same with `stop`.
+`chalkos-router` reads the kernel's links, addresses and routes over netlink, and runs `ip`,
+`nsenter`, `sysctl` and `jool` for each change. A start and a reload do the same:
 
 1. It reads every file first, Jool's with `jool file check` and the link's against the form that
-   `chalknos render jool` writes. A file it refuses fails the unit, and no instance changes. When an
-   instance has an explicit pool, it then reads the router's IPv4 addresses, those from DHCP
-   included, which the rules cannot see. A pool that holds one fails the unit too, before any
-   instance changes:
-   `chalknos: NAT64 edge: the pool entry 192.0.2.252/30 holds 192.0.2.253, an address of the link eth0, …`.
+`chalkos-router render jool` writes. A file it refuses fails the unit, and no instance changes. When
+an instance has an explicit pool, it then reads the router's IPv4 addresses, those from DHCP
+included, which the rules cannot see. A pool that holds one fails the unit too, before any instance
+changes: `chalkos-router: NAT64 edge: the pool entry 192.0.2.252/30 holds 192.0.2.253, an address of
+the link eth0, …`.
 2. Per instance, it creates the namespace, turns forwarding off inside it, and creates the veth
    pair. A link whose other end is not in the namespace is made anew. A device of the link's name
    and another kind, such as a dummy, stays, and the instance fails.
@@ -267,11 +267,11 @@ routes of the prefix, the pool and the link's /30 lead back to the link they com
 
 ## The output unbound renders Unbound's whole config
 
-`chalknos render unbound` writes `unbound.conf` from the default VRF's `Resolver`. The edge's
+`chalkos-router render unbound` writes `unbound.conf` from the default VRF's `Resolver`. The edge's
 `Resolver` renders:
 
 ```text
-# Unbound's config, rendered by chalknos render unbound from the node's Resolver.
+# Unbound's config, rendered by chalkos-router render unbound from the node's Resolver.
 # unbound-control reload_keep_cache applies it.
 server:
   username: ""
@@ -352,7 +352,7 @@ refuses the delivery before it changes anything.
 
 `/etc/unbound/unbound.conf` links to the rendered file of the default VRF, and NixOS's
 `unbound.service` runs it. The unit starts only when the node has that file, after
-`chalkos-config.service`, `chalknos-firewall.service` and `chalknos-nat64.service`. In maintenance
+`chalkos-config.service`, `router-firewall.service` and `router-nat64.service`. In maintenance
 mode the node has none and runs no resolver. Two effects act on the unit:
 
 - `unbound` reloads it when the config changes, with `unbound-control reload_keep_cache`. That
@@ -362,22 +362,22 @@ mode the node has none and runs no resolver. Two effects act on the unit:
   the unit's condition no longer holds and the restart leaves it stopped. Resolvers of other VRFs
   do not count.
 
-A VRF's resolver runs as `unbound@<vrf>.service`, a template unit with the default VRF's
-hardening and `CAP_NET_BIND_SERVICE` alone. It reads `unbound-<vrf>.conf` and keeps its control
-socket in `/run/unbound-<vrf>`. `BindNetworkInterface=<vrf>` has systemd bind every socket of the
-unit to the VRF's device, as `ip vrf exec` would, so Unbound answers on the VRF's links and sends
-its queries through the VRF's table. systemd binds the sockets to the device's index, which it
-looks up when the unit starts. The unit's `ExecStartPre=`, `chalknos vrf record-device`, writes
-that index to `/run/unbound-<vrf>/unbound-<vrf>.ifindex` before Unbound starts, and fails if the
-VRF has no device, since systemd would otherwise start Unbound with its sockets in the default
-VRF. The unit requires the VRF's device unit, so a start waits for the device to appear, but the
-device going away does not stop the resolver.
+A VRF's resolver runs as `unbound@<vrf>.service`, a template unit with the default VRF's hardening
+and `CAP_NET_BIND_SERVICE` alone. It reads `unbound-<vrf>.conf` and keeps its control socket in
+`/run/unbound-<vrf>`. `BindNetworkInterface=<vrf>` has systemd bind every socket of the unit to the
+VRF's device, as `ip vrf exec` would, so Unbound answers on the VRF's links and sends its queries
+through the VRF's table. systemd binds the sockets to the device's index, which it looks up when the
+unit starts. The unit's `ExecStartPre=`, `chalkos-router vrf record-device`, writes that index to
+`/run/unbound-<vrf>/unbound-<vrf>.ifindex` before Unbound starts, and fails if the VRF has no
+device, since systemd would otherwise start Unbound with its sockets in the default VRF. The unit
+requires the VRF's device unit, so a start waits for the device to appear, but the device going away
+does not stop the resolver.
 
-`chalknos-resolvers.service` runs these units with `chalknos services unbound`. It is a oneshot
-unit that starts at boot after `chalknos-vrf.service` and networkd, which create the VRFs.
+`router-resolvers.service` runs these units with `chalkos-router services unbound`. It is a oneshot
+unit that starts at boot after `router-vrf.service` and networkd, which create the VRFs.
 It starts the resolver of each rendered `unbound-<vrf>.conf` that does not run, once the VRF's
 device exists, and reloads those that run.
-When a delivery changes a VRF's table, `chalknos-vrf.service` deletes the VRF and networkd creates
+When a delivery changes a VRF's table, `router-vrf.service` deletes the VRF and networkd creates
 it again with a new index. A running resolver whose recorded index differs from the device's, or
 whose VRF has no device yet, is restarted once the device exists, so its sockets bind to the new
 device. The unit then stops the resolvers that have no config. It waits 30 seconds at most for the
@@ -394,7 +394,7 @@ The node's own name lookups go through systemd-resolved as on every node, not th
 
 ## The firewall accepts DNS from the resolver's clients
 
-The input chain of `inet chalknos` accepts DNS, UDP and TCP port 53, from the ranges of `allow` to
+The input chain of `inet router` accepts DNS, UDP and TCP port 53, from the ranges of `allow` to
 the addresses of `listen`, with a line per family that both hold. The edge renders:
 
 ```text
@@ -417,7 +417,7 @@ chain.
 ## The status hook reads Jool's state
 
 `chalkctl status` shows a router's NAT64 instances through the `status` hook. For each NAT64 that
-the output `jool` rendered a file of, `chalknos-hooks` enters the instance's namespace with
+the output `jool` rendered a file of, `chalkos-router-hooks` enters the instance's namespace with
 `nsenter --net=/run/netns/nat64-<name>`, reads the counters of sessions and bindings from
 `jool stats display` and sums the ports of each protocol's pool from `jool pool4 display`. An
 instance or namespace removed meanwhile is left out. When Jool fails, the block reads
@@ -428,12 +428,12 @@ Entering a namespace takes `setns` and `CAP_SYS_ADMIN`, and Jool's statistics ta
 capabilities, `RestrictNamespaces=net` and a read-only bind of the output's directory. The other
 reader hooks keep no capabilities.
 
-The status shows no resolver. An image whose modules set `chalknos.nat64.enable` to `false`
-carries no Jool and refuses the kind `NAT64`; one that sets `chalknos.resolver.enable` to `false`
-carries no Unbound and refuses the kind `Resolver`. Such an image renders no file of that feature,
-and the status shows no `nat64` block.
+The status shows no resolver. An image whose modules set `chalkos.router.nat64.enable` to `false`
+carries no Jool and refuses the kind `NAT64`; one that sets `chalkos.router.resolver.enable` to
+`false` carries no Unbound and refuses the kind `Resolver`. Such an image renders no file of that
+feature, and the status shows no `nat64` block.
 
-The diagnostic `nat64-sessions` runs `chalknos diag nat64-sessions`, which lists an instance's
+The diagnostic `nat64-sessions` runs `chalkos-router diag nat64-sessions`, which lists an instance's
 sessions with `jool session display`, for TCP, UDP and ICMP, and stops at the first protocol that
 fails. It declares `networkNamespace = "nat64-{instance}"`, so chalkd runs it in the instance's
 namespace. Jool shows the sessions to `CAP_NET_ADMIN` alone, which the diagnostic's unit gets. It
@@ -444,7 +444,7 @@ needs an operator, as the sessions show who connects where.
 - The firewall's policies do not limit who uses a NAT64. Routing to the prefix and the
   reverse-path filter do.
 - A pool entry holds no address of the router's links, which the router answers itself. The
-  rules cannot see an address from DHCP, so `chalknos-nat64.service` refuses it when it runs.
+  rules cannot see an address from DHCP, so `router-nat64.service` refuses it when it runs.
 - An empty pool's connections are masqueraded, so conntrack lets in only the replies of
   connections that clients opened. Jool's own pools let a binding's remote hosts in.
 - Each translated connection takes two conntrack entries in the router's namespace, one per side.
@@ -460,7 +460,7 @@ needs an operator, as the sessions show who connects where.
 - The rules do not compare a resolver's DNS64 prefix with the NAT64s' prefixes.
 - The kinds' rules do not report a record twice or a CNAME beside another record. The renderer of
   `unbound` refuses them at a delivery.
-- `chalknos-nat64.service` and `chalknos-resolvers.service` are units of the boot. When one fails
+- `router-nat64.service` and `router-resolvers.service` are units of the boot. When one fails
   on an upgrade's first boot, the health check fails and the node falls back to its previous
   image.
 - Jool is an out-of-tree module, and the kernel marks itself tainted when it loads it. The image

@@ -14,12 +14,12 @@ spec:
   match: {name: guest0}
   network: {address: ["2001:db8:3::1/64"]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: guest}
 spec: {table: 300, interfaces: [guest0]}
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: Resolver
 metadata: {name: guest}
 spec:

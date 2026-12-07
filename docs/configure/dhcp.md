@@ -12,19 +12,20 @@ gateway and PXE boot files, and IPv6 routers on the link may get a prefix of the
 `DHCPRelay` document makes the router relay its links' requests to DHCP servers elsewhere
 instead. This page serves an office LAN, reserves an address, boots PXE clients, serves a VRF's
 links, serves IPv6, delegates prefixes, relays requests and checks the leases.
-[DHCP on a router](../how-it-works/dhcp.md) explains how chalknos runs Kea and dnsmasq.
+[DHCP on a router](../how-it-works/dhcp.md) explains how chalkos-router runs Kea and dnsmasq.
 
 ## Before you begin
 
-You need a router set up as [Set up a router](set-up.md) describes and an operator client file.
-Its image must carry Kea. Router images do unless their modules set the image option
-`chalknos.dhcp.enable` to `false`. An image without Kea does not accept `DHCPSubnet` documents:
-`chalkctl validate` reports that it `does not accept kind "DHCPSubnet"`. Ask the image author for
-an image with DHCP; [How a router works](../how-it-works/overview.md) lists the options of every
-router feature.
+You need a router set up as [Set up a router](set-up.md) describes and an operator client file. Its
+image must carry Kea. Router images do unless their modules set the image option
+`chalkos.router.dhcp.enable` to `false`. An image without Kea does not accept `DHCPSubnet`
+documents: `chalkctl validate` reports that it `does not accept kind "DHCPSubnet"`. Ask the image
+author for an image with DHCP; [How a router works](../how-it-works/overview.md) lists the options
+of every router feature.
 
-Relays need dnsmasq, which router images carry unless their modules set `chalknos.dhcpRelay.enable`
-to `false`. An image without it refuses `DHCPRelay` documents the same way.
+Relays need dnsmasq, which router images carry unless their modules set
+`chalkos.router.dhcpRelay.enable` to `false`. An image without it refuses `DHCPRelay` documents the
+same way.
 
 The examples configure a LAN router `r1` with these links:
 
@@ -41,7 +42,7 @@ it a static address in the subnet. Kea answers a link's clients from that addres
 The `DHCPSubnet` `office` leases addresses of `192.0.2.100` to `192.0.2.199` on `lan0`:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: DHCPSubnet
 metadata: {name: office}
 spec:
@@ -121,7 +122,7 @@ A subnet whose links are in a VRF is served by a DHCP server of that VRF, apart 
 VRF's. The guests' subnet on `vlan20`, in the VRF `guest`, leases for an hour:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: DHCPSubnet
 metadata: {name: guests}
 spec:
@@ -132,7 +133,7 @@ spec:
   dns: [198.51.100.1]
   leaseTime: 1h
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: guest}
 spec: {table: 300, interfaces: [vlan20]}
@@ -162,7 +163,7 @@ A subnet of an IPv6 range makes Kea's DHCPv6 server lease its addresses. The `DH
 printer:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: DHCPSubnet
 metadata: {name: office6}
 spec:
@@ -214,7 +215,7 @@ provider gives its customers' home routers. The subnet `customers` delegates a /
 `2001:db8:100::/40` to each home router on `cust0` that asks, for a day:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: DHCPSubnet
 metadata: {name: customers}
 spec:
@@ -248,7 +249,7 @@ links' VRF, and their answers back. The relay `office` relays `lan0` to a centra
 family behind the uplink `wan0`:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: DHCPRelay
 metadata: {name: office}
 spec:
@@ -267,14 +268,14 @@ A relay in a VRF reaches its servers through the VRF's routes. The relay `guests
 of `vlan20`, in the VRF `guest`, to a server on the VRF's own uplink `vlan30`, a VLAN on `wan0`:
 
 ```yaml
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: DHCPRelay
 metadata: {name: guests}
 spec:
   interfaces: [vlan20]
   servers: [203.0.113.154]
 ---
-apiVersion: nos.chalkos.dev/v1alpha1
+apiVersion: router.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: guest}
 spec: {table: 300, interfaces: [vlan20, vlan30]}
@@ -327,7 +328,7 @@ dhcp:
 A server whose leases the `status` hook could not read shows `unknown` in its rows, and the block
 is marked as a problem. A router that relays shows a `dhcp-relay` block with each VRF's relay and
 its unit's state, such as `active`; a relay whose unit is not active marks the block as a problem. `chalkctl logs r1 --unit kea-dhcp6@access.service` shows Kea's log, and
-`chalkctl logs r1 --unit chalknos-dhcp.service` the log of the unit that starts the servers and
+`chalkctl logs r1 --unit router-dhcp.service` the log of the unit that starts the servers and
 `chalkctl logs r1 --unit dnsmasq-relay@guest.service` a relay's.
 
 The routes of delegated prefixes have the protocol `dhcp-pd`:

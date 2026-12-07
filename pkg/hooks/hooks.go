@@ -1,8 +1,8 @@
-// Package hooks holds the router flavor's hooks, which cmd/chalknos-hooks serves: the router's
-// facts, its status in the display schema, its routes, whether its BGP sessions are up, whether it
-// carries the routes while another router reboots, and the graceful shutdown of its BGP sessions
-// around its own reboot. They read FRR through vtysh and the kernel through netlink, as the
-// router's daemons hold the state, with no service of the flavor's own in between.
+// Package hooks holds the router flavor's hooks, which cmd/chalkos-router-hooks serves: the
+// router's facts, its status in the display schema, its routes, whether its BGP sessions are up,
+// whether it carries the routes while another router reboots, and the graceful shutdown of its BGP
+// sessions around its own reboot. They read FRR through vtysh and the kernel through netlink, as
+// the router's daemons hold the state, with no service of the flavor's own in between.
 package hooks
 
 import (
@@ -18,11 +18,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/chalkos-dev/chalknos/pkg/derive"
-	"github.com/chalkos-dev/chalknos/pkg/frr/status"
-	"github.com/chalkos-dev/chalknos/pkg/kernel"
-	"github.com/chalkos-dev/chalknos/pkg/nat64"
-	"github.com/chalkos-dev/chalknos/pkg/services"
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/frr/status"
+	"github.com/chalkos-dev/chalkos-router/pkg/kernel"
+	"github.com/chalkos-dev/chalkos-router/pkg/nat64"
+	"github.com/chalkos-dev/chalkos-router/pkg/services"
 	"github.com/chalkos-dev/chalkos/pkg/hook"
 	"github.com/chalkos-dev/chalkos/pkg/hook/display"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
@@ -40,7 +40,7 @@ type Options struct {
 	// Systemctl is systemd's systemctl, which reloads frr.service and tells the DHCP relays' units'
 	// states.
 	Systemctl string
-	// Marker is the file whose presence has chalknos-frr fill announce a graceful shutdown;
+	// Marker is the file whose presence has chalkos-router-frr fill announce a graceful shutdown;
 	// DefaultMarker when empty.
 	Marker string
 	// Jool is Jool's tool, run in each NAT64 instance's namespace through Nsenter, and NAT64Dir the
@@ -60,7 +60,7 @@ type Options struct {
 const DefaultRunDir = "/run"
 
 // DefaultMarker is the marker of a graceful shutdown, in /run, which a reboot clears.
-const DefaultMarker = "/run/chalknos/bgp-shutdown"
+const DefaultMarker = "/run/router/bgp-shutdown"
 
 // Hooks are the router's hooks.
 type Hooks struct{ o Options }

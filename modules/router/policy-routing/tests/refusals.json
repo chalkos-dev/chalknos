@@ -2,7 +2,7 @@
   "about": "Next hops and a LAN's policies, and per case a NextHop or PolicyRoute document that their rules\nrefuse.",
   "base": [
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "Router",
       "metadata": {
         "name": "router"
@@ -52,7 +52,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "FirewallZone",
       "metadata": {
         "name": "lan"
@@ -64,7 +64,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "AddressSet",
       "metadata": {
         "name": "guests"
@@ -77,7 +77,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "VRF",
       "metadata": {
         "name": "transit"
@@ -90,7 +90,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "NextHop",
       "metadata": {
         "name": "b4"
@@ -102,7 +102,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "NextHop",
       "metadata": {
         "name": "b6"
@@ -118,7 +118,7 @@
     "next-hop-on-lo": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NextHop",
           "metadata": {
             "name": "spare"
@@ -142,7 +142,7 @@
     "next-hop-in-the-main-table": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NextHop",
           "metadata": {
             "name": "spare"
@@ -166,7 +166,7 @@
     "next-hop-in-a-vrfs-table": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NextHop",
           "metadata": {
             "name": "spare"
@@ -190,7 +190,7 @@
     "zone-and-interfaces": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PolicyRoute",
           "metadata": {
             "name": "lan"
@@ -227,7 +227,7 @@
     "empty-in": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PolicyRoute",
           "metadata": {
             "name": "lan"
@@ -259,7 +259,7 @@
     "empty-match": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PolicyRoute",
           "metadata": {
             "name": "lan"
@@ -288,7 +288,7 @@
     "set-beside-ranges": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PolicyRoute",
           "metadata": {
             "name": "lan"
@@ -324,7 +324,7 @@
     "family-and-a-set-of-the-other": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PolicyRoute",
           "metadata": {
             "name": "lan"
@@ -364,7 +364,7 @@
     "ports-without-a-protocol": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PolicyRoute",
           "metadata": {
             "name": "lan"
@@ -397,7 +397,7 @@
     "no-target": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PolicyRoute",
           "metadata": {
             "name": "lan"
@@ -428,7 +428,7 @@
     "two-targets": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PolicyRoute",
           "metadata": {
             "name": "lan"
@@ -462,7 +462,7 @@
     "next-hop-of-the-other-family": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PolicyRoute",
           "metadata": {
             "name": "lan"
@@ -497,7 +497,7 @@
     "next-hop-of-a-family-the-match-leaves-out": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PolicyRoute",
           "metadata": {
             "name": "lan"
@@ -528,7 +528,7 @@
     "local-table": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PolicyRoute",
           "metadata": {
             "name": "lan"
@@ -561,7 +561,7 @@
     "vrfs-table": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PolicyRoute",
           "metadata": {
             "name": "lan"
@@ -594,7 +594,7 @@
     "next-hops-table": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "PolicyRoute",
           "metadata": {
             "name": "lan"
@@ -627,7 +627,7 @@
     "next-hop-of-0.0.0.0": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NextHop",
           "metadata": {
             "name": "spare"
@@ -651,7 +651,7 @@
     "next-hop-of-ipv6-unspecified": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NextHop",
           "metadata": {
             "name": "spare"
@@ -675,7 +675,7 @@
     "next-hop-of-127.0.0.1": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NextHop",
           "metadata": {
             "name": "spare"
@@ -699,7 +699,7 @@
     "next-hop-of-127.1.2.3": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NextHop",
           "metadata": {
             "name": "spare"
@@ -723,7 +723,7 @@
     "next-hop-of-ipv6-loopback": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NextHop",
           "metadata": {
             "name": "spare"
@@ -747,7 +747,7 @@
     "next-hop-of-224.0.0.1": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NextHop",
           "metadata": {
             "name": "spare"
@@ -771,7 +771,7 @@
     "next-hop-of-239.255.255.250": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NextHop",
           "metadata": {
             "name": "spare"
@@ -795,7 +795,7 @@
     "next-hop-of-ff02-1": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NextHop",
           "metadata": {
             "name": "spare"
@@ -819,7 +819,7 @@
     "next-hop-of-255.255.255.255": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NextHop",
           "metadata": {
             "name": "spare"
@@ -843,7 +843,7 @@
     "next-hop-of-ffff-198.51.100.130": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NextHop",
           "metadata": {
             "name": "spare"
@@ -867,7 +867,7 @@
     "next-hop-of-ffff-127.0.0.1": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "NextHop",
           "metadata": {
             "name": "spare"

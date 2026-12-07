@@ -2,7 +2,7 @@
   "about": "Two VRFs, and per case a VRF document that the VRF kind's schema or rules refuse.",
   "base": [
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "Router",
       "metadata": {
         "name": "router"
@@ -52,7 +52,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "VRF",
       "metadata": {
         "name": "tenant"
@@ -65,7 +65,7 @@
       }
     },
     {
-      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "apiVersion": "router.chalkos.dev/v1alpha1",
       "kind": "VRF",
       "metadata": {
         "name": "internet"
@@ -82,7 +82,7 @@
     "name-past-15-characters": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "tenant-12345678x"
@@ -102,7 +102,7 @@
     "name-of-a-nat64s-link": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "n64-a"
@@ -122,7 +122,7 @@
     "zoned-vrf-that-imports": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "internet"
@@ -134,7 +134,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "tenant"
@@ -153,7 +153,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "tenant"
@@ -177,7 +177,7 @@
     "zoned-vrf-that-another-imports": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "internet"
@@ -189,7 +189,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "tenant"
@@ -208,7 +208,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "internet"
@@ -232,7 +232,7 @@
     "zoned-vrf-that-the-default-vrf-imports": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "tenant"
@@ -246,7 +246,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "bgp"
@@ -264,7 +264,7 @@
           }
         },
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "BGP",
           "metadata": {
             "name": "tenant"
@@ -286,7 +286,7 @@
     "no-table": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "lab"
@@ -307,7 +307,7 @@
     "interface-of-a-space": {
       "documents": [
         {
-          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "apiVersion": "router.chalkos.dev/v1alpha1",
           "kind": "VRF",
           "metadata": {
             "name": "lab"
