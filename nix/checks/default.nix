@@ -1,5 +1,5 @@
 # The repository's checks beside the image's tests: the Go tests and vet, the format of the Go
-# and Nix code, and that go.mod and flake.lock pin the same chalkos. The frozen reference tree is left out of all of them.
+# and Nix code, and that go.mod and flake.lock pin the same chalkos.
 {
   pkgs,
   chalknos,
@@ -76,7 +76,7 @@ in
           echo "error: go.mod requires chalkos $want, but flake.lock pins $rev ($ref); move both together" >&2
           exit 1
         }
-        nix=$(find . -path ./frozen -prune -o -name '*.nix' -print)
+        nix=$(find . -name '*.nix')
         nixfmt --check $nix
         deadnix --fail $nix
         touch $out
