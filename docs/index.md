@@ -57,6 +57,7 @@ An image that turns one off carries none of the feature's software and refuses i
 | --- | --- | --- |
 | `chalknos.bgp.enable` | FRR, which runs BGP and BFD | `BGP`, `BGPPeer`, `CommunityList`, `PrefixList`, `RoutingPolicy` |
 | `chalknos.dhcp.enable` | the DHCP server, Kea, which chalknos builds from source | `DHCPSubnet` |
+| `chalknos.dhcpRelay.enable` | the DHCP relay, dnsmasq | `DHCPRelay` |
 | `chalknos.nat64.enable` | Jool, the kernel module and tool of the NAT64 instances | `NAT64` |
 | `chalknos.ntp.enable` | an NTP server, the node's chrony | `TimeServer` |
 | `chalknos.resolver.enable` | Unbound, the DNS resolvers of the router's VRFs | `Resolver` |

@@ -44,9 +44,9 @@ accepted.
 DHCPv4 to the router's DHCP server reaches no rule of the chain: Kea reads it on raw sockets,
 ahead of the table, as [DHCP on a router](dhcp.md#keas-raw-sockets-come-before-the-firewall)
 describes.
-DHCPv6 to the router's DHCPv6 servers passes the chain: it accepts UDP port 547 from link-local
-addresses on each IPv6 subnet's link, in the link's VRF, as
-[DHCP on a router](dhcp.md) describes. The input chain of the LAN example, whose node API answers
+DHCPv6 to the router's DHCPv6 servers and DHCP to its relays pass the chain: it accepts UDP port
+547 from link-local addresses on each IPv6 subnet's link and on each relay's links, and UDP port 67
+on each relay's links, in the links' VRF, as [DHCP on a router](dhcp.md) describes. The input chain of the LAN example, whose node API answers
 on `lan0` and whose resolver answers the LAN, reads:
 
 ```text

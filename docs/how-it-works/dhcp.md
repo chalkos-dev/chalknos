@@ -1,24 +1,29 @@
 ---
 title: "DHCP on a router"
-description: "How a router image leases addresses with Kea: the configs the output renders per VRF and family, the sockets and the firewall, chalknos-dhcp and the servers of each VRF, the routes of delegated prefixes, the lease files and the state the hooks read"
+description: "How a router image leases addresses with Kea and relays DHCP with dnsmasq: the configs the outputs render per VRF and family, the sockets and the firewall, chalknos-dhcp and the servers of each VRF, the routes of delegated prefixes, the relays, the lease files and the state the hooks read"
 ---
 
 # DHCP on a router
 
 A router image leases addresses with Kea's DHCPv4 server, `kea-dhcp4`, and its DHCPv6 server,
-`kea-dhcp6`. The output `kea` renders Kea's whole config of the
+`kea-dhcp6`, and relays DHCP with dnsmasq. The output `kea` renders Kea's whole config of the
 `DHCPSubnet` documents, one config per VRF and family whose links they serve. The default VRF's
 servers run as `kea-dhcp4.service` and `kea-dhcp6.service`, and each other VRF's as
 `kea-dhcp4@<vrf>.service` and `kea-dhcp6@<vrf>.service`. `chalknos-dhcp.service` starts, reloads
 and stops them. The image carries Kea without its MySQL, PostgreSQL and Kerberos backends, its
 hooks other than the lease commands and run_script, and its Python shell, about 8 MiB of the
-image's compressed store.
+image's compressed store. The output `dhcp-relay` renders a config of dnsmasq per VRF whose links
+`DHCPRelay` documents relay, which `dnsmasq-relay.service` and `dnsmasq-relay@<vrf>.service` run.
 
 The image option `chalknos.dhcp.enable`, `true` by default, decides whether a router image carries
 DHCP. An image built with it `false` has no Kea, no output `kea`, no effect `dhcp`, no servers or
 `chalknos-dhcp.service`, no diagnostic `dhcp-leases` and no kind `DHCPSubnet`, so its nodes refuse
 `DHCPSubnet` documents. Its build then needs no local build of Kea, which the binary cache does
 not hold in this form.
+
+`chalknos.dhcpRelay.enable`, `true` by default, decides whether a router image carries the relay.
+An image built with it `false` has no dnsmasq, no output or effect `dhcp-relay`, no relays or
+`chalknos-dhcp-relays.service`, no user `dnsmasq` and no kind `DHCPRelay`.
 
 ## The output kea renders a server per VRF
 
@@ -215,6 +220,66 @@ VRF's table. So the renderer refuses a delegated range that holds one of the rou
 addresses on the VRF's links, the destination of a `Network`'s route there or a NAT64's prefix in
 the VRF.
 
+## Relays run dnsmasq
+
+`chalknos render dhcp-relay` writes `dnsmasq-relay.conf` for the default VRF and
+`dnsmasq-relay-<vrf>.conf` for each VRF that a relay's links are in:
+
+```text
+port=0
+bind-dynamic
+no-resolv
+no-hosts
+quiet-dhcp
+quiet-dhcp6
+interface=lan0
+dhcp-relay=192.0.2.1,203.0.113.53
+dhcp-relay=2001:db8:1::1,2001:db8:ff::53
+```
+
+`port=0` turns dnsmasq's DNS off, and the config holds no range, so dnsmasq relays and serves
+nothing. Each `dhcp-relay` line relays the requests of the link that holds the first address to
+the server, and the server tells the client's subnet by that address. dnsmasq reads the lines at
+start alone. The effect `dhcp-relay` reloads `chalknos-dhcp-relays.service` when `dhcp-relay` or
+`networkd` changes, and that unit, with `chalknos services relay`, stops the relays without
+a config, then restarts those that run and starts those that do not. A relay keeps no state and
+finds its links' addresses as requests come, so it starts before its links exist. A VRF's relay
+waits up to 30 seconds for the VRF's device.
+
+dnsmasq binds `0.0.0.0:67` and `[::]:547`. `bind-dynamic` gives the sockets `SO_REUSEADDR`, so
+the relays of one family in the default VRF and in another VRF bind beside each other, and each
+relays its own links alone. Unlike `bind-interfaces`, `bind-dynamic` lets a relay start before its
+links exist. The firewall opens the ports on the relays' links:
+
+```text
+iifname { "lan0" } ip saddr { 0.0.0.0/0 } udp dport { 67 } accept comment "DHCPRelay office"
+iifname { "lan0" } ip6 saddr { fe80::/10 } udp dport { 547 } accept comment "DHCPRelay office"
+```
+
+The servers answer the address the relay sent from, so their answers pass as replies to the
+relay's requests. A VRF's relay, `dnsmasq-relay@<vrf>.service`, is bound to the VRF's device with
+`BindNetworkInterface=`, as Kea's servers of a VRF are, and records the device's index in
+`/run/dnsmasq-relay/dnsmasq-relay-<vrf>.ifindex`.
+
+Each relay runs as the user `dnsmasq` with `CAP_NET_BIND_SERVICE`, `CAP_NET_RAW` and
+`CAP_NET_ADMIN`, which dnsmasq demands of a relay: a DHCPv6 relay opens the ICMPv6 socket of
+router advertisements, and a DHCPv4 relay writes the ARP entry of a client without an address to
+answer it. dnsmasq keeps the same capabilities when it starts as root anywhere else.
+
+## A family's server and relay share no VRF
+
+Kea's sockets and dnsmasq's of a family use the same port, and dnsmasq binds the wildcard
+addresses. For DHCPv4, Kea binds a UDP socket to port 67 of each link's address without
+`SO_REUSEADDR`. That socket and dnsmasq's bind side by side only when each is bound to the device
+of a different VRF, and a socket of the default VRF is bound to none. For DHCPv6, Kea's sockets on
+port 547 and dnsmasq's would bind side by side. In one VRF, each would then take some of the
+link's requests, so a request could reach the relay instead of the server or the reverse.
+
+So the renderers refuse a family that a `DHCPRelay` relays and a `DHCPSubnet` serves in
+one VRF, or when one of the two is in the default VRF, for both families alike. Two relays bind
+side by side in any two VRFs, as their sockets take `SO_REUSEADDR`, and so do two DHCPv6 servers.
+Different families never collide.
+
 ## chalknos-dhcp runs the servers
 
 Kea refuses a config that names a link the system lacks, at start and at a reload, and stops in
@@ -303,16 +368,21 @@ the block as a problem.
 The diagnostic `dhcp-leases` runs `chalknos diag dhcp-leases` as a member of the group `kea`. It
 connects to each server's control socket in `/run/kea` and asks for its config and its leases
 with `config-get` and `lease4-get-all` or `lease6-get-all` by the server's family, commands of
-the lease commands' hook, and prints a line per lease. Kea logs each command on the control
+the lease commands' hook, and prints a line per lease.
+
+The `status` hook also lists each rendered relay config's VRF with the state of its unit, which
+`systemctl show` gives, in a `dhcp-relay` block. A relay whose unit is not active marks the block
+as a problem. Kea logs each command on the control
 socket at a level its config keeps out of the journal.
 
 ## Limits
 
 - Kea reads and answers DHCPv4 on raw sockets, ahead of the router's firewall. A `FirewallPolicy`
-  does not filter DHCPv4 on a served link, and the firewall opens no port for it. DHCPv6 takes UDP
-  sockets, and the firewall opens its port on the subnets' links alone.
+  does not filter DHCPv4 on a served link, and the firewall opens no port for it. DHCPv6 and the
+  relays take UDP sockets, and the firewall opens their ports on their links alone.
 - Kea serves its own links. Requests that a relay forwards from other networks reach no subnet of
-  its servers, and a prefix delegated through a relay is not routed.
+    its servers, and a prefix delegated through a relay is not routed.
+- A family relayed and served on one router needs two VRFs other than the default one.
 - DHCPv6 reservations match a client's MAC address only when its DUID or link-local address holds
   it.
 - The renderers find a link's address and router advertisements in its `Network` document alone.
