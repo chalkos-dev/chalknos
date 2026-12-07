@@ -82,6 +82,8 @@ func renderTo(args []string, in derive.Input, out string) error {
 		return Jool(in, out)
 	case "kea":
 		return Kea(args[1], in, out)
+	case "dhcp-relay":
+		return DHCPRelay(in, out)
 	case "chrony-server":
 		return ChronyServer(in, out)
 	}

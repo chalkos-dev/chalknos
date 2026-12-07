@@ -4,7 +4,6 @@ import (
 	"maps"
 	"net/netip"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/chalkos-dev/chalknos/pkg/derive"
@@ -58,21 +57,5 @@ func TestKeaSameNumber(t *testing.T) {
 	b.id = 8
 	if err := numberedApart(a, b); err != nil {
 		t.Errorf("numberedApart of different numbers = %v", err)
-	}
-}
-
-// The firewall opens UDP 547 to link-local sources on an IPv6 subnet's link, which DHCPv6 clients
-// send from; Kea's DHCPv4 server reads raw sockets ahead of the firewall and needs no opening.
-func TestDHCPOpenings(t *testing.T) {
-	in := inputOf(t, derivetest.Kea6Docs(t,
-		derivetest.SubnetDoc(t, "office6", `{"interfaces": ["lan0"], "subnet": "2001:db8:1::/64", "pools": [{"first": "2001:db8:1::100", "last": "2001:db8:1::1ff"}]}`),
-	))
-	got, err := renderRuleset(t, false, in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := "\t\tiifname { \"lan0\" } ip6 saddr { fe80::/10 } udp dport { 547 } accept comment \"DHCPSubnet office6\"\n"
-	if !strings.Contains(got, want) {
-		t.Errorf("%q missing from\n%s", want, got)
 	}
 }

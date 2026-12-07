@@ -1,0 +1,105 @@
+{
+  "about": "Per case a DHCPRelay document that the DHCPRelay rules refuse.",
+  "base": [
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "Router",
+      "metadata": {
+        "name": "router"
+      },
+      "spec": {
+        "management": {
+          "interfaces": [
+            "eth0"
+          ]
+        }
+      }
+    },
+    {
+      "apiVersion": "networkd.chalkos.dev/v1alpha1",
+      "kind": "Network",
+      "metadata": {
+        "name": "10-eth0"
+      },
+      "spec": {
+        "match": {
+          "name": "eth0"
+        }
+      }
+    },
+    {
+      "apiVersion": "networkd.chalkos.dev/v1alpha1",
+      "kind": "Network",
+      "metadata": {
+        "name": "20-lan0"
+      },
+      "spec": {
+        "match": {
+          "name": "lan0"
+        },
+        "network": {
+          "address": [
+            "192.0.2.1/24"
+          ]
+        }
+      }
+    }
+  ],
+  "cases": {
+    "link-local-server": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "DHCPRelay",
+          "metadata": {
+            "name": "office"
+          },
+          "spec": {
+            "interfaces": [
+              "lan0"
+            ],
+            "servers": [
+              "fe80::53"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "DHCPRelay",
+          "name": "office",
+          "path": "spec.servers",
+          "message": "the server fe80::53 is no unicast address a relay forwards to"
+        }
+      ]
+    },
+    "multicast-server": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "DHCPRelay",
+          "metadata": {
+            "name": "office"
+          },
+          "spec": {
+            "interfaces": [
+              "lan0"
+            ],
+            "servers": [
+              "198.51.100.53",
+              "224.0.0.1"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "DHCPRelay",
+          "name": "office",
+          "path": "spec.servers",
+          "message": "the server 224.0.0.1 is no unicast address a relay forwards to"
+        }
+      ]
+    }
+  }
+}

@@ -19,6 +19,10 @@ let
   joolDir = config.chalkos.outputs.jool.dir;
   dhcp = config.chalknos.dhcp.enable;
   keaDir = config.chalkos.outputs.kea.dir;
+  relay = config.chalknos.dhcpRelay.enable;
+  relayDir = config.chalkos.outputs.dhcp-relay.dir;
+  # The outputs' directories the status reads, below the hidden /run/chalkos.
+  outputs = lib.optional nat64 joolDir ++ lib.optional dhcp keaDir ++ lib.optional relay relayDir;
   marker = "/run/chalknos/bgp-shutdown";
   program = [
     (lib.getExe chalknos-hooks)
@@ -42,6 +46,10 @@ let
   ++ lib.optionals dhcp [
     "-kea-dir"
     keaDir
+  ]
+  ++ lib.optionals relay [
+    "-relay-dir"
+    relayDir
   ];
   # Netlink for the kernel's routes, and FRR's sockets on an image that runs FRR.
   sandbox =
@@ -61,7 +69,8 @@ let
   # nsenter enters: setns takes CAP_SYS_ADMIN and a namespace of that type, and Jool's statistics
   # CAP_NET_ADMIN. The output jool's files, below the hidden /run/chalkos, tell the instances; the
   # path may be missing, as in maintenance mode. It asks each DHCP server of the output kea's
-  # configs for its leases on its control socket in /run/kea, which admits the group kea.
+  # configs for its leases on its control socket in /run/kea, which admits the group kea, and
+  # systemd for the state of each DHCP relay of the output dhcp-relay's configs.
   status = chalkosLib.hook {
     inherit program;
     role = "reader";
@@ -73,11 +82,12 @@ let
           "CAP_NET_ADMIN"
         ];
         RestrictNamespaces = "net";
-        BindReadOnlyPaths = [ "-${joolDir}" ];
       }
       // lib.optionalAttrs dhcp {
         SupplementaryGroups = sandbox.SupplementaryGroups or [ ] ++ [ "kea" ];
-        BindReadOnlyPaths = lib.optional nat64 "-${joolDir}" ++ [ "-${keaDir}" ];
+      }
+      // lib.optionalAttrs (outputs != [ ]) {
+        BindReadOnlyPaths = map (dir: "-${dir}") outputs;
       };
   };
   # The shutdown's hooks write the marker and ask systemd to reload frr.service, as root over its

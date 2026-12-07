@@ -1,13 +1,15 @@
-package main
+package render
 
 import (
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/trevex/chalkos/pkg/router/derive"
-	"github.com/trevex/chalkos/pkg/router/services"
+	"github.com/chalkos-dev/chalknos/pkg/derive"
+	"github.com/chalkos-dev/chalknos/pkg/services"
 )
 
 // The output dhcp-relay: dnsmasq's DHCP relay of each VRF whose links DHCPRelay documents relay,
@@ -20,11 +22,11 @@ type relayVRF struct {
 	lines []string
 }
 
-// renderDHCPRelay writes the config of dnsmasq's relay of each VRF whose links DHCPRelay documents
+// DHCPRelay writes the config of dnsmasq's relay of each VRF whose links DHCPRelay documents
 // relay, out/dnsmasq-relay.conf for the default VRF and out/dnsmasq-relay-<vrf>.conf for a VRF. A
 // node without a DHCPRelay gets no file and runs no relay.
-func renderDHCPRelay(in map[string]any, out string) error {
-	d, err := derive.Build(documents(in))
+func DHCPRelay(in derive.Input, out string) error {
+	d, err := derive.Build(in)
 	if err != nil {
 		return err
 	}
@@ -57,8 +59,8 @@ func renderDHCPRelay(in map[string]any, out string) error {
 		// default VRF's relay, whose sockets no device binds, and a VRF's relay of the same
 		// family do not bind beside each other. Unlike bind-interfaces, it waits for links
 		// that do not exist yet.
-		fmt.Fprintf(&b, "# dnsmasq's DHCP relay of the VRF %s, rendered by chalkos-render. It relays the requests of\n"+
-			"# the clients on its links to the servers, and serves neither DHCP nor DNS.\n"+
+		fmt.Fprintf(&b, "# dnsmasq's DHCP relay of the VRF %s, rendered by chalknos render dhcp-relay. It relays\n"+
+			"# the requests of the clients on its links to the servers, and serves neither DHCP nor DNS.\n"+
 			"port=0\nbind-dynamic\nno-resolv\nno-hosts\nquiet-dhcp\nquiet-dhcp6\n", vrf)
 		slices.Sort(v.links)
 		for _, l := range v.links {
@@ -67,7 +69,7 @@ func renderDHCPRelay(in map[string]any, out string) error {
 		for _, l := range v.lines {
 			b.WriteString(l + "\n")
 		}
-		if err := writeFile(out, services.Relay.File(vrf), []byte(b.String())); err != nil {
+		if err := os.WriteFile(filepath.Join(out, services.Relay.File(vrf)), []byte(b.String()), 0o644); err != nil {
 			return err
 		}
 	}

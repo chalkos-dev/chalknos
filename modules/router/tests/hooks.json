@@ -18,7 +18,9 @@
         "-nat64-dir",
         "/run/chalkos/outputs/jool",
         "-kea-dir",
-        "/run/chalkos/outputs/kea"
+        "/run/chalkos/outputs/kea",
+        "-relay-dir",
+        "/run/chalkos/outputs/dhcp-relay"
       ],
       "role": "operator",
       "sandbox": {
@@ -92,7 +94,9 @@
         "-nat64-dir",
         "/run/chalkos/outputs/jool",
         "-kea-dir",
-        "/run/chalkos/outputs/kea"
+        "/run/chalkos/outputs/kea",
+        "-relay-dir",
+        "/run/chalkos/outputs/dhcp-relay"
       ],
       "role": "operator",
       "sandbox": {
@@ -166,7 +170,9 @@
         "-nat64-dir",
         "/run/chalkos/outputs/jool",
         "-kea-dir",
-        "/run/chalkos/outputs/kea"
+        "/run/chalkos/outputs/kea",
+        "-relay-dir",
+        "/run/chalkos/outputs/dhcp-relay"
       ],
       "role": "reader",
       "sandbox": {
@@ -288,7 +294,9 @@
         "-nat64-dir",
         "/run/chalkos/outputs/jool",
         "-kea-dir",
-        "/run/chalkos/outputs/kea"
+        "/run/chalkos/outputs/kea",
+        "-relay-dir",
+        "/run/chalkos/outputs/dhcp-relay"
       ],
       "role": "reader",
       "sandbox": {
@@ -371,7 +379,9 @@
         "-nat64-dir",
         "/run/chalkos/outputs/jool",
         "-kea-dir",
-        "/run/chalkos/outputs/kea"
+        "/run/chalkos/outputs/kea",
+        "-relay-dir",
+        "/run/chalkos/outputs/dhcp-relay"
       ],
       "role": "reader",
       "sandbox": {
@@ -485,7 +495,9 @@
         "-nat64-dir",
         "/run/chalkos/outputs/jool",
         "-kea-dir",
-        "/run/chalkos/outputs/kea"
+        "/run/chalkos/outputs/kea",
+        "-relay-dir",
+        "/run/chalkos/outputs/dhcp-relay"
       ],
       "role": "reader",
       "sandbox": {
@@ -556,13 +568,16 @@
         "-nat64-dir",
         "/run/chalkos/outputs/jool",
         "-kea-dir",
-        "/run/chalkos/outputs/kea"
+        "/run/chalkos/outputs/kea",
+        "-relay-dir",
+        "/run/chalkos/outputs/dhcp-relay"
       ],
       "role": "reader",
       "sandbox": {
         "BindReadOnlyPaths": [
           "-/run/chalkos/outputs/jool",
-          "-/run/chalkos/outputs/kea"
+          "-/run/chalkos/outputs/kea",
+          "-/run/chalkos/outputs/dhcp-relay"
         ],
         "CapabilityBoundingSet": [
           "CAP_SYS_ADMIN",

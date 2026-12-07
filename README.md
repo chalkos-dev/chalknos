@@ -25,7 +25,7 @@ The flavor is being rebuilt, one feature per pull request. This is what the repo
 | The time server: `TimeServer`, the node's chrony serving NTP, the output `chrony-server` and its NTP port, and the `ntp-clients` diagnostic, behind `chalknos.ntp.enable` | rebuilt |
 | WireGuard: `WireGuard`, `WireGuardPeer`, their networkd units with the keys as `systemd-networkd`'s credentials, the firewall's WireGuard ports and the `wireguard` diagnostic, behind `chalknos.wireguard.enable` | rebuilt |
 | The template `router-lab`, a router and a client that chalklab runs as VMs, and the home lab in `examples/homelab`, a router on real hardware | rebuilt |
-| DHCP relays | still in `frozen/` |
+| DHCP relays: `DHCPRelay`, dnsmasq's relays of each VRF with `chalknos-dhcp-relays`, the output `dhcp-relay`, its DHCP ports in the firewall and the relays' status block, behind `chalknos.dhcpRelay.enable` | rebuilt |
 | The hooks `facts`, `status`, `routes` and `routing` of `chalknos-hooks`: the router's section of `chalkctl status` and the console, and `chalkctl router routes --node <node>` | rebuilt |
 | Holding BGP around reboots: the descriptor's order, health and phases, the hooks `peer-carries`, `bgp-shutdown` and `bgp-restore`, and their simulations in `sim/` | rebuilt |
 

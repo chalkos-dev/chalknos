@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chalkos-dev/chalkos/pkg/hook/display"
+	"github.com/chalkos-dev/chalkos/pkg/tool/tooltest"
 )
 
 // keaServer answers each connection to the control socket at path with answer, or with nothing
@@ -76,5 +77,27 @@ func TestStatusDHCP(t *testing.T) {
 
 	if s, _ := display.Decode(call(t, New(Options{}), "status", nil).GetFacts().AsMap()); len(s.Blocks) != 0 {
 		t.Errorf("an image without DHCP shows %+v", s)
+	}
+}
+
+// The status shows the relay of each VRF whose config the output dhcp-relay rendered, the default
+// VRF's first, with its unit's state; a relay whose unit is not active is a problem.
+func TestStatusDHCPRelays(t *testing.T) {
+	relays := t.TempDir()
+	for _, f := range []string{"dnsmasq-relay.conf", "dnsmasq-relay-guest.conf", "other.conf"} {
+		writeFile(t, relays, f, "")
+	}
+	run := &tooltest.Runner{Rules: []tooltest.Rule{
+		{Prefix: "/bin/systemctl show --property=ActiveState --value dnsmasq-relay.service", Out: "active\n"},
+		{Prefix: "/bin/systemctl show --property=ActiveState --value dnsmasq-relay@guest.service", Out: "failed\n"},
+	}}
+	h := New(Options{Run: run, Systemctl: "/bin/systemctl", RelayDir: relays})
+	s, err := display.Decode(call(t, h, "status", nil).GetFacts().AsMap())
+	if err != nil || len(s.Blocks) != 1 {
+		t.Fatalf("status = %+v, %v", s, err)
+	}
+	b := s.Blocks[0]
+	if b.Line != "dhcp-relay:" || !b.Problem || b.Table == nil || !reflect.DeepEqual(b.Table.Rows, [][]string{{"default", "active"}, {"guest", "failed"}}) {
+		t.Errorf("dhcp-relay block = %+v %+v", b, b.Table)
 	}
 }

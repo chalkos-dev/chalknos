@@ -7,6 +7,12 @@
 # recorded by chalknos-dhcp6-pd and routed in access's table by chalknos dhcp6 routes, and its
 # release removes both; chalknos diag dhcp-leases lists the leases of every VRF, which a restart of
 # the servers keeps; and the firewall without DHCPv6's opening answers no DHCPv6 client.
+#
+# Then the dhcp-relay example's dnsmasq relays, of the default VRF and of the VRF guest, bound as
+# their units bind them, relay a client's DHCPv4 and DHCPv6 requests on lan0 and another client's
+# DHCPv4 requests on vlan20 to central Kea servers in a namespace of their own, whichever relay
+# starts first, behind the example's firewall; behind the firewall of the none example, which
+# opens no relay's ports, the clients get nothing.
 {
   pkgs,
   lib,
@@ -44,6 +50,56 @@ let
     case $reason in BOUND6 | REBIND6 | RENEW6) ;; *) exit 0 ;; esac
     echo "dns=$new_dhcp6_name_servers search=$new_dhcp6_domain_search" >/tmp/bound6
   '';
+  # The central servers the relays relay to: Kea's DHCPv4 server on UDP sockets, as relayed
+  # requests come by unicast, and its DHCPv6 server on s0's address, which the relays send to.
+  central4 = pkgs.writeText "central-dhcp4.json" (
+    builtins.toJSON {
+      Dhcp4 = {
+        interfaces-config = {
+          interfaces = [
+            "s0"
+            "s1"
+          ];
+          dhcp-socket-type = "udp";
+        };
+        lease-database = {
+          type = "memfile";
+          persist = false;
+        };
+        subnet4 = [
+          {
+            id = 1;
+            subnet = "192.0.2.0/24";
+            pools = [ { pool = "192.0.2.100 - 192.0.2.199"; } ];
+          }
+          {
+            id = 2;
+            subnet = "198.51.100.0/24";
+            pools = [ { pool = "198.51.100.100 - 198.51.100.199"; } ];
+          }
+        ];
+      };
+    }
+  );
+  central6 = pkgs.writeText "central-dhcp6.json" (
+    builtins.toJSON {
+      Dhcp6 = {
+        interfaces-config.interfaces = [ "s0/2001:db8:ff::53" ];
+        lease-database = {
+          type = "memfile";
+          persist = false;
+        };
+        subnet6 = [
+          {
+            id = 1;
+            subnet = "2001:db8:1::/64";
+            pools = [ { pool = "2001:db8:1::100 - 2001:db8:1::1ff"; } ];
+          }
+        ];
+      };
+    }
+  );
+  relayConfigs = "${tests}/dhcp-relay/dhcp-relay";
   # The DHCPv6 servers' hook path, as their units set it.
   hookPath = "-E KEA_HOOK_SCRIPTS_PATH=${pdHook}/bin";
 in
@@ -177,5 +233,80 @@ pkgs.testers.runNixOSTest {
         machine.succeed(ns("pc", "ip -6 addr flush dev eth0 scope global"), "rm -f /var/lib/dhcpcd/*")
         lease6()
         machine.fail(ns("pc", "ip -6 addr show dev eth0 | grep -q 'inet6 2001:db8:'"))
+
+    with subtest("the relays of the default VRF and of guest relay to the central servers"):
+        machine.succeed(
+            "systemctl stop kea-dhcp4 kea-dhcp4-guest kea-dhcp6 kea-dhcp6-access",
+            "ip link del lan0",
+            "ip link del cust0",
+            "ip netns del pc",
+            "ip netns del cpe",
+            "sysctl -w net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1",
+            "ip netns add client",
+            "ip netns add guestclient",
+            "ip netns add server",
+            "ip link add lan0 type veth peer name eth0 netns client",
+            "ip link add vlan20 type veth peer name eth0 netns guestclient",
+            "ip link add wan0 type veth peer name s0 netns server",
+            "ip link add vlan30 type veth peer name s1 netns server",
+            "ip link set vlan20 master guest",
+            "ip link set vlan30 master guest",
+            "ip addr add 192.0.2.1/24 dev lan0",
+            "ip addr add 2001:db8:1::1/64 dev lan0 nodad",
+            "ip addr add 198.51.100.1/24 dev vlan20",
+            "ip addr add 203.0.113.2/25 dev wan0",
+            "ip addr add 2001:db8:ff::2/64 dev wan0 nodad",
+            "ip addr add 203.0.113.130/25 dev vlan30",
+            "for l in lan0 vlan20 wan0 vlan30; do ip link set $l up; done",
+            ns("client", "sh -c 'for l in lo eth0; do ip link set $l up; done'"),
+            ns("guestclient", "sh -c 'for l in lo eth0; do ip link set $l up; done'"),
+            ns("server", "ip addr add 203.0.113.53/25 dev s0"),
+            ns("server", "ip addr add 2001:db8:ff::53/64 dev s0 nodad"),
+            ns("server", "ip addr add 203.0.113.154/25 dev s1"),
+            ns("server", "sh -c 'for l in lo s0 s1; do ip link set $l up; done'"),
+            ns("server", "ip route add 192.0.2.0/24 via 203.0.113.2"),
+            ns("server", "ip -6 route add 2001:db8:1::/64 via 2001:db8:ff::2"),
+            ns("server", "ip route add 198.51.100.0/24 via 203.0.113.130"),
+            "mkdir -p /run/dhcp-relay",
+            "install -m 644 ${relayConfigs}/*.conf /run/dhcp-relay",
+            "nft -f ${tests}/dhcp-relay/router-nftables/ruleset.nft",
+            "printf 'ipv6only\\nnoipv6rs\\nduid ll\\ninterface eth0\\n  ia_na 1\\n' >/tmp/client.conf",
+        )
+        machine.wait_until_succeeds("test -z \"$(ip -6 addr show tentative)\" && test -z \"$(ip netns exec server ip -6 addr show tentative)\"", timeout=30)
+        for family, config in [("dhcp4", "${central4}"), ("dhcp6", "${central6}")]:
+            machine.succeed(f"systemd-run --unit central-{family} -p NetworkNamespacePath=/run/netns/server -E KEA_LOCKFILE_DIR=none -E KEA_PIDFILE_DIR=/tmp ${kea}/bin/kea-{family} -c {config}")
+
+    # relays starts the relays in the order given, the guest's bound to its VRF's device as
+    # dnsmasq-relay@guest.service is, and checks that both run beside each other.
+    def relays(order):
+        machine.execute("systemctl stop relay relay-guest")
+        for r in order:
+            unit, conf, bind = ("relay", "dnsmasq-relay", "") if r == "default" else ("relay-guest", "dnsmasq-relay-guest", "-p BindNetworkInterface=guest")
+            machine.succeed(f"systemd-run --unit {unit} {bind} ${pkgs.dnsmasq}/bin/dnsmasq --keep-in-foreground --log-facility=- --pid-file= --user=root --conf-file=/run/dhcp-relay/{conf}.conf")
+            machine.wait_until_succeeds(f"systemctl is-active {unit}", timeout=10)
+        machine.succeed("systemctl is-active relay relay-guest")
+
+    # relayed are the addresses the clients take through the relays: the client's on lan0 of both
+    # families and the guest client's on vlan20.
+    def relayed():
+        machine.succeed(ns("client", "ip addr flush dev eth0 scope global"), "rm -f /var/lib/dhcpcd/*")
+        v4 = machine.succeed(ns("client", "${pkgs.busybox}/bin/busybox udhcpc -i eth0 -n -q -f -s ${bound4} -t 4 -T 1 2>/dev/null || true")).strip()
+        machine.execute(ns("client", "timeout 10 dhcpcd -f /tmp/client.conf -c /bin/true -B -1 -6 eth0"))
+        v6 = machine.succeed(ns("client", "ip -6 -o addr show dev eth0 scope global | awk '{print $4}'")).strip()
+        guest = machine.succeed(ns("guestclient", "${pkgs.busybox}/bin/busybox udhcpc -i eth0 -n -q -f -s ${bound4} -t 4 -T 1 2>/dev/null || true")).strip()
+        return v4.split(" ")[0], v6, guest.split(" ")[0]
+
+    for order in [["default", "guest"], ["guest", "default"]]:
+        with subtest(f"relays started {' then '.join(order)}"):
+            relays(order)
+            v4, v6, guest = relayed()
+            assert v4.startswith("ip=192.0.2.1") and v4 != "ip=192.0.2.1", f"the client on lan0 took {v4!r} through the relay"
+            assert v6.startswith("2001:db8:1::1") and v6.endswith("/128"), f"the client on lan0 took {v6!r} through the relay"
+            assert guest.startswith("ip=198.51.100.1") and guest != "ip=198.51.100.1", f"the client on vlan20 took {guest!r} through the VRF's relay"
+
+    with subtest("the firewall without the relays' openings relays nothing"):
+        machine.succeed("nft -f ${tests}/none/router-nftables/ruleset.nft")
+        got = relayed()
+        assert got == ("", "", ""), f"the clients took {got} through a firewall without the relays' openings"
   '';
 }

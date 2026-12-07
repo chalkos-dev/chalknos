@@ -9,12 +9,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/chalkos-dev/chalknos/pkg/derive"
 	"github.com/chalkos-dev/chalknos/pkg/dhcp"
 	"github.com/chalkos-dev/chalknos/pkg/services"
 	"github.com/chalkos-dev/chalkos/pkg/hook/display"
+	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
 
 // keaAskTimeout bounds the question to each DHCP server, so that the status comes in time.
@@ -94,4 +96,43 @@ func (h *Hooks) keaLeases(ctx context.Context, svc services.Service, vrf string)
 // count is n of total, as n/total.
 func count(n, total uint64) string {
 	return strconv.FormatUint(n, 10) + "/" + strconv.FormatUint(total, 10)
+}
+
+// relayBlock is the state of the DHCP relay of each VRF whose config the output dhcp-relay
+// rendered, the default VRF's first, then by VRF: its unit's state, which systemd gives. A relay
+// whose unit is not active is a problem. An image without relays, or a router without relays,
+// shows none.
+func (h *Hooks) relayBlock(ctx context.Context) (display.Block, bool) {
+	if h.o.RelayDir == "" {
+		return display.Block{}, false
+	}
+	entries, err := os.ReadDir(h.o.RelayDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return display.Block{}, false
+	}
+	if err != nil {
+		return display.Block{Line: "dhcp-relay: unknown: " + err.Error(), Problem: true}, true
+	}
+	var vrfs []string
+	for _, e := range entries {
+		if vrf, ok := services.Relay.VRFOfFile(e.Name()); ok && services.ShortName.MatchString(vrf) {
+			vrfs = append(vrfs, vrf)
+		}
+	}
+	if len(vrfs) == 0 {
+		return display.Block{}, false
+	}
+	slices.SortFunc(vrfs, derive.CompareVRFs)
+	t := &display.Table{Columns: []string{"VRF", "STATE"}}
+	problem := false
+	for _, vrf := range vrfs {
+		out, err := tool.Run(ctx, h.o.Run, h.o.Systemctl, "show", "--property=ActiveState", "--value", services.Relay.Unit(vrf))
+		state := strings.TrimSpace(string(out))
+		if err != nil || state == "" {
+			state = "unknown"
+		}
+		problem = problem || state != "active"
+		t.Rows = append(t.Rows, []string{vrf, state})
+	}
+	return display.Block{Line: "dhcp-relay:", Table: t, Problem: problem}, true
 }

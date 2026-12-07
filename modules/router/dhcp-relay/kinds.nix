@@ -1,20 +1,18 @@
-# DHCP relays on router images whose chalkos.router.dhcpRelay.enable is true: the links whose
+# DHCP relays on router images whose chalknos.dhcpRelay.enable is true: the links whose
 # clients' DHCP requests the router forwards to DHCP servers elsewhere, one document each, which
 # the output dhcp-relay renders for dnsmasq's relay of the VRF the links are in (default.nix). A
 # relay names each of its links, as a DHCPSubnet does.
 {
   chalkosLib,
   lib,
-  routerLib,
+  routerTypes,
 }:
 let
   inherit (lib) types;
-  inherit (chalkosLib.internal) builtin;
-  inherit (chalkosLib.internal.api) groups;
-  inherit (routerLib.types) interfaceName address;
+  inherit (routerTypes) group interfaceName address;
 in
 {
-  DHCPRelay = builtin groups.router // {
+  DHCPRelay = group // {
     multiple = true;
     description = "Links whose clients' DHCP requests the router relays to DHCP servers elsewhere, DHCPv4 to the IPv4 servers and DHCPv6 to the IPv6 ones.";
     spec = {

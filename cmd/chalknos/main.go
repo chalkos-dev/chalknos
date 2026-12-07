@@ -7,6 +7,7 @@
 //	chalknos render networkd SCHEMAS
 //	chalknos render unbound TRUSTANCHOR ZONEFILE
 //	chalknos render kea PDHOOK
+//	chalknos render dhcp-relay
 //	chalknos check kea KEA4 KEA6
 //	chalknos firewall load RULESET FALLBACK
 //	chalknos vrf prune NETDEVDIR...
@@ -77,6 +78,7 @@ const usage = `usage:
   chalknos render networkd SCHEMAS
   chalknos render unbound TRUSTANCHOR ZONEFILE
   chalknos render kea PDHOOK
+  chalknos render dhcp-relay
   chalknos check kea KEA4 KEA6
   chalknos firewall load RULESET FALLBACK
   chalknos vrf prune NETDEVDIR...
@@ -133,6 +135,12 @@ var renderers = map[string]func(args []string, in derive.Input, out string) erro
 			return fmt.Errorf("%s", usage)
 		}
 		return render.RouterNetworkd(args[0], in, out)
+	},
+	"dhcp-relay": func(args []string, in derive.Input, out string) error {
+		if len(args) != 0 {
+			return fmt.Errorf("%s", usage)
+		}
+		return render.DHCPRelay(in, out)
 	},
 	"kea": func(args []string, in derive.Input, out string) error {
 		if len(args) != 1 {
