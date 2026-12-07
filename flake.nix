@@ -1,9 +1,9 @@
 {
   description = "chalkos-router: the router flavor of chalkos, a network OS built from NixOS modules";
 
-  # chalkos pinned to a commit of its main branch, and its nixpkgs, which chalkos-router's images
-  # and programs build with. go.mod requires the same commit; the two move together.
-  inputs.chalkos.url = "github:chalkos-dev/chalkos/90ff4633dd86e94f1c56a3e5212d9c399fb7a33c";
+  # chalkos pinned to a release tag, and its nixpkgs, which chalkos-router's images and programs
+  # build with. go.mod requires the same release; the two move together.
+  inputs.chalkos.url = "github:chalkos-dev/chalkos/v0.21.0";
   inputs.nixpkgs.follows = "chalkos/nixpkgs";
 
   outputs =

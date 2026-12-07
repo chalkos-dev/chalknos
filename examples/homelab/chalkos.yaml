@@ -20,10 +20,10 @@ spec:
   files: [router/*.yaml]
 ---
 apiVersion: fleet.chalkos.dev/v1alpha1
-kind: StaticMachinePool
+kind: MachinePool
 metadata: {name: edge}
 spec:
   clusterRef: {name: edge}
   imageName: router-metal
-  nodes:
+  machines:
     router: {address: 192.168.246.2}
