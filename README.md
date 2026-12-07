@@ -7,7 +7,8 @@ modules of chalkos, as an out-of-tree flavor. Its kinds are in the API group
 
 ## Status
 
-The flavor is being rebuilt, one feature per pull request. This is what the repository holds now:
+The flavor was rebuilt from the router flavor that lived inside chalkos, one feature per pull
+request. This is what the repository holds:
 
 | Part | State |
 | --- | --- |
@@ -28,11 +29,6 @@ The flavor is being rebuilt, one feature per pull request. This is what the repo
 | DHCP relays: `DHCPRelay`, dnsmasq's relays of each VRF with `chalknos-dhcp-relays`, the output `dhcp-relay`, its DHCP ports in the firewall and the relays' status block, behind `chalknos.dhcpRelay.enable` | rebuilt |
 | The hooks `facts`, `status`, `routes` and `routing` of `chalknos-hooks`: the router's section of `chalkctl status` and the console, and `chalkctl router routes --node <node>` | rebuilt |
 | Holding BGP around reboots: the descriptor's order, health and phases, the hooks `peer-carries`, `bgp-shutdown` and `bgp-restore`, and their simulations in `sim/` | rebuilt |
-
-`frozen/` holds the flavor as it was inside chalkos, at trevex/chalkos `c6cc34db`. It has a
-`go.mod` of its own, so the root module leaves it out, and it does not build. Each port moves the
-files it rebuilds out of `frozen/` with `git mv`, so `git log --follow` keeps their history. The
-last port deletes what is left.
 
 ## FRR for other flavors
 
