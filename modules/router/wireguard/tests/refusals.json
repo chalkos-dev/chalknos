@@ -1,0 +1,229 @@
+{
+  "about": "A WireGuard of wg0, and per case a WireGuard or WireGuardPeer document that the kinds' schemas refuse.",
+  "base": [
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "Router",
+      "metadata": {
+        "name": "router"
+      },
+      "spec": {
+        "management": {
+          "interfaces": [
+            "eth0"
+          ]
+        }
+      }
+    },
+    {
+      "apiVersion": "networkd.chalkos.dev/v1alpha1",
+      "kind": "Network",
+      "metadata": {
+        "name": "10-eth0"
+      },
+      "spec": {
+        "match": {
+          "name": "eth0"
+        }
+      }
+    },
+    {
+      "apiVersion": "nos.chalkos.dev/v1alpha1",
+      "kind": "WireGuard",
+      "metadata": {
+        "name": "wg0"
+      },
+      "spec": {
+        "addresses": [
+          "fd00:f0::1/64"
+        ],
+        "privateKey": {
+          "secretRef": {
+            "name": "wireguard",
+            "key": "private"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "chalkos.dev/v1alpha1",
+      "kind": "Secret",
+      "metadata": {
+        "name": "wireguard"
+      },
+      "spec": {
+        "data": {
+          "private": "CLoOGmcWa8rU4A0ghoT2wlOssmCtEAQF9bCNxE90BH4="
+        }
+      }
+    }
+  ],
+  "cases": {
+    "address-without-a-length": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "WireGuard",
+          "metadata": {
+            "name": "wg0"
+          },
+          "spec": {
+            "addresses": [
+              "fd00:f0::1"
+            ],
+            "privateKey": {
+              "secretRef": {
+                "name": "wireguard",
+                "key": "private"
+              }
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "WireGuard \"wg0\": - at '/spec/addresses/0': 'fd00:f0::1' is not valid cidr: an address range is an address, a slash and a prefix length of at most 32 for IPv4 or 128 for IPv6"
+        }
+      ]
+    },
+    "no-private-key": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "WireGuard",
+          "metadata": {
+            "name": "wg0"
+          },
+          "spec": {
+            "addresses": [
+              "fd00:f0::1/64"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "WireGuard \"wg0\": - at '/spec': missing property 'privateKey'"
+        }
+      ]
+    },
+    "endpoint-of-an-unbracketed-ipv6-address": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "WireGuardPeer",
+          "metadata": {
+            "name": "laptop"
+          },
+          "spec": {
+            "interface": "wg0",
+            "publicKey": "TNcjWUC/YZFd6+6UkoYLORnFxvy/jvqzi7gh5Tc0lRU=",
+            "allowedIPs": [
+              "fd00:f0::2/128"
+            ],
+            "endpoint": "2001:db8::1:51820"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "WireGuardPeer \"laptop\": - at '/spec/endpoint': '2001:db8::1:51820' does not match pattern '^(?:(\\\\[[0-9A-Fa-f:.]+\\\\]|[0-9]{1,3}([.][0-9]{1,3}){3}|[A-Za-z0-9]([-A-Za-z0-9.]*[A-Za-z0-9])?):([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))$'"
+        }
+      ]
+    },
+    "endpoint-port-past-65535": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "WireGuardPeer",
+          "metadata": {
+            "name": "laptop"
+          },
+          "spec": {
+            "interface": "wg0",
+            "publicKey": "TNcjWUC/YZFd6+6UkoYLORnFxvy/jvqzi7gh5Tc0lRU=",
+            "allowedIPs": [
+              "fd00:f0::2/128"
+            ],
+            "endpoint": "vpn.example.org:65536"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "WireGuardPeer \"laptop\": - at '/spec/endpoint': 'vpn.example.org:65536' does not match pattern '^(?:(\\\\[[0-9A-Fa-f:.]+\\\\]|[0-9]{1,3}([.][0-9]{1,3}){3}|[A-Za-z0-9]([-A-Za-z0-9.]*[A-Za-z0-9])?):([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))$'"
+        }
+      ]
+    },
+    "endpoint-without-a-port": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "WireGuardPeer",
+          "metadata": {
+            "name": "laptop"
+          },
+          "spec": {
+            "interface": "wg0",
+            "publicKey": "TNcjWUC/YZFd6+6UkoYLORnFxvy/jvqzi7gh5Tc0lRU=",
+            "allowedIPs": [
+              "fd00:f0::2/128"
+            ],
+            "endpoint": "vpn.example.org"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "WireGuardPeer \"laptop\": - at '/spec/endpoint': 'vpn.example.org' does not match pattern '^(?:(\\\\[[0-9A-Fa-f:.]+\\\\]|[0-9]{1,3}([.][0-9]{1,3}){3}|[A-Za-z0-9]([-A-Za-z0-9.]*[A-Za-z0-9])?):([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))$'"
+        }
+      ]
+    },
+    "public-key-without-padding": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "WireGuardPeer",
+          "metadata": {
+            "name": "laptop"
+          },
+          "spec": {
+            "interface": "wg0",
+            "publicKey": "TNcjWUC/YZFd6+6UkoYLORnFxvy/jvqzi7gh5Tc0lRU",
+            "allowedIPs": [
+              "fd00:f0::2/128"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "WireGuardPeer \"laptop\": - at '/spec/publicKey': 'TNcjWUC/YZFd6+6UkoYLORnFxvy/jvqzi7gh5Tc0lRU' does not match pattern '^(?:[A-Za-z0-9+/]{42}[AEIMQUYcgkosw480]=)$'"
+        }
+      ]
+    },
+    "public-key-of-a-last-character-no-key-has": {
+      "documents": [
+        {
+          "apiVersion": "nos.chalkos.dev/v1alpha1",
+          "kind": "WireGuardPeer",
+          "metadata": {
+            "name": "laptop"
+          },
+          "spec": {
+            "interface": "wg0",
+            "publicKey": "TNcjWUC/YZFd6+6UkoYLORnFxvy/jvqzi7gh5Tc0lRV=",
+            "allowedIPs": [
+              "fd00:f0::2/128"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "WireGuardPeer \"laptop\": - at '/spec/publicKey': 'TNcjWUC/YZFd6+6UkoYLORnFxvy/jvqzi7gh5Tc0lRV=' does not match pattern '^(?:[A-Za-z0-9+/]{42}[AEIMQUYcgkosw480]=)$'"
+        }
+      ]
+    }
+  }
+}

@@ -9,6 +9,7 @@
   config,
   lib,
   pkgs,
+  refusalTests,
   routerTypes,
   ...
 }:
@@ -40,8 +41,9 @@ in
       serviceConfig.RefreshOnReload = "credentials";
     };
 
-    # The WireGuard kinds' rules, and the model's refusals of peers that clash.
-    chalkos.tests = {
+    # The WireGuard kinds' rules, the model's refusals of peers that clash, and a case of the
+    # kinds' schemas per document of tests/refusals.json.
+    chalkos.tests = refusalTests "wireguard" ./tests/refusals.json // {
       wireguard-refused = {
         node = "r1";
         config = ./tests/refused.yaml;

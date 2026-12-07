@@ -115,7 +115,8 @@ whose first is no higher than its last. A policy cannot drop what the firewall a
 it: chalkd's port on the management interfaces, pings, ICMP errors, neighbour discovery and
 established connections. Nor does it filter DHCPv4 on the links a `DHCPSubnet` serves: the DHCP
 server reads it ahead of the firewall. DHCPv6 on an IPv6 subnet's link passes an opening that the
-firewall adds before the policies, as [Lease addresses with DHCP](dhcp.md) describes.
+firewall adds before the policies, and so does DHCP on a relay's links, as
+[Lease addresses with DHCP](dhcp.md) describes.
 
 ## Masquerade and forward ports
 

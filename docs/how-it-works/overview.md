@@ -19,16 +19,16 @@ renderer, a systemd unit or a hook.
 
 | Part | What chalknos adds |
 | --- | --- |
-| Kinds | `Router`, `FirewallZone`, `FirewallPolicy`, `AddressSet`, `NATRule`, `VRF`, `PolicyRoute` and `NextHop`, always; `BGP`, `BGPPeer`, `PrefixList`, `CommunityList` and `RoutingPolicy` with BGP; `NAT64`; `Resolver`; `DHCPSubnet`; `TimeServer`; `WireGuard` and `WireGuardPeer`. |
-| Outputs | `router-sysctl`, the kernel settings of the `Router`; `router-nftables`, the firewall; `networkd`, chalkos's own output, whose renderer chalknos replaces to add the units of VRFs, NAT64 links, WireGuard interfaces and policy routes; `frr`, FRR's config; `jool`, Jool's NAT64 instances; `unbound`, Unbound's config per VRF; `kea`, Kea's DHCP servers per VRF; `chrony-server`, chrony's server lines. Each renders with `chalknos render <output>`. |
-| Effects | `router-sysctl` restarts `systemd-sysctl.service`; `router-nftables` reloads `chalknos-firewall.service`; `vrf` reloads `chalknos-vrf.service` before networkd reloads; `frr` reloads `frr.service`; `jool` reloads `chalknos-nat64.service`; `unbound` and `unbound-start` reload or start `unbound.service`; `resolvers` reloads `chalknos-resolvers.service`; `dhcp` reloads `chalknos-dhcp.service`; `chrony-server` restarts `chronyd.service`. |
-| Units | `chalknos-firewall` loads the ruleset; `chalknos-vrf` removes VRF and WireGuard devices that no unit declares; FRR's daemons run from `nixosModules.frr`; `chalknos-nat64` runs the NAT64 instances; `chalknos-resolvers` runs `unbound@<vrf>` per VRF; `chalknos-dhcp` runs `kea-dhcp4` and `kea-dhcp6` per VRF, and `chalknos-dhcp6-routes` routes delegated prefixes. |
+| Kinds | `Router`, `FirewallZone`, `FirewallPolicy`, `AddressSet`, `NATRule`, `VRF`, `PolicyRoute` and `NextHop`, always; `BGP`, `BGPPeer`, `PrefixList`, `CommunityList` and `RoutingPolicy` with BGP; `NAT64`; `Resolver`; `DHCPSubnet`; `DHCPRelay`; `TimeServer`; `WireGuard` and `WireGuardPeer`. |
+| Outputs | `router-sysctl`, the kernel settings of the `Router`; `router-nftables`, the firewall; `networkd`, chalkos's own output, whose renderer chalknos replaces to add the units of VRFs, NAT64 links, WireGuard interfaces and policy routes; `frr`, FRR's config; `jool`, Jool's NAT64 instances; `unbound`, Unbound's config per VRF; `kea`, Kea's DHCP servers per VRF; `dhcp-relay`, dnsmasq's DHCP relays per VRF; `chrony-server`, chrony's server lines. Each renders with `chalknos render <output>`. |
+| Effects | `router-sysctl` restarts `systemd-sysctl.service`; `router-nftables` reloads `chalknos-firewall.service`; `vrf` reloads `chalknos-vrf.service` before networkd reloads; `frr` reloads `frr.service`; `jool` reloads `chalknos-nat64.service`; `unbound` and `unbound-start` reload or start `unbound.service`; `resolvers` reloads `chalknos-resolvers.service`; `dhcp` reloads `chalknos-dhcp.service`; `dhcp-relay` reloads `chalknos-dhcp-relays.service`; `chrony-server` restarts `chronyd.service`. |
+| Units | `chalknos-firewall` loads the ruleset; `chalknos-vrf` removes VRF and WireGuard devices that no unit declares; FRR's daemons run from `nixosModules.frr`; `chalknos-nat64` runs the NAT64 instances; `chalknos-resolvers` runs `unbound@<vrf>` per VRF; `chalknos-dhcp` runs `kea-dhcp4` and `kea-dhcp6` per VRF, and `chalknos-dhcp6-routes` routes delegated prefixes; `chalknos-dhcp-relays` runs `dnsmasq-relay` per VRF. |
 | Hooks | `chalknos-hooks` answers `facts`, `status` (the router's section of `chalkctl status`), `routes` (`chalkctl router routes`), `routing`, `peer-carries`, `bgp-shutdown` and `bgp-restore`, which hold BGP around a reboot. |
 | Diagnostics | `traceroute`, beside chalkos's own; `bgp-summary`, `bgp-neighbor`, `bgp-route` and `bfd-peers` with BGP; `nat64-sessions`; `dhcp-leases`; `ntp-clients`; `wireguard`. |
 
 Every feature except the firewall, VRFs and policy routing has an image option that is on by
 default: `chalknos.bgp.enable`, `chalknos.nat64.enable`, `chalknos.resolver.enable`,
-`chalknos.dhcp.enable`, `chalknos.ntp.enable` and `chalknos.wireguard.enable`. An image that sets
+`chalknos.dhcp.enable`, `chalknos.dhcpRelay.enable`, `chalknos.ntp.enable` and `chalknos.wireguard.enable`. An image that sets
 one to `false` carries none of that feature's packages, kinds, outputs, effects, units or
 diagnostics, and refuses documents of its kinds:
 
