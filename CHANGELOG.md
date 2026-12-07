@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/chalkos-dev/chalkos-router/compare/v0.6.0...v0.7.0) (2026-12-07)
+
+
+### Miscellaneous Chores
+
+* release 0.7.0 ([#43](https://github.com/chalkos-dev/chalkos-router/issues/43)) ([c48c09b](https://github.com/chalkos-dev/chalkos-router/commit/c48c09b8ec22dfe5da44e2661852498423f20d81))
+
 ## [0.6.0](https://github.com/chalkos-dev/chalkos-router/compare/v0.5.0...v0.6.0) (2026-12-07)
 
 
