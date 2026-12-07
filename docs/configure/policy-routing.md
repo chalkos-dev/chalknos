@@ -10,14 +10,12 @@ next hop, which a `NextHop` document declares. The router then routes that traff
 target's table, whatever route its destination has in the table of the link it came in on. This
 page sends a LAN's traffic into a VRF, through a second uplink and back to the main table, and
 checks the result.
-[Policy routing on a router](../how-it-works/router/policy-routing.md) explains how chalkos renders
-it.
+[Policy routing on a router](../how-it-works/policy-routing.md) explains how chalknos renders it.
 
 ## Before you begin
 
-You need a router set up as [Set up a router](set-up.md) describes, the secrets file and an
-operator client file. The
-examples configure a LAN router `r1` with these links:
+You need a router set up as [Set up a router](set-up.md) describes and an operator client file.
+The examples configure a LAN router `r1` with these links:
 
 - `lan0` and `lan1`, the LAN, in the `FirewallZone` `lan`.
 - `wana0`, the uplink the main table routes through.
@@ -35,7 +33,7 @@ The `PolicyRoute` `lan` sends guests' HTTPS and every packet of DSCP 46 from the
 the VRF `transit`:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: PolicyRoute
 metadata: {name: lan}
 spec:
@@ -48,12 +46,12 @@ spec:
     - match: {dscp: [46]}
       to: {vrf: transit}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: AddressSet
 metadata: {name: guests}
 spec: {family: ipv4, prefixes: [192.0.2.64/26]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: VRF
 metadata: {name: transit}
 spec: {table: 100, interfaces: [vt0]}
@@ -88,7 +86,7 @@ The `PolicyRoute` `servers` sends the servers' traffic through the router at the
 the rules name them in `to.nextHop`:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: PolicyRoute
 metadata: {name: servers}
 spec:
@@ -99,12 +97,12 @@ spec:
     - match: {source: {cidrs: ["2001:db8:1::20/123"]}}
       to: {nextHop: wanb6}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: NextHop
 metadata: {name: wanb4}
 spec: {address: 198.51.100.130, interface: wanb0, table: 200}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: NextHop
 metadata: {name: wanb6}
 spec: {address: "2001:db8:b::2", interface: wanb0, table: 201}
@@ -141,7 +139,7 @@ Rules in one document or in several can name the same `NextHop`. They share its 
 and its mark. The `PolicyRoute` `video` sends IPv4 of DSCP 34 from `lan1` through `wanb4` too:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: PolicyRoute
 metadata: {name: video}
 spec:
@@ -193,7 +191,7 @@ Deliver the documents as any config:
 
 ```sh
 chalkctl validate
-chalkctl config apply r1 --secrets=secrets.age
+chalkctl config apply r1
 ```
 
 The diagnostic `ip-rules` lists the kernel's rules of one family. Each target table has a rule of
@@ -248,9 +246,8 @@ same as the rendered `0xff00ffff`. A rule that counts no packets has matched not
 
 chalkctl refuses documents that do not fit together before it sends anything: a field that names
 a document the config lacks, a value that two documents must not share, and what the rules of the
-router kinds refuse. [The built-ins' reference](../reference/builtins.md#rules-policyroute) lists
-each `PolicyRoute` and [`NextHop`](../reference/builtins.md#rules-nexthop) rule with its
-expression:
+router kinds refuse. The image tests in `modules/router/policy-routing/tests/refusals.json` hold
+each `PolicyRoute` and `NextHop` rule's refusal with the document that gets it:
 
 | Message | Fix |
 | --- | --- |
@@ -274,25 +271,13 @@ expression:
 | `NextHop/wanb4: spec.interface: the interface is lo, which no next hop is on; name the link the next hop is on` | Name the link the next hop is on in `interface`. |
 | `NextHop/wanb6: spec.address: the next hop ::ffff:198.51.100.130 is no unicast address of a router, or is an IPv4-mapped IPv6 address; give the router's address, an IPv4 one as IPv4` | Give the next hop's unicast address, an IPv4 address as IPv4. |
 
-The [validator `router`](../reference/builtins.md#validator-router) checks `in` against the
-VRFs' devices, the NAT64s' links and the links of the zones. `chalkctl validate` and
-`chalkctl config apply` run it before chalkctl sends anything, and the router runs it again at
-the delivery. It checks the VRFs' links first, and `in` only once the links pass. Within
-each step it reports every fault it finds at once. `chalkctl` prints the refusals after
-`the config is refused:`, as it prints a rule's, with the document and the field each is about:
-
-| Message | Fix |
-| --- | --- |
-| `PolicyRoute/lan: spec.in.interfaces[0]: tran* matches transit, the device of VRF transit; name the VRF's links or a zone of the VRF` | Name the VRF's links in `interfaces`, or a zone that holds them. The validator refuses the VRF's own name, `transit`, the same way. |
-| `PolicyRoute/lan: spec.in.interfaces[0]: n64-* matches n64-edge, the link of NAT64 edge, whose traffic Jool translates; name other links` | Narrow the glob, so it leaves out the NAT64's link. |
-| `PolicyRoute/lan: spec.in.zone: the zone guest holds n*, which matches n64-guest, the link of NAT64 guest, whose traffic Jool translates; name the zone's other links in interfaces` | Name the zone's other links in `interfaces`, or narrow the `Network` that puts `n*` in the zone's VRF. |
-| `PolicyRoute/lan: spec.in.zone: the zone core holds no link` | Give the zone a link, or name another zone. |
+Name a VRF's links in `in.interfaces`, not the VRF's device, and keep NAT64 links, `n64-<name>`,
+out of `in`: no check compares `in` with the VRFs' devices or the NAT64s' links.
 
 The renderers of the outputs `router-nftables` and `networkd` check the rest, the number of
 target tables and where the next hops' routes and the kernel's rules go among the `Network`
-documents, when the router renders its config, at a delivery or at
-`chalkctl config apply --dry-run`. `chalkctl validate` does not run them. A renderer's refusal
-fails the delivery, and `chalkctl` prints it in the same form:
+documents, when the router renders its config at a delivery. A renderer's refusal fails the
+delivery, and `chalkctl` prints it after `the config is refused:`:
 
 | Message | Fix |
 | --- | --- |
@@ -311,19 +296,17 @@ alone, sorted before it, takes the rules instead.
 
 ## Limits
 
-[Policy routing on a router](../how-it-works/router/policy-routing.md#limits) lists what policy
+[Policy routing on a router](../how-it-works/policy-routing.md#limits) lists what policy
 routing does not do. Keep `rpFilter: loose`, the default, with next hops, as `strict` drops the
 replies that come back through a next hop's link. Remove a `NextHop` you no longer use, so its
 link can come up.
 
 ## What next
 
-- [Policy routing on a router](../how-it-works/router/policy-routing.md) explains the marks, the
+- [Policy routing on a router](../how-it-works/policy-routing.md) explains the marks, the
   chain and networkd's rules.
 - [Filter and translate traffic](firewall-and-nat.md) writes the zones and address sets the rules
   name.
 - [Separate routing with VRFs](vrfs.md) declares the VRFs a policy sends traffic into.
-- [Config kinds](../reference/kinds.md#policyroute) describes each field of `PolicyRoute` and
-  [of `NextHop`](../reference/kinds.md#nexthop).
-- [Built-ins](../reference/builtins.md#diagnostic-ip-rules) describes the diagnostics `ip-rules`
-  and `routes`.
+- [`modules/router/policy-routing/kinds.nix`](../../modules/router/policy-routing/kinds.nix)
+  describes each field of `PolicyRoute` and `NextHop`.

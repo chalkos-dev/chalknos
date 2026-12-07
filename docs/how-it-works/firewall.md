@@ -5,19 +5,19 @@ description: "The nftables table of a router image: the protected rules, chalkd'
 
 # The router's firewall
 
-A router image filters with one nftables table, `inet chalkos`, which the output
+A router image filters with one nftables table, `inet chalknos`, which the output
 `router-nftables` renders from the node's router documents. NixOS's firewall and its nftables
-service are off on these images, so no other table of chalkos filters the router's traffic. This
+service are off on these images, so no other table filters the router's traffic. This
 page describes the table's chains in the order a packet meets them.
 
 ## One table holds every rule
 
 nftables runs every base chain of a hook, and a packet that one chain drops stays dropped
 whatever the others accept. A second table could therefore not protect anything from the first.
-The renderer writes one table instead, and the rules chalkos protects come first in each of its
+The renderer writes one table instead, and the rules chalknos protects come first in each of its
 base chains. No document can change them.
 
-The file starts with `table inet chalkos` and `delete table inet chalkos`. Loading it replaces the
+The file starts with `table inet chalknos` and `delete table inet chalknos`. Loading it replaces the
 table in the same transaction that defines the new one.
 
 A NixOS module of the image that opens a port through `networking.firewall`, such as
@@ -33,7 +33,7 @@ It holds these rules, in order:
 | --- | --- |
 | Protected | The loopback interface; established and related connections, after conntrack's invalid packets are dropped; ICMPv6 errors, echo requests, neighbour discovery, router solicitations and advertisements and multicast listener discovery; ICMP errors and echo requests; DHCPv6 replies from the server port to the client port of a link-local address. |
 | chalkd | TCP port 50000 on the interfaces of `Router.spec.management.interfaces`, or on every interface while it is null. |
-| Services | The ports of the router's own services, from the interfaces and sources their documents name: BGP's TCP port 179 of each `BGPPeer` and, for each with `bfd`, BFD's UDP ports 3784 and 3785, from its interfaces, matched as `sdifname` for a peer with `vrf`, or from its address, with its VRF's device as `iifname` for a peer with `vrf`, and 4784 from its address; DNS's UDP and TCP port 53 from each `Resolver`'s `allow` to its `listen`, with its VRF's device as `iifname` for a resolver with `vrf`. |
+| Services | The ports of the router's own services, from the interfaces and sources their documents name: BGP's TCP port 179 of each `BGPPeer` and, for each with `bfd`, BFD's UDP ports 3784 and 3785, from its interfaces, matched as `sdifname` for a peer with `vrf`, or from its address, with its VRF's device as `iifname` for a peer with `vrf`, and 4784 from its address; DNS's UDP and TCP port 53 from each `Resolver`'s `allow` to its `listen`, with its VRF's device as `iifname` for a resolver with `vrf`; NTP's UDP port 123 from each `TimeServer`'s `allow` to its `listen`; each `WireGuard`'s UDP `listenPort` from anywhere. |
 | Policies to `local` | A jump to the chain of each `FirewallPolicy` whose `to` is `local`, for the interfaces and VRFs of its `from` zone. |
 
 [BGP on a router](bgp.md#the-firewall-accepts-each-peers-ports) shows the rules of the `BGPPeer`
@@ -44,11 +44,10 @@ accepted.
 DHCPv4 to the router's DHCP server reaches no rule of the chain: Kea reads it on raw sockets,
 ahead of the table, as [DHCP on a router](dhcp.md#keas-raw-sockets-come-before-the-firewall)
 describes.
-DHCPv6 to the router's DHCPv6 servers and DHCP to its relays pass the chain: it accepts UDP port
-547 from link-local addresses on each IPv6 subnet's link and on each relay's links with an IPv6
-server, and UDP port 67 on each relay's links with an IPv4 server, in the links' VRF, as
-[DHCP on a router](dhcp.md#dhcpv6-takes-udp-sockets-through-the-firewall) describes.
-The input chain of a LAN router whose node API answers on `lan0` reads:
+DHCPv6 to the router's DHCPv6 servers passes the chain: it accepts UDP port 547 from link-local
+addresses on each IPv6 subnet's link, in the link's VRF, as
+[DHCP on a router](dhcp.md) describes. The input chain of the LAN example, whose node API answers
+on `lan0` and whose resolver answers the LAN, reads:
 
 ```text
 chain input {
@@ -60,6 +59,10 @@ chain input {
 	icmp type { destination-unreachable, time-exceeded, parameter-problem, echo-request } accept
 	ip6 daddr fe80::/64 udp sport 547 udp dport 546 accept
 	iifname { "lan0" } tcp dport 50000 accept
+	ip saddr { 192.0.2.0/24 } ip daddr { 192.0.2.1/32 } udp dport { 53 } accept comment "Resolver resolver"
+	ip6 saddr { 2001:db8:1::/64 } ip6 daddr { 2001:db8:1::1/128 } udp dport { 53 } accept comment "Resolver resolver"
+	ip saddr { 192.0.2.0/24 } ip daddr { 192.0.2.1/32 } tcp dport { 53 } accept comment "Resolver resolver"
+	ip6 saddr { 2001:db8:1::/64 } ip6 daddr { 2001:db8:1::1/128 } tcp dport { 53 } accept comment "Resolver resolver"
 	iifname { "lan0", "vlan*" } jump policy-lan-local
 	iifname { "wan0" } jump policy-wan-local
 }
@@ -138,9 +141,7 @@ with the NAT64s' lines, ahead of the `NATRule` documents' lines. They accept con
 NAT64's link and from its prefix and explicit pool, and masquerade an empty pool's address to the
 address of the link a connection leaves through. A NAT64 with an empty pool renders the chain
 even without NAT rules. With `dnat` rules, the `dstnat` chain starts with lines that accept
-connections out of a NAT64's link and to its prefix and explicit pool. The
-[validator `router`](../../reference/builtins.md#validator-router) refuses a `dnat` rule whose
-destination lies in a prefix or pool, and a rule that translates to an address of a pool.
+connections out of a NAT64's link and to its prefix and explicit pool.
 [NAT64 and DNS64 on a router](nat64-and-dns.md#the-firewall-around-the-nat64-links) shows the
 lines.
 
@@ -160,8 +161,8 @@ zone in three ways:
 
 A VRF's links are the interfaces of its document and the `Name=` words of the `Network`
 documents that give `VRF=` themselves. nftables matches names and a prefix followed by `*`. When a
-zone or a conntrack zone needs a VRF's links, the validator `router` refuses a `Name=` word of
-another form, such as `lab[12]`. The VRF example renders these jumps:
+zone or a conntrack zone needs a VRF's links, the renderer refuses a `Name=` word of another form,
+such as `lab[12]`. The VRF example renders these jumps:
 
 ```text
 iifname { "internet" } jump policy-internet-local
@@ -169,16 +170,11 @@ meta sdifname { "eth3" } oifname { "eth4" } jump policy-guest-out
 iifname { "tenant" } oifname { "eth1" } jump policy-tenant-internet
 ```
 
-A `NATRule` translates in prerouting and postrouting, which see links alone, so the validator
-refuses a NAT rule's interface that matches a VRF's device and no link: a VRF's name, or a glob
-that matches no link the `Network` documents name. A glob such as `*` translates on the links it
-matches. The validator refuses every interface that matches a VRF's device in a zone's
-`interfaces`, in a `PolicyRoute`'s `in` and in `Router.spec.management.interfaces`. A zone names
-the VRF in `vrfs` instead, a policy route the VRF's links, and chalkd answers in the default VRF
-alone. A VRF's device is that of a `VRF` document or of a `Network`'s own `VRF=`, and a glob
-matches it as a glob. The rules do not see the devices. The validator checks them after the rules
-and before the renderers, and `chalkctl validate` runs it too. A config without VRFs renders as
-it did before VRFs.
+A `NATRule` translates in prerouting and postrouting, which see links alone. A NAT rule's
+interface therefore names links, or a zone that holds the VRF; a VRF's own name matches no packet
+there. A glob such as `*` translates on the links it matches. A zone names a VRF in `vrfs`, and a
+policy route the VRF's links. chalkd answers in the default VRF alone, so a management interface
+names a link of the default VRF. A config without VRFs renders as it did before VRFs.
 
 ## Conntrack zones
 
@@ -249,15 +245,15 @@ the order.
 
 ## The fallback ruleset
 
-`chalkos-firewall.service` loads a fallback ruleset when the node has no rendered one: in
+`chalknos-firewall.service` loads a fallback ruleset when the node has no rendered one: in
 maintenance mode, before the first install, and when the node's config did not render at boot.
 The fallback is the ruleset of a node without router documents, with a forward chain that drops
 what the protected rules do not accept. Its node API answers on every interface, so an operator
 can reach the node to deliver config.
 
 The unit also loads the fallback when nft refuses the rendered ruleset at boot, and then fails.
-Its start runs `chalkd router load-firewall` with both rulesets, which runs `nft -f` on each in
-turn; its reload runs `nft -f` on the rendered ruleset alone.
+Its start runs `chalknos firewall load` with both rulesets, which runs `nft -f` on each in turn;
+its reload runs `nft -f` on the rendered ruleset alone.
 The node keeps the fallback until a delivery changes the ruleset: chalkd then restarts the failed
 unit, which loads the new one.
 
@@ -282,5 +278,6 @@ unit, which loads the new one.
 
 - [How a router works](overview.md): the outputs, the boot order and the management guard.
 - [Policy routing on a router](policy-routing.md): the chain `policy-routing` and its marks.
-- [Filter and translate traffic](../../router/firewall-and-nat.md) for the documents.
-- [Ports and firewall](../../reference/ports-and-firewall.md#router-images).
+- [Filter and translate traffic](../configure/firewall-and-nat.md) for the documents.
+- [Ports and firewall](https://chalkos.dev/reference/ports-and-firewall/) for the ports of every
+  chalkos node.

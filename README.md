@@ -75,6 +75,10 @@ on its LAN, which chalklab runs as QEMU virtual machines; its README walks throu
 `examples/homelab` holds the files of a router on an amd64 machine between a home network and an
 IPv6 fabric.
 
+The [documentation](docs/index.md) explains how to configure a router, feature by feature, and how
+each feature works. Its [quick start](docs/get-started/quick-start.md) and
+[home lab guide](docs/guides/home-lab.md) walk through the template and the example.
+
 ## Build and test
 
 ```text

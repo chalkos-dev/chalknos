@@ -7,29 +7,45 @@ description: "Configure a router node's interfaces, its Router document and the 
 
 This page shows how to configure a node of a router image: its interfaces, its `Router` document
 and the interfaces on which it answers the node API.
-[Quick start: router](../get-started/quick-start-router.md) runs a configured router as a
-virtual machine first, from a template whose flake builds the router image.
+The [quick start](../get-started/quick-start.md) runs a configured router as a virtual machine
+first, from the template whose flake builds the router image.
 
 In short:
 
 ```sh
 chalkctl validate
-chalkctl config apply r1 --secrets=secrets.age --try 2m
+chalkctl config apply r1 --try 2m
 chalkctl node diag r1 nft-ruleset
 chalkctl node diag r1 traceroute address=2001:db8:2::1
 ```
 
 ## Before you begin
 
-You need a router image, which an image author builds as
-[Images and platforms](../build/images-and-platforms.md) describes, the secrets file, an
-operator client file and a node installed as [Install a node](../operate/install.md) describes. The examples use the router
-`r1`.
+You need a router image, an operator client file and a node installed as
+[Install a node](https://chalkos.dev/operate/install/) describes. A router image lists
+`chalknos.nixosModules.router` in its modules:
+
+```nix
+images = chalkos.lib.mkImages {
+  osCA = ./secrets.pub.json;
+  images = [
+    {
+      name = "router-metal";
+      platform = "metal";
+      modules = [ chalknos.nixosModules.router ];
+    }
+  ];
+};
+```
+
+[Images and platforms](https://chalkos.dev/build/images-and-platforms/) describes image builds.
+The cluster of the router's nodes names the flavor `router` in its fleet documents. The examples
+use the router `r1`.
 
 ## Configure the interfaces
 
 A router's interfaces, addresses and static routes are networkd documents, as on any node.
-[Write a node's config](../operate/node-config.md#configure-the-interfaces)
+[Write a node's config](https://chalkos.dev/operate/node-config/#configure-the-interfaces)
 describes them. A router `r1` with its uplink on `eth0` and a LAN on `eth1`:
 
 ```yaml
@@ -54,7 +70,7 @@ A router without a `Router` document forwards both families and answers the node
 interface. Add one to the node's file to answer it on the LAN alone:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
 spec:
@@ -69,13 +85,14 @@ Deliver a change of `spec.management.interfaces` on trial, so that the router ro
 chalkctl cannot reach it any more:
 
 ```sh
-chalkctl config apply r1 --secrets=secrets.age --try 2m
+chalkctl config apply r1 --try 2m
 ```
 
 chalkctl confirms the config over a new connection, which the firewall accepts only on a
 management interface. When the interfaces leave out the one you reach the router through, the
 confirmation fails, and the router rolls the config back at the deadline.
-[Try a config change](../operate/change-config.md#try-a-config-change) describes trials.
+[Try a config change](https://chalkos.dev/operate/change-config/#try-a-config-change) describes
+trials.
 
 The other fields keep their defaults here:
 
@@ -86,7 +103,7 @@ The other fields keep their defaults here:
 | `ecmpHash` | `l4` | What picks one of several equal-cost routes: `l3`, the addresses, or `l4`, also the protocol and the ports. |
 | `conntrackMax` | null | The size of the connection table; null keeps the kernel's. |
 
-[Config kinds](../reference/kinds.md#router) describes each field.
+[`modules/router/kinds.nix`](../../modules/router/kinds.nix) describes each field.
 
 ## Deliver and check the config
 
@@ -94,7 +111,7 @@ Validate the files and deliver them as for any node:
 
 ```sh
 chalkctl validate
-chalkctl config apply r1 --secrets=secrets.age
+chalkctl config apply r1
 ```
 
 Show the ruleset the router loaded, and the path to an address:
@@ -104,9 +121,9 @@ chalkctl node diag r1 nft-ruleset
 chalkctl node diag r1 traceroute address=2001:db8:2::1
 ```
 
-`nft-ruleset` prints the table `inet chalkos`, whose chains
-[The router's firewall](../how-it-works/router/firewall.md) explains. `traceroute` prints a line
-for each router on the path, 30 at most. Both need an operator client.
+`nft-ruleset` prints the table `inet chalknos`, whose chains
+[The router's firewall](../how-it-works/firewall.md) explains. `traceroute` prints a line for
+each router on the path, 30 at most. Both need an operator client.
 
 ## Move the node API to another interface
 
@@ -132,5 +149,4 @@ that before the delivery.
 
 - [Filter and translate traffic](firewall-and-nat.md) adds zones, policies and NAT.
 - [Route with BGP](bgp.md) peers with the router's neighbours.
-- [How a router works](../how-it-works/router/overview.md) explains the outputs and the boot
-  order.
+- [How a router works](../how-it-works/overview.md) explains the outputs and the boot order.

@@ -12,11 +12,9 @@ the time servers of its own `TimeSync`, as every node does, and passes that time
 
 ## Before you begin
 
-You need a router set up as [Set up a router](set-up.md) describes, the secrets file and an
-operator client file. Its
-image must accept the kind `TimeServer`. Router images do unless their modules set the image
-option [`chalkos.router.ntp.enable`](../reference/image-options.md#chalkosrouterntpenable) to
-`false`. An image without the time server refuses the kind: `chalkctl validate` reports that it
+You need a router set up as [Set up a router](set-up.md) describes and an operator client file.
+Its image must accept the kind `TimeServer`. Router images do unless their modules set the image
+option `chalknos.ntp.enable` to `false`. An image without the time server refuses the kind: `chalkctl validate` reports that it
 `does not accept kind "TimeServer"`.
 
 The examples configure a LAN router `r1` with the addresses `192.0.2.1/24` and
@@ -27,7 +25,7 @@ The examples configure a LAN router `r1` with the addresses `192.0.2.1/24` and
 A router has one `TimeServer` at most:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: TimeServer
 metadata: {name: ntp}
 spec:
@@ -99,7 +97,7 @@ Validate the files and deliver them:
 
 ```sh
 chalkctl validate
-chalkctl config apply r1 --secrets=secrets.age
+chalkctl config apply r1
 ```
 
 The delivery opens the port and restarts chronyd, which reads the time server's config when it
@@ -159,10 +157,8 @@ diagnostic needs a reader client.
 
 ## Fix a refused delivery
 
-The rules check each `TimeServer`, and the
-[validator `router`](../reference/builtins.md#validator-router) compares its `listen` with the
-`Network` and `VRF` documents. `chalkctl validate` and `chalkctl config apply` run both before
-chalkctl sends anything:
+The rules check each `TimeServer` before chalkctl sends anything. The renderers compare its
+`listen` with the `Network` and `VRF` documents when the router renders its config at a delivery:
 
 | Message | Fix |
 | --- | --- |
@@ -172,8 +168,7 @@ chalkctl sends anything:
 
 ## What next
 
-- [Config kinds](../reference/kinds.md#timeserver) describes each field of `TimeServer`.
-- [Build an air-gapped cluster](../guides/air-gapped.md) gives the nodes their time inside an air
-  gap.
-- [Networking](../how-it-works/node/networking.md#chrony-keeps-the-clock-with-authenticated-servers)
-  explains how a node keeps its clock.
+- [`modules/router/ntp/kinds.nix`](../../modules/router/ntp/kinds.nix) describes each field of
+  `TimeServer`.
+- [Networking](https://chalkos.dev/how-it-works/node/networking/) explains how a node keeps its
+  clock.

@@ -1,6 +1,6 @@
 ---
 title: "BGP on a router"
-description: "How a router image runs BGP: FRR, the config the output frr renders from the BGP kinds, conditional default routes, the passwords, the reload, the boot order, the firewall's ports and the state chalkd reads"
+description: "How a router image runs BGP: FRR, the config the output frr renders from the BGP kinds, conditional default routes, the passwords, the reload, the boot order, the firewall's ports, the state the hooks read and the reboot holds"
 ---
 
 # BGP on a router
@@ -12,10 +12,12 @@ of its own.
 
 ## The output frr renders FRR's whole config
 
-`chalkos-render frr` writes `frr.conf` from the documents. The edge of
-[Route with BGP](../../router/bgp.md) renders, in part:
+`chalknos render frr` writes `frr.conf` from the documents. The edge of
+[Route with BGP](../configure/bgp.md) renders, in part:
 
 ```text
+! FRR's config, rendered by chalknos render frr. frr.service fills in the passwords, and
+! chalknos-frr reload applies the changes.
 frr defaults traditional
 hostname r1
 log syslog informational
@@ -38,7 +40,7 @@ router bgp 64512
  neighbor peer-fabric description the fabric's leaves
  neighbor peer-fabric password @secret_bgp.fabric@
  neighbor peer-fabric bfd
- neighbor peer-fabric bfd profile chalkos
+ neighbor peer-fabric bfd profile chalknos
  neighbor peer-fabric capability extended-nexthop
  neighbor eth1 interface peer-group peer-fabric
  neighbor eth2 interface peer-group peer-fabric
@@ -56,7 +58,7 @@ router bgp 64512
 exit
 !
 bfd
- profile chalkos
+ profile chalknos
   receive-interval 300
   transmit-interval 300
   detect-multiplier 3
@@ -77,7 +79,7 @@ The config follows these rules:
 | `PrefixList` | `ip prefix-list` or `ipv6 prefix-list pl-<name>`, the entries at sequence numbers 5, 10, 15 and on. |
 | `CommunityList` | `bgp community-list standard cl-<name>`, or `bgp large-community-list` for large communities. |
 | `RoutingPolicy` | `route-map rp-<name>`, the terms at sequence numbers 10, 20, 30 and on, and the default at 65535. A term's AS path and the communities it removes get lists of their own, `asp-<policy>-<seq>` and `rm-<policy>-<seq>`. |
-| `bfd` of a peer | The profile of its instance's BFD timers: `chalkos` for the default VRF, `chalkos-<vrf>` for another. |
+| `bfd` of a peer | The profile of its instance's BFD timers: `chalknos` for the default VRF, `chalknos-<vrf>` for another. |
 
 The prefixes keep the names apart. FRR names peers and interfaces alike, and without them a peer
 group could take the name of an interface or of another list. The renderer refuses an interface
@@ -100,14 +102,14 @@ session. A glob expands over the links of the peer's VRF alone, as
 A peer's single `interface` renders as it is written, whether or not a `Network` names it, and
 must be a link of the peer's VRF. A name that reads as an address, such as `fe80::1`, is refused
 in both, because FRR could not tell the interface from a neighbour's address: the rules refuse
-one that the peer writes out, and the validator `router` a link that a glob expands to. The
-validator also refuses two peers that name one session.
+one that the peer writes out, and the renderer a link that a glob expands to. The renderer also
+refuses two peers that name one session.
 
 ## A default route while a route exists
 
 A peer family's `defaultOriginateWhen` names a PrefixList, and the router sends the peer its
 default route while the peer's VRF holds a route that the list matches. The edge of
-[Route with BGP](../../router/bgp.md#send-a-default-only-while-a-route-exists) tracks the WAN's
+[Route with BGP](../configure/bgp.md#send-a-default-only-while-a-route-exists) tracks the WAN's
 IPv6 default route and renders, in part:
 
 ```text
@@ -162,14 +164,14 @@ routes alike as blackhole next hops.
 
 A tracked route that another VRF's instance imports would land in that VRF's kernel table, with
 its next hop in this one. An import from a VRF that tracks routes of the family goes through
-`leak-<vrf>-<family>`. It denies `chalkos-tracked`, the large-community list of
+`leak-<vrf>-<family>`. It denies `chalknos-tracked`, the large-community list of
 `4200000000:0:1`, and then calls the import's policy:
 
 ```text
-bgp large-community-list standard chalkos-tracked seq 5 permit 4200000000:0:1
+bgp large-community-list standard chalknos-tracked seq 5 permit 4200000000:0:1
 !
 route-map leak-default-ipv6 deny 5
- match large-community chalkos-tracked
+ match large-community chalknos-tracked
 exit
 route-map leak-default-ipv6 permit 10
  call rp-from-tenant
@@ -190,7 +192,7 @@ therefore follows a tracked route within about 5 seconds. A delivery that adds, 
 a peer family's `defaultOriginateWhen` withdraws the default route at once, and the next check
 sends it again if the route exists.
 
-## The check parses the config, and the validator and the renderer check the rest
+## The check parses the config, and the renderer checks the rest
 
 A delivery renders `frr.conf` and checks it with `vtysh --dryrun` before it changes anything.
 vtysh parses each line with the daemons' commands and needs no daemon. It catches a command that
@@ -208,19 +210,16 @@ network's policy of another family. The schemas refuse a community with a part a
 standard community or above 4294967295 in a large one, and a description with an `@` or two
 spaces in a row.
 
-The [validator `router`](../../reference/builtins.md#validator-router) checks the peers' sessions
-against the `Network` and `VRF` documents and against each other. It runs after the rules and
-before the renderers, at a delivery, at `chalkctl config apply --dry-run` and in
-`chalkctl validate`, and refuses:
+The renderer checks the peers' sessions against the `Network` and `VRF` documents and against each
+other, in the model of `pkg/derive`, when the router renders its config. It refuses:
 
 - a session that two peers name;
 - a link that a peer's glob expands to and that is named like an address;
 - a peer's interface in another VRF than the peer's, or of a VRF's device, and a glob that
   matches links of other VRFs alone.
 
-The renderer trusts what the schemas, the rules and the validator check. It checks what depends
-on the names FRR gives its objects or on bgpd itself, when the router renders its config, at a
-delivery or at `chalkctl config apply --dry-run`, and `chalkctl validate` does not run it:
+The renderer trusts what the schemas and the rules check. It also checks what depends on the names
+FRR gives its objects or on bgpd itself:
 
 - an `asPath` that bgpd cannot compile;
 - an interface named like a peer's group;
@@ -243,23 +242,23 @@ POSIX and other regular expressions.
 The renderer sees no `Secret`. A peer's password renders as the placeholder
 `@secret_<secret>.<key>@` on its peer group's `password` line. `frr.service` gets the passwords
 that the `BGPPeer` documents name as its credentials. When it starts and on each reload, the unit
-runs `chalkd frr-credentials`, which writes `/run/frr/frr.conf` with each password line's
+runs `chalknos-frr fill`, which writes `/run/frr/frr.conf` with each password line's
 placeholder replaced by its credential. Only root reads the file, mode 0600, and
 `/etc/frr/frr.conf` links to it.
 
-`chalkd frr-credentials` fills in the password lines alone. A placeholder elsewhere stays as written, and a
+`chalknos-frr fill` fills in the password lines alone. A placeholder elsewhere stays as written, and a
 description cannot hold one, as it holds no `@`. A password that is empty, longer than 80
 characters, or holds white space, a line break or anything but printable ASCII fails the unit and
 leaves the file as it was. So does a placeholder whose credential the unit lacks.
 
 A rotated password changes no rendered file. The effect of `frr` fires all the same, because the
 value of a `Secret` that its documents reference changed. The reload loads the credentials again
-before `chalkd frr-credentials` runs.
+before `chalknos-frr fill` runs.
 
 ## A delivery reloads FRR
 
 The effect of `frr` reloads `frr.service` once the delivery is stored. The reload fills in the
-passwords again and runs `chalkos-frr-reload`, which compares the new config with the running
+passwords again and runs `chalknos-frr reload`, which compares the new config with the running
 config that `vtysh` shows and applies the difference with `vtysh -f`, so a session that the change
 leaves alone stays up. A command whose value changes, such as a password, a peer's route-map or
 the route-map of a network, is given its new value without being deleted first. Commands, peers,
@@ -267,14 +266,14 @@ peer groups and instances that the new config lacks are deleted before the new o
 FRR keeps a community list's or AS path list's entries by value, so an entry that moves to
 another sequence number is deleted before the entries are added. Route-map entries, BFD profiles,
 prefix lists and lists the new config drops go last, once nothing names them. Afterwards
-`chalkos-frr-reload` reads the running config again. A deleted peer group takes its members and
+`chalknos-frr reload` reads the running config again. A deleted peer group takes its members and
 their config with it, so a second pass may follow.
 
 FRR shows the system's hostname, so the comparison leaves the hostname out. A reload that
 changes something sets the new config's hostname as well, and a new hostname alone takes effect
 at the next such reload or at a restart.
 
-`chalkos-frr-reload` knows the commands the renderer writes and the lines FRR shows for them. It
+`chalknos-frr reload` knows the commands the renderer writes and the lines FRR shows for them. It
 fails the reload on a line it does not know, in either config, and when the running config still
 differs after two passes or after 90 seconds. Its log in the journal names the commands it ran
 and those `vtysh` refused, with the passwords hidden. A reload that fails fails the delivery,
@@ -282,19 +281,19 @@ with the config stored. FRR keeps the commands the reload applied, and a restart
 `frr.service` loads the new config whole. A failed `frr.service` is restarted instead of
 reloaded.
 
-chalkd reloads the units of one delivery in one `systemctl reload`. `frr.service` orders after
-`chalkos-firewall.service`, so the firewall accepts a new peer's ports before FRR dials it.
+The effect `frr` runs after the effects `networkd` and `router-nftables`, so the firewall accepts a
+new peer's ports before FRR dials it.
 
 ## FRR starts after the config and the firewall
 
 At boot, `frr.service` starts after `chalkos-config.service` has rendered the outputs and after
-`chalkos-firewall.service`. `multi-user.target` wants it. It also orders before
+`chalknos-firewall.service`. `multi-user.target` wants it. It also orders before
 `chalkos-node-addresses.target` and is wanted by it, as a unit that announces the node's
-addresses. Without a rendered `frr.conf`,
-`chalkd frr-credentials` writes the image's fallback config, which runs no BGP.
+addresses. Without a rendered `frr.conf`, `chalknos-frr fill` writes the image's fallback config,
+which runs no BGP.
 
 `frr.service` starts only when chalkd has written its credentials, which it does once the node
-has config. In maintenance mode, which loads no config, the node runs no FRR.
+has config: the unit's condition is the directory `/run/chalkos/credentials/frr`. In maintenance mode, which loads no config, the node runs no FRR.
 
 ## systemd runs FRR's daemons
 
@@ -322,7 +321,7 @@ configure itself each time it configures a link, so router images turn `ManageFo
 
 ## The firewall accepts each peer's ports
 
-The input chain of `inet chalkos` accepts BGP, TCP port 179, from each `BGPPeer`, and BFD from
+The input chain of `inet chalknos` accepts BGP, TCP port 179, from each `BGPPeer`, and BFD from
 each with `bfd`. A peer of `interface` or `interfaces` is accepted on those interfaces, globs as
 written, a peer of `address` from that address alone, and a peer of `listen` from its range.
 BFD takes UDP ports 3784 and 3785 of single-hop sessions, and 4784 of multi-hop ones from a peer
@@ -340,35 +339,41 @@ These rules come after chalkd's port and before the policies to `local`, which c
 accepted on that VRF's links by `meta sdifname`, as
 [VRFs on a router](vrfs.md#the-firewall-accepts-a-vrf-peers-ports-on-its-links) explains.
 
-## chalkd reads FRR's state
+## The hooks read FRR's state
 
-`chalkctl status` shows a router's BGP sessions. chalkd asks vtysh for
-`show bgp vrf all neighbors json`, within 5 seconds, and reports each session's VRF, peer,
-neighbour, state, uptime, routes received and sent, and BFD state. It finds a session's `BGPPeer`
-by the name of its peer group. A neighbour of a listen range is in its peer's group too, and the
-status names it by its address. When vtysh fails, the status gives its error, and the status's
-other parts stand.
+`chalkctl status` shows a router's BGP sessions through the `status` hook. `chalknos-hooks` asks
+vtysh for `show bgp vrf all neighbors json`, as a member of `frrvty`, the group of FRR's sockets,
+and reports each session's VRF, peer, neighbour, state, uptime, routes received and sent, and BFD
+state. It finds a session's `BGPPeer` by the name of its peer group. A neighbour of a listen range
+is in its peer's group too, and the status names it by its address. When vtysh fails, the block
+reads `bgp: unknown:` with its error, and the status's other blocks stand. A session that is not
+established marks the block as a problem.
 
-An image whose modules set
-[`chalkos.router.bgp.enable`](../../reference/image-options.md#chalkosrouterbgpenable) to `false`
-carries no FRR and refuses the kinds BGP, BGPPeer, PrefixList, CommunityList and RoutingPolicy.
-chalkd finds no `/etc/frr/frr.conf` there and asks vtysh nothing. The status sets `bgp_absent`,
-and `chalkctl status` prints no `bgp` line. A router with FRR and no sessions prints
-`bgp: no sessions` instead. On such an image the `Routes` call lists the kernel's routes alone.
+An image whose modules set `chalknos.bgp.enable` to `false` carries no FRR and refuses the kinds
+`BGP`, `BGPPeer`, `PrefixList`, `CommunityList` and `RoutingPolicy`. Its hook asks vtysh nothing,
+and the status shows no `bgp` block, as it does on a router without sessions.
 
-The `Routes` call lists the kernel's routes, which chalkd reads through netlink, and the paths BGP
-selected, from `show bgp ipv4 unicast detail json` and its IPv6 twin. For another VRF it lists that
-VRF's table and asks for `show bgp vrf <name> ipv4 unicast detail json`. A request with a prefix
-reads the kernel's routes of the prefix's family alone and asks for the paths within it, such as
+The `routes` hook lists the kernel's routes, which it reads through netlink, and the paths BGP
+selected, from `show bgp <family> unicast detail json`. A request with a prefix reads the
+kernel's routes of the prefix's family alone and asks for the paths within it, such as
 `show bgp ipv6 unicast 2001:db8::/32 longer-prefixes json detail`, so a router with a full table
-answers it at once. The call lists at most 10,000 kernel routes and 10,000 paths and sets
-`truncated` when it leaves some out. A route of several next hops lists each with its weight, and
-an IPv4 route over an IPv6 next hop names it.
-`chalkctl node routes` prints both. A node of another image answers that the router flavor is not
-in its image.
+answers at once. The hook lists at most 10,000 routes per call and says when it cut the list.
+`chalkctl router routes --node <node>` runs it twice, for the kernel's routes and for BGP's paths,
+and prints each as a table.
 
 The diagnostics `bgp-summary`, `bgp-neighbor`, `bgp-route` and `bfd-peers` run vtysh as a member
-of `frrvty`, the group of FRR's sockets, and need a reader.
+of `frrvty` and need a reader.
+
+## Routers hold BGP around a reboot
+
+A fleet tool changes the routers of a cluster one at a time. Before a router reboots, another
+router's `peer-carries` hook confirms that its own sessions are up and it carries the routes. The
+router's `bgp-shutdown` hook then writes `/run/chalknos/bgp-shutdown` and reloads `frr.service`,
+whose fill adds `bgp graceful-shutdown` to each instance (RFC 8326), so the peers move to other
+paths while the sessions stay up. The reboot clears the marker. Once the router is back, the
+`routing` hook says whether its sessions are up, and `bgp-restore` ends the shutdown in any case.
+A router whose sessions stay down keeps its new image, and the run pauses at its ready gate until
+they come up. `modules/router/orchestration.nix` holds the descriptor, and `sim/` simulates it.
 
 ## Limits
 
@@ -396,9 +401,8 @@ of `frrvty`, the group of FRR's sockets, and need a reader.
 
 ## Related pages
 
-- [Route with BGP](../../router/bgp.md) configures BGP.
+- [Route with BGP](../configure/bgp.md) configures BGP.
 - [How a router works](overview.md): the flavor's outputs and the boot order.
 - [VRFs on a router](vrfs.md): an instance per VRF and imported routes.
-- [Config kinds](../../reference/kinds.md#router-chalkos-dev) for every field of the BGP kinds.
-- [Built-ins](../../reference/builtins.md#outputs-router-images) for the output, its effect, the
-  rules and the diagnostics.
+- [`modules/router/bgp/kinds.nix`](../../modules/router/bgp/kinds.nix) for every field of the BGP
+  kinds, and [`modules/frr`](../../modules/frr/default.nix) for FRR's units.

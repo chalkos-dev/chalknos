@@ -7,15 +7,14 @@ description: "Give a router a BGP instance, peer with its neighbours on interfac
 
 This page shows how to run BGP on a router: its instance, its peers, the policies on their routes
 and how to check them. A router without a `BGP` document runs no BGP.
-[BGP on a router](../how-it-works/router/bgp.md) explains how chalkos turns the documents into
-FRR's config.
+[BGP on a router](../how-it-works/bgp.md) explains how chalknos turns the documents into FRR's
+config.
 
 ## Before you begin
 
-You need a router set up as [Set up a router](set-up.md) describes, the secrets file and an
-operator client file. Its
-image must carry FRR. Router images do unless their modules set the image option
-[`chalkos.router.bgp.enable`](../reference/image-options.md#chalkosrouterbgpenable) to `false`.
+You need a router set up as [Set up a router](set-up.md) describes and an operator client file.
+Its image must carry FRR. Router images do unless their modules set the image option
+`chalknos.bgp.enable` to `false`.
 An image without FRR does not accept the BGP kinds: `chalkctl validate` reports that it
 `does not accept kind "BGP"`. Ask the image author for an image with BGP.
 
@@ -45,7 +44,7 @@ A node has one `BGP` document per VRF. This page uses the default VRF, whose doc
 instance its AS number and router ID:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: bgp}
 spec:
@@ -74,7 +73,7 @@ A `BGPPeer` of `interfaces` runs a session on each link it names, with the neigh
 there by its IPv6 link-local address:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: fabric}
 spec:
@@ -130,7 +129,7 @@ digits, `.`, `_` and `-` alone.
 A peer of `address` runs one session with that neighbour:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: transit}
 spec:
@@ -148,8 +147,8 @@ The address is a unicast address beyond the router. The rules refuse a loopback,
 broadcast address and an IPv4-mapped IPv6 address such as `::ffff:203.0.113.254`; give an IPv4
 neighbour its IPv4 address. A link-local address is refused too, as a neighbour on a link takes
 `interface` or `interfaces`. A peer at an IPv6 address that exchanges IPv4 routes needs
-`extendedNextHop: true`. The validator `router` refuses a session that two peers name, as
-[Fix a refused delivery](#fix-a-refused-delivery) describes.
+`extendedNextHop: true`. The renderer of the output `frr` refuses a session that two peers name,
+as [Fix a refused delivery](#fix-a-refused-delivery) describes.
 
 ## Accept every neighbour of a prefix
 
@@ -158,7 +157,7 @@ can take a session from each of them with one peer. A `BGPPeer` of `listen` acce
 every neighbour whose address lies in `range`:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: hosts}
 spec:
@@ -178,8 +177,8 @@ The LAN needs a prefix other than link-local, such as a unique local or a global
 router and the hosts have addresses of, as FRR takes no link-local range. The rules refuse a range
 that starts in link-local, loopback, multicast or IPv4-mapped space, and a range of length 0, such
 as `::/0`, which would accept a session from every address. A peer with an IPv6 range that
-exchanges IPv4 routes needs `extendedNextHop: true`, as one at an IPv6 address does. The validator
-`router` refuses two ranges of one VRF that overlap, as a neighbour in both would have two peers.
+exchanges IPv4 routes needs `extendedNextHop: true`, as one at an IPv6 address does. The renderer
+refuses two ranges of one VRF that overlap, as a neighbour in both would have two peers.
 A BGP instance accepts at most 100 neighbours from its listen ranges together, FRR's default
 limit; a neighbour past it gets no session.
 
@@ -188,7 +187,7 @@ neighbour:
 
 ```text
 bgp:
-  VRF      PEER   NEIGHBOR         STATE        UPTIME  RECEIVED  SENT  BFD
+  VRF      PEER   NEIGHBOR         STATE        UP      RECEIVED  SENT  BFD
   default  hosts  2001:db8:11::10  Established  5m12s   1         1     up
   default  hosts  2001:db8:11::11  Established  5m9s    1         1     up
 ```
@@ -202,7 +201,7 @@ order, and the first that matches decides. `default` decides the rest, and is `r
 policy says otherwise:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: from-fabric}
 spec:
@@ -210,7 +209,7 @@ spec:
     - {match: {prefixList: fabric}, then: {action: accept}}
   default: reject
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: to-fabric}
 spec:
@@ -218,14 +217,14 @@ spec:
     - {match: {prefixList: edge-originated}, then: {action: accept}}
   default: reject
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: fabric}
 spec:
   family: ipv6
   entries: [{prefix: "2001:db8::/32", le: 128}]
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: edge-originated}
 spec:
@@ -248,7 +247,7 @@ routes out, prefer the routes of its own AS and tag the rest. They announce the 
 range, and the ranges within it from `/25`, with a MED of 50 and a longer AS path:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: from-transit}
 spec:
@@ -258,26 +257,26 @@ spec:
       then: {action: accept, localPref: 200, removeCommunities: ["65001:100"]}
     - then: {action: accept, addCommunities: ["64512:100", "64512:100:1"]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: to-transit}
 spec:
   terms:
     - {match: {prefixList: transit-out}, then: {action: accept, med: 50, prepend: 2}}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: transit-out}
 spec:
   family: ipv4
   entries: [{prefix: 192.0.2.0/24, ge: 25, le: 32}, {prefix: 192.0.2.0/24}]
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: CommunityList
 metadata: {name: blackhole}
 spec: {communities: ["65001:666"]}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: RoutingPolicy
 metadata: {name: nat64}
 spec:
@@ -306,14 +305,14 @@ way out is the IPv6 default route that the WAN's router advertisements give the 
 `defaultOriginateWhen`:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: wan-default}
 spec:
   family: ipv6
   entries: [{prefix: "::/0"}]
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGPPeer
 metadata: {name: fabric}
 spec:
@@ -351,11 +350,11 @@ family, a list the config lacks and `defaultOriginateWhen` without `defaultOrigi
 chalkctl: r1: the config is refused: BGPPeer/fabric: spec.families: the ipv6 family names defaultOriginateWhen without defaultOriginate: true; defaultOriginateWhen says when the router sends the default route that defaultOriginate originates
 ```
 
-`chalkctl node routes` on the edge lists the tracked route as a path of its own, with the
+`chalkctl router routes` on the edge lists the tracked route as a path of its own, with the
 communities `noAdvertise` and `4200000000:0:1`. Among the other IPv6 routes, it shows:
 
 ```sh
-chalkctl node routes r1 ::/0
+chalkctl router routes --node r1 --prefix ::/0
 ```
 
 ```text
@@ -366,13 +365,13 @@ BGP PREFIX   BEST  AS PATH  PEER   NEXT HOPS  LOCAL PREF  MED   COMMUNITIES
 ::/0         *     -        local  fe80::1    -           1024  noAdvertise 4200000000:0:1
 ```
 
-`chalkctl node routes` on a leaf shows `::/0` from the edge while the WAN gives the edge its
+`chalkctl router routes` on a leaf shows `::/0` from the edge while the WAN gives the edge its
 default route, and none from that edge after the route goes.
 
 Keep the list narrow. A broad list also matches the paths BGP holds, such as the routes peers
 send, so the default route goes out while any of them exists. Each kernel or connected route the
 list matches becomes one more BGP path, and the check every 5 seconds walks them all. The
-[limits of BGP on a router](../how-it-works/router/bgp.md#limits) list what else the condition
+[limits of BGP on a router](../how-it-works/bgp.md#limits) list what else the condition
 counts.
 
 The router marks the routes it tracks with the large community `4200000000:0:1`. An import of
@@ -386,7 +385,7 @@ Validate the files and deliver them:
 
 ```sh
 chalkctl validate
-chalkctl config apply r1 --secrets=secrets.age
+chalkctl config apply r1
 ```
 
 A delivery reloads FRR, which applies the changes and keeps the sessions they leave alone.
@@ -398,7 +397,7 @@ chalkctl status r1
 
 ```text
 bgp:
-  VRF      PEER     NEIGHBOR       STATE        UPTIME  RECEIVED  SENT  BFD
+  VRF      PEER     NEIGHBOR       STATE        UP      RECEIVED  SENT  BFD
   default  fabric   eth1           Established  1h2m3s  1         2     up
   default  fabric   eth2           Idle         -       0         0     down
   default  transit  203.0.113.254  Active       -       0         0     -
@@ -407,20 +406,21 @@ bgp:
 Each line is a session of a VRF: on a link, named by its interface, or with an address.
 `RECEIVED` counts the routes the router accepted from the neighbour and `SENT` those it sends,
 over every family. `STATE` is BGP's state of the session, and a session in any state but
-`Established`, such as `Active` or `Idle`, exchanges no routes. `bgp: no sessions` means the
-router has no BGP instance or no session. A router whose image carries no FRR prints no `bgp`
-line, and `chalkctl node routes` shows its kernel's routes alone. `bgp: unknown:` gives vtysh's
-error when chalkd could not read FRR's state, such as `failed to connect to any daemons` while FRR
-does not run. A node in maintenance mode runs no FRR.
+`Established`, such as `Active` or `Idle`, exchanges no routes, and the status marks the block
+as a problem. A router without sessions, or whose image carries no FRR, shows no `bgp` block.
+`bgp: unknown:` gives vtysh's error when the `status` hook could not read FRR's state, such as
+`failed to connect to any daemons` while FRR does not run. A node in maintenance mode runs no FRR.
 
-`chalkctl node routes` shows the kernel's routes and the paths BGP selected, to a prefix and
-within it when one is given, so `::/0` lists every IPv6 route. A leaf `r2` has sessions to two
-edges of AS 64512. Each edge originates a default route and announces 2001:db8:ffff::1/128, and
-`r2` announces its own 2001:db8:2::/48:
+`chalkctl router routes` shows the kernel's routes and the paths BGP selected, each as a table,
+within a prefix when one is given, so `::/0` lists every IPv6 route. A leaf `r2` has sessions to
+two edges of AS 64512. Each edge originates a default route and announces 2001:db8:ffff::1/128,
+and `r2` announces its own 2001:db8:2::/48:
 
 ```sh
-chalkctl node routes r2 ::/0
+chalkctl router routes --node r2 --prefix ::/0
 ```
+
+The output resembles this; the operation prints the kernel's routes and then BGP's paths:
 
 ```text
 DESTINATION           TYPE       PROTOCOL  TABLE  METRIC  NEXT HOPS
@@ -438,8 +438,7 @@ BGP PREFIX            BEST  AS PATH  PEER   NEXT HOPS                  LOCAL PRE
 
 The kernel's routes from BGP have two next hops each, one for each path BGP installed. `*` marks
 the best path of a prefix, and `local` a path of the router's own networks. `--protocol` and
-`--table` narrow the kernel's routes, and `--vrf` lists another VRF's table and paths, as
-[chalkctl node routes](../reference/cli/chalkctl_node_routes.md) describes.
+`--table` narrow the kernel's routes; `--table` takes a VRF's table number.
 
 The diagnostics `bgp-summary`, `bgp-neighbor`, `bgp-route` and `bfd-peers` print FRR's own views
 of the sessions, one session, the paths to a prefix and the BFD sessions:
@@ -455,14 +454,12 @@ chalkctl node diag r1 bgp-route family=ipv4 prefix=192.0.2.0/24
 
 ## Fix a refused delivery
 
-`chalkctl validate` runs the schemas, the rules and the
-[validator `router`](../reference/builtins.md#validator-router). The validator checks the peers'
-sessions against the `Network` and `VRF` documents and against each other. `chalkctl validate`
-and `chalkctl config apply` run it before chalkctl sends anything, and the router runs it again
-at the delivery. It checks the VRFs' links first, and the peers only once the links pass.
-Within each step it reports every fault it finds at once. `chalkctl` prints the refusals
-after `the config is refused:`, as it prints a rule's. Each refusal names the document and the
-field:
+`chalkctl validate` runs the schemas and the rules. The renderer of the output `frr` checks the
+peers' sessions against the `Network` and `VRF` documents and against each other when the router
+renders its config, before the delivery changes anything. It checks the VRFs' links first, and the
+peers only once the links pass. Within each step it reports every fault it finds at once.
+`chalkctl` prints the refusals after `the config is refused:`, as it prints a rule's. Each refusal
+names the document and the field:
 
 ```text
 chalkctl: r1: the config is refused: BGPPeer/spare: spec.interface: BGPPeer fabric and BGPPeer spare both name eth1 in the VRF default; give each session one peer
@@ -474,11 +471,8 @@ chalkctl: r1: the config is refused: BGPPeer/spare: spec.interface: BGPPeer fabr
 | `BGPPeer/fabric: spec.interfaces[0]: interface "192.0.2.10" is an address, which FRR cannot tell from a neighbour's` | Narrow the peer's glob, or rename the link that a `Network` names. |
 | `BGPPeer/servers: spec.listen.range: the listen range 2001:db8:11::/64 of BGPPeer servers overlaps 2001:db8::/32 of BGPPeer hosts in the VRF default; give each neighbour one peer` | Narrow one of the ranges so that they do not overlap, or merge the peers. |
 
-The renderer of the output `frr` checks the rest when the router renders its config, at a
-delivery or at `chalkctl config apply --dry-run`, before the delivery changes anything: the names
-of the peer groups, the AS numbers of a policy's users, and how bgpd compiles an AS path.
-`chalkctl validate` does not run it. Its refusal fails the delivery, and `chalkctl` prints it in
-the same form:
+The same renderer checks the names of the peer groups, the AS numbers of a policy's users, and
+how bgpd compiles an AS path:
 
 | Message | Fix |
 | --- | --- |
@@ -486,8 +480,8 @@ the same form:
 | `RoutingPolicy/from-transit: spec.terms[1].match.asPath: asPath "^*1" is no regular expression bgpd compiles: the * at 2 repeats nothing` | Write the expression so that each repetition follows what it repeats. |
 | `RoutingPolicy/p: spec.terms[0].then.prepend: RoutingPolicy p prepends the AS number, and BGP instances of AS 64512 and 64513 use it; give each AS a policy of its own` | Give each AS a policy of its own. |
 
-[Separate routing with VRFs](vrfs.md#fix-a-refused-delivery) lists the validator's messages
-about the links of a peer's VRF.
+[Separate routing with VRFs](vrfs.md#fix-a-refused-delivery) lists the refusals about the links
+of a peer's VRF.
 
 ## Change the AS number
 
@@ -509,8 +503,8 @@ document leaves out the other VRFs' `BGP` documents too, as
 
 ## What next
 
-- [BGP on a router](../how-it-works/router/bgp.md) explains the rendered config, the passwords
-  and the state chalkd reads.
-- [Config kinds](../reference/kinds.md#router-chalkos-dev) describes each field.
+- [BGP on a router](../how-it-works/bgp.md) explains the rendered config, the passwords and the
+  state the hooks read.
+- [`modules/router/bgp/kinds.nix`](../../modules/router/bgp/kinds.nix) describes each field.
 - [Filter and translate traffic](firewall-and-nat.md) filters what the router forwards. The
   firewall accepts each peer's BGP and BFD ports by itself.

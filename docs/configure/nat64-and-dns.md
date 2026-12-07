@@ -9,18 +9,14 @@ This page shows how a router gives IPv6-only clients the IPv4 internet. A `NAT64
 connections to addresses of a NAT64 prefix into IPv4 connections. A `Resolver` answers their DNS
 queries. With DNS64 it answers for a name that has only A records with AAAA records in that
 prefix. Both work in the default VRF and in each other VRF.
-[NAT64 and DNS64 on a router](../how-it-works/router/nat64-and-dns.md) explains how chalkos runs
+[NAT64 and DNS64 on a router](../how-it-works/nat64-and-dns.md) explains how chalknos runs
 both.
 
 ## Before you begin
 
-You need a router set up as [Set up a router](set-up.md) describes, the secrets file and an
-operator client file. Its
-image must carry Jool for NAT64 and Unbound for the resolver. Router images do unless their
-modules set the image option
-[`chalkos.router.nat64.enable`](../reference/image-options.md#chalkosrouternat64enable) or
-[`chalkos.router.resolver.enable`](../reference/image-options.md#chalkosrouterresolverenable)
-to `false`. An image without one refuses its documents: `chalkctl validate` reports that it
+You need a router set up as [Set up a router](set-up.md) describes and an operator client file.
+Its image must carry Jool for NAT64 and Unbound for the resolver. Router images do unless their
+modules set the image option `chalknos.nat64.enable` or `chalknos.resolver.enable` to `false`. An image without one refuses its documents: `chalkctl validate` reports that it
 `does not accept kind "NAT64"` or `does not accept kind "Resolver"`. A resolver's `dns64` does
 not need a NAT64 on the same router; it may synthesise addresses for a NAT64 another router runs.
 
@@ -41,7 +37,7 @@ A `NAT64` is one translator. It takes the well-known prefix `64:ff9b::/96` unles
 otherwise:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: NAT64
 metadata: {name: edge}
 spec:
@@ -72,23 +68,18 @@ NAT64 edge: the pool entry 192.0.2.252/30 holds 192.0.2.253, an address a Networ
 ```
 
 An address that DHCP gives the uplink is not in any document, so the rules cannot refuse it.
-`chalkos-nat64.service` checks the router's addresses instead. When a pool holds one, the unit
+`chalknos-nat64.service` checks the router's addresses instead. When a pool holds one, the unit
 fails before it changes any instance and names the link:
 
 ```text
-chalkd router nat64: NAT64 edge: the pool entry 192.0.2.252/30 holds 192.0.2.253, an address of the link eth0, which the router answers itself; leave pool4 empty to take the address of the link the connections leave through; no instance changed
+chalknos: NAT64 edge: the pool entry 192.0.2.252/30 holds 192.0.2.253, an address of the link eth0, which the router answers itself; leave pool4 empty to take the address of the link the connections leave through; no instance changed
 ```
 
 Give such an uplink an empty `pool4`.
 
-Each address of a pool belongs to its NAT64 alone. No `Network` gives a link one of them, and no
-NAT rule translates to one or matches a destination among them. The
-[validator `router`](../reference/builtins.md#validator-router) refuses such a rule, and
-`chalkctl validate` reports it:
-
-```text
-chalkctl: r1: the config is refused: NATRule/web: spec.to.address: to.address 192.0.2.253 lies in 192.0.2.252/30, the pool of NAT64 edge, whose addresses belong to the NAT64 whole; translate to an address outside the pool
-```
+Each address of a pool belongs to its NAT64 alone. Give no link one of them, and let no NAT rule
+translate to one or match a destination among them; no check compares the NAT rules with the
+pools.
 
 The router's own connections take the kernel's ephemeral ports, 32768 to 60999, and Jool
 refuses them in a pool. A range that touches them is refused:
@@ -109,8 +100,8 @@ spec:
 A node may hold several `NAT64` documents, each with a prefix and a pool of its own. A NAT64's
 name has 11 characters at most, because its link `n64-<name>` is an interface name, which has 15.
 Prefixes are 32, 40, 48, 56, 64 or 96 bits long, as RFC 6052 gives them. Two entries of one pool
-that share an address, a protocol and a port are refused. The validator `router` refuses two
-NAT64s of one VRF whose prefixes overlap and two NAT64s whose pools share an address:
+that share an address, a protocol and a port are refused. The renderers refuse two NAT64s of one
+VRF whose prefixes overlap and two NAT64s whose pools share an address:
 
 ```text
 chalkctl: r1: the config is refused: NAT64/lab: spec.prefix: NAT64 lab and NAT64 edge both translate addresses of 64:ff9b::/96 in VRF default; give each NAT64 of a VRF a prefix of its own
@@ -138,7 +129,7 @@ lie in the NAT64s' range, and no document names it. Leave it off on a router wit
 off unless a `Network` sets `linkLocalAddressing` to `ipv4` or `yes`.
 
 Two names may hash to the same /30. Among 10 NAT64s the chance is about 1%, and among 20 about
-4.5%. The validator `router` then refuses the later name:
+4.5%. The renderers then refuse the later name:
 
 ```text
 chalkctl: r1: the config is refused: NAT64/nat8: metadata.name: NAT64 nat8 and NAT64 nat282 both take the link addresses 169.254.120.112/30, which the hashes of their names pick; rename NAT64 nat8
@@ -150,11 +141,11 @@ then keeps its link's addresses and the connections that its masquerade tracks.
 ## Announce the prefix
 
 The router routes each NAT64's prefix to the NAT64's link, a route of the protocol `nat64` that
-exists while the NAT64 runs. An explicit pool's prefixes get such a route too. `chalkctl node
-routes` lists them:
+exists while the NAT64 runs. An explicit pool's prefixes get such a route too.
+`chalkctl router routes` lists them:
 
 ```sh
-chalkctl node routes r1 --protocol nat64
+chalkctl router routes --node r1 --protocol nat64
 ```
 
 ```text
@@ -169,7 +160,7 @@ the networks of the `BGP` document. The clients' routers then send its traffic t
 tags its announcement with a community:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: BGP
 metadata: {name: bgp}
 spec:
@@ -195,7 +186,7 @@ A `Resolver` runs a DNS resolver of the router. A VRF has one at most, and a `Re
 `vrf`, or with `vrf: default`, serves the default VRF:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: Resolver
 metadata: {name: resolver}
 spec:
@@ -242,12 +233,12 @@ with the address `2001:db8:3::1/64`, and an uplink of its own on `eth4`. Its gue
 and a resolver of their own:
 
 ```yaml
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: NAT64
 metadata: {name: guest}
 spec: {vrf: guest}
 ---
-apiVersion: router.chalkos.dev/v1alpha1
+apiVersion: nos.chalkos.dev/v1alpha1
 kind: Resolver
 metadata: {name: guest}
 spec:
@@ -262,7 +253,7 @@ address. The router routes its prefix to its link in `guest`'s table, where the 
 and no other VRF does:
 
 ```sh
-chalkctl node routes r1 --vrf guest --protocol nat64
+chalkctl router routes --node r1 --table 300 --protocol nat64
 ```
 
 ```text
@@ -277,8 +268,8 @@ document.
 
 The resolver of `guest` answers on the VRF's links alone and sends its own queries out through
 them, so the VRF's table needs routes to the root servers or to the forwarders. `listen` holds
-addresses of the VRF's links. The validator `router` refuses an address that `Network` documents
-give only to links of other VRFs, such as `2001:db8:ffff::1` on the management link of `10-mgmt`:
+addresses of the VRF's links. The renderer of the output `unbound` refuses an address that
+`Network` documents give only to links of other VRFs, such as `2001:db8:ffff::1` on the management link of `10-mgmt`:
 
 ```text
 chalkctl: r1: the config is refused: Resolver/guest: spec.listen[0]: the address 2001:db8:ffff::1 of listen belongs to links of Network 10-mgmt in VRF default alone, so the resolver of VRF guest never receives its queries; listen on an address of the VRF's links
@@ -306,7 +297,7 @@ spec:
 Names are in lower case, without the root's dot, and a record's name is the zone's or one below
 it. A zone of type `static`, the default, answers from its records alone. `transparent` looks up
 the names its records lack, and `always_nxdomain` answers that no name exists.
-[Config kinds](../reference/kinds.md#resolver) lists the other types and each record type's
+[`modules/router/resolver/kinds.nix`](../../modules/router/resolver/kinds.nix) lists the other types and each record type's
 value.
 
 The rules refuse local zones that break one of these:
@@ -357,18 +348,18 @@ Validate the files and deliver them:
 
 ```sh
 chalkctl validate
-chalkctl config apply r1 --secrets=secrets.age
+chalkctl config apply r1
 ```
 
 The delivery applies the NAT64s and reloads the resolvers, which keep their caches. A `Resolver`
-added starts its resolver, and one removed stops it. The rules and the validator `router` check
-the documents before chalkctl sends anything. The renderers' checks run on the router, as
+added starts its resolver, and one removed stops it. The rules check the documents before
+chalkctl sends anything. The renderers' checks run on the router, as
 [Fix a refused delivery](#fix-a-refused-delivery) describes.
-`chalkos-nat64.service` and `chalkos-resolvers.service` are units of the boot, so when either
+`chalknos-nat64.service` and `chalknos-resolvers.service` are units of the boot, so when either
 fails on an upgrade's first boot, the router falls back to the image it ran, as
-[Boot, health and rollback](../how-it-works/node/boot-and-rollback.md) describes.
+[Boot and rollback](https://chalkos.dev/how-it-works/node/boot-and-rollback/) describes.
 
-`chalkctl status` shows the NAT64s and the resolvers after the BGP sessions:
+`chalkctl status` shows the NAT64s after the BGP sessions:
 
 ```sh
 chalkctl status r1
@@ -376,40 +367,23 @@ chalkctl status r1
 
 ```text
 nat64:
-  INSTANCE  SESSIONS  BINDINGS  POOL TCP  POOL UDP  POOL ICMP
-  edge      1         1         18140     18140     18140
-resolver: running
+  NAME  SESSIONS  BINDINGS  TCP    UDP    ICMP
+  edge  1         1         18140  18140  18140
 ```
 
 Each NAT64 whose instance runs has a line. `SESSIONS` counts the connections it translates, over
 all protocols. `BINDINGS` counts the IPv4 addresses and ports that those connections hold. The
-`POOL` columns count the addresses and ports of each protocol's pool: 4 addresses of 4535 ports
-each here. A protocol that the pool leaves out shows `-`. An empty pool shows 4535 ports per
-protocol, the ports 61001 to 65535 of the NAT64's own address.
+`TCP`, `UDP` and `ICMP` columns count the addresses and ports of each protocol's pool: 4 addresses
+of 4535 ports each here. A protocol that the pool leaves out shows `-`. An empty pool shows 4535
+ports per protocol, the ports 61001 to 65535 of the NAT64's own address.
 
-The resolver of a VRF has a line of its own after the default VRF's. The VRF example's router
-prints:
+A NAT64 whose instance did not load has no line. After a boot the status then lists the failed
+unit `chalknos-nat64.service`, and a delivery fails with the unit's error. `nat64: unknown:` gives
+jool's error when the `status` hook could not read the NAT64s' state. A router without `NAT64`
+documents shows no `nat64:` block. A node in maintenance mode runs no NAT64.
 
-```text
-nat64:
-  INSTANCE  SESSIONS  BINDINGS  POOL TCP  POOL UDP  POOL ICMP
-  guest     3         3         4535      4535      4535
-resolver guest: running
-```
-
-A NAT64 whose instance did not load has no line. After a boot the status then lists
-`failed unit chalkos-nat64.service`, and a delivery fails with the unit's error. A VRF's resolver
-that does not run shows its unit's state, such as
-`resolver guest: not running: unbound@guest.service is failed`. One whose unit runs but whose
-sockets are bound to a device the VRF no longer has shows
-`resolver guest: not running: unbound@guest.service is active, but it is bound to a removed device of the VRF`.
-`chalkos-resolvers.service` restarts such a resolver when a delivery recreates its VRF, so the
-line points to a delivery whose effects failed.
-
-`nat64: unknown:` gives jool's error when chalkd could not read the NAT64s' state.
-`resolver: not running:` gives unbound-control's error. A router without `NAT64` documents prints
-no `nat64:` line, and one without a `Resolver` no `resolver` line. A node in maintenance mode
-runs neither.
+The status shows no resolver. Check a resolver with the diagnostic `dns-query`, and its unit with
+`chalkctl logs r1 --unit=unbound.service`, or `unbound@guest.service` for the VRF `guest`.
 
 The diagnostic `dns-query` asks the resolver from the router:
 
@@ -457,14 +431,11 @@ needs a reader.
 
 ## Fix a refused delivery
 
-The rules check each document and what one document's fields say of another's. The
-[validator `router`](../reference/builtins.md#validator-router) compares the NAT64s in pairs and
-checks the `listen` addresses against the `Network` documents. `chalkctl validate` and
-`chalkctl config apply` run it before chalkctl sends anything, and the router runs it again at
-the delivery. It checks the VRFs' links first, and the `listen` addresses only once the
-links pass. Within each step it reports every fault it finds at once.
-`chalkctl` prints the refusals after `the config is refused:`, as it prints a rule's, with the
-document and the field each is about:
+The rules check each document and what one document's fields say of another's. The renderers of
+the outputs `jool` and `unbound` compare the NAT64s in pairs and check the `listen` addresses
+against the `Network` documents when the router renders its config at a delivery. Each reports
+every fault it finds at once. `chalkctl` prints the refusals after `the config is refused:`, as it
+prints a rule's, with the document and the field each is about:
 
 ```text
 chalkctl: r1: the config is refused: NAT64/lab: spec.prefix: NAT64 lab and NAT64 edge both translate addresses of 64:ff9b::/96 in VRF default; give each NAT64 of a VRF a prefix of its own
@@ -477,9 +448,7 @@ chalkctl: r1: the config is refused: NAT64/lab: spec.prefix: NAT64 lab and NAT64
 | `NAT64/nat8: metadata.name: NAT64 nat8 and NAT64 nat282 both take the link addresses 169.254.120.112/30, which the hashes of their names pick; rename NAT64 nat8` | Rename the NAT64 you are adding. |
 | `Resolver/guest: spec.listen[0]: the address 2001:db8:ffff::1 of listen belongs to links of Network 10-mgmt in VRF default alone, so the resolver of VRF guest never receives its queries; listen on an address of the VRF's links` | Listen on an address of the resolver's VRF. |
 
-The renderer of the output `unbound` compares the records in pairs when the router renders its
-config, at a delivery or at `chalkctl config apply --dry-run`. `chalkctl validate` does not run
-it. Its refusal fails the delivery, and `chalkctl` prints it in the same form:
+The renderer of the output `unbound` also compares the records in pairs:
 
 | Message | Fix |
 | --- | --- |
@@ -488,8 +457,10 @@ it. Its refusal fails the delivery, and `chalkctl` prints it in the same form:
 
 ## What next
 
-- [NAT64 and DNS64 on a router](../how-it-works/router/nat64-and-dns.md) explains the translator,
+- [NAT64 and DNS64 on a router](../how-it-works/nat64-and-dns.md) explains the translator,
   its namespace and link, the resolver's config and their limits.
 - [Separate routing with VRFs](vrfs.md) sets up the VRFs.
 - [Route with BGP](bgp.md) announces the NAT64 prefix.
-- [Config kinds](../reference/kinds.md#router-chalkos-dev) describes each field.
+- [`modules/router/nat64/kinds.nix`](../../modules/router/nat64/kinds.nix) and
+  [`modules/router/resolver/kinds.nix`](../../modules/router/resolver/kinds.nix) describe each
+  field.
