@@ -21,12 +21,12 @@ spec:
   flavor: router
 ---
 apiVersion: fleet.chalkos.dev/v1alpha1
-kind: StaticMachinePool
+kind: MachinePool
 metadata: {name: router}
 spec:
   clusterRef: {name: router}
   imageName: router-kvm
-  nodes:
+  machines:
     router: {files: [nodes/router.yaml]}
 ---
 apiVersion: fleet.chalkos.dev/v1alpha1
@@ -35,10 +35,10 @@ metadata: {name: clients}
 spec: {}
 ---
 apiVersion: fleet.chalkos.dev/v1alpha1
-kind: StaticMachinePool
+kind: MachinePool
 metadata: {name: clients}
 spec:
   clusterRef: {name: clients}
   imageName: client-kvm
-  nodes:
+  machines:
     client: {files: [nodes/client.yaml]}
