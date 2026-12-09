@@ -508,3 +508,6 @@ document leaves out the other VRFs' `BGP` documents too, as
 - [`modules/router/bgp/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/bgp/kinds.nix) describes each field.
 - [Filter and translate traffic](firewall-and-nat.md) filters what the router forwards. The
   firewall accepts each peer's BGP and BFD ports by itself.
+- [Operations and diagnostics](../reference/operations.md) lists `chalkctl router routes` and the
+  BGP diagnostics with their parameters.
+- [Upgrade routers](../operate/upgrade.md) holds the sessions while routers reboot.

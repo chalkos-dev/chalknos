@@ -376,7 +376,7 @@ they come up. The cluster is healthy while every session that was established si
 router's bgpd created it is up. A session that a run's config adds counts once it first comes up,
 so a run that peers two routers doesn't pause after the first one's delivery, while the session
 waits for the second. `modules/router/orchestration.nix` holds the descriptor, and `sim/`
-simulates it.
+simulates it. [Upgrade routers](../operate/upgrade.md) shows a run from the operator's side.
 
 ## Limits
 
@@ -405,6 +405,7 @@ simulates it.
 ## Related pages
 
 - [Route with BGP](../configure/bgp.md) configures BGP.
+- [Upgrade routers](../operate/upgrade.md) upgrades routers while BGP is held.
 - [How a router works](overview.md): the flavor's outputs and the boot order.
 - [VRFs on a router](vrfs.md): an instance per VRF and imported routes.
 - [`modules/router/bgp/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/bgp/kinds.nix) for every field of the BGP
