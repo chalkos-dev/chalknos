@@ -16,7 +16,7 @@ let
       goPackage = chalkos-router;
       name = "chalkos-router-e2e-${name}";
       images.CHALKOS_ROUTER_ROUTER_IMAGE_DIR = images.router-kvm;
-      secrets = ../test/fixtures/secrets/secrets.json;
+      secrets = ../test/fixtures/secrets/routers.json;
       fixtures = ../test/fixtures/lab;
     };
 in

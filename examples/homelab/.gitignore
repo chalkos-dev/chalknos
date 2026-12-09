@@ -1,4 +1,4 @@
-# What nix build links: the image the fleet documents point at, the installer, and the signed copies
+# What nix build links: the image the cluster files point at, the installer, and the signed copies
 # chalkbuild sign writes beside them.
 result*
 images/
@@ -8,6 +8,6 @@ installer-signed/
 # chalkctl rotate leaves beside the secrets file, and the run lock and record every command that
 # changes nodes keeps in runs/.
 *.key
-secrets.age.prev
-secrets.age.lock
+edge.age.prev
+edge.age.lock
 runs/

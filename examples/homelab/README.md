@@ -17,7 +17,7 @@ router's address on the home network.
 | File | Holds |
 | --- | --- |
 | `flake.nix` | Builds `router-metal` and the installer, with the chalkos that chalkos-router pins. |
-| `chalkos.yaml` | The fleet documents: the cluster edge with the router, the address chalkctl reaches it at, its image and files, and the secrets file. |
+| `chalkos.yaml` | The cluster files: the cluster edge with its image, files and secrets file, and the router with the address chalkctl reaches it at. |
 | `router/router.yaml` | The router's ports, disk, firewall, resolver, time server, BGP and WireGuard. |
 | `router/nat64.yaml` | The NAT64, the fabric's way to the IPv4 internet. A lab without internet access leaves it out. |
 | `router/secrets.yaml` | The router's WireGuard key and BGP password, as example values. |

@@ -3,7 +3,7 @@
 
   # chalkos pinned to a release tag, and its nixpkgs, which chalkos-router's images and programs
   # build with. go.mod requires the same release; the two move together.
-  inputs.chalkos.url = "github:chalkos-dev/chalkos/v0.21.0";
+  inputs.chalkos.url = "github:chalkos-dev/chalkos/v0.26.0";
   inputs.nixpkgs.follows = "chalkos/nixpkgs";
 
   outputs =
@@ -35,8 +35,9 @@
             "metal"
           ];
       images = chalkos.lib.mkImages {
-        # The test secrets' OS CA, which the e2e tests install the nodes with.
-        osCA = ./test/fixtures/secrets/secrets.pub.json;
+        # The test secrets' cluster CA as the Bootstrap CA, so the e2e tests install the nodes with
+        # the secrets' admin certificate.
+        bootstrapCA = ./test/fixtures/secrets/bootstrap-ca.pem;
         revision = self.rev or self.dirtyRev or null;
         images = imageList;
       };

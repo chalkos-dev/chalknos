@@ -33,8 +33,8 @@ const hostPort = 8080
 // routerPair is the lab of TestRouterPair.
 type routerPair struct {
 	*labtest.Lab
-	// fleet is the lab's fleet documents, which name r1 and r2 at their forwarded ports.
-	fleet string
+	// file is the lab's cluster file, which names r1 and r2 at their forwarded ports.
+	file string
 }
 
 // TestRouterPair boots r1 and r2 through chalklab, two routers of 768 MiB on the lab's switch,
@@ -48,7 +48,7 @@ func TestRouterPair(t *testing.T) {
 	forward := fmt.Sprintf("%s:%d=%s", hostAddress, hostPort, listen(t))
 	labtest.StartNTP(t)
 	l := labtest.StartLab(t, dir, pairLab, filepath.Join(fixtures, "pair-lab.yaml"), "--guest-forward", forward)
-	p := &routerPair{Lab: l, fleet: filepath.Join(l.State, "chalkos.yaml")}
+	p := &routerPair{Lab: l, file: filepath.Join(l.State, "chalkos.yaml")}
 
 	for _, phase := range []struct {
 		name string
@@ -81,13 +81,13 @@ func listen(t *testing.T) string {
 	return ln.Addr().String()
 }
 
-// ctl runs chalkctl with the lab's fleet documents and the test secrets.
+// ctl runs chalkctl with the lab's cluster file and the test secrets.
 func (p *routerPair) ctl(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	return labtest.ChalkctlAt(t, nil, p.fleet, args...)
+	return labtest.ChalkctlAt(t, nil, p.file, args...)
 }
 
-// apply delivers r1's config of the fixtures' fleet documents name, such as closed.yaml, to r1 at
+// apply delivers r1's config of the fixtures' cluster file name, such as closed.yaml, to r1 at
 // its forwarded port, with chalkctl's further arguments.
 func (p *routerPair) apply(t *testing.T, name string, args ...string) (string, error) {
 	t.Helper()
@@ -133,7 +133,7 @@ func (p *routerPair) status(t *testing.T) {
 // which the status hook reads from FRR. It runs last: from then on the cluster is healthy only
 // while both routers' sessions are up, and a delivery that drops one would find it degraded.
 func (p *routerPair) bgp(t *testing.T) {
-	out, err := labtest.Chalkctl(t, "config", "apply", "r1", "r2", "--fleet", filepath.Join(fixtures, "bgp.yaml"),
+	out, err := labtest.Chalkctl(t, "config", "apply", "r1", "r2", "--file", filepath.Join(fixtures, "bgp.yaml"),
 		"--secrets", os.Getenv("CHALKLAB_SECRETS"), "--address", "r1="+p.Nodes["r1"].Addr, "--address", "r2="+p.Nodes["r2"].Addr)
 	if err != nil {
 		t.Fatalf("config apply of bgp.yaml: %v\n%s", err, out)

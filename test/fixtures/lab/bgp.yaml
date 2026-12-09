@@ -1,15 +1,11 @@
 # pair.yaml with BGP: r1 and r2 peer unnumbered on the fabric.
 apiVersion: fleet.chalkos.dev/v1alpha1
-kind: Fleet
-metadata: {name: bgp}
-spec:
-  images:
-    router-kvm: {source: {directory: images/router-kvm}}
----
-apiVersion: fleet.chalkos.dev/v1alpha1
 kind: Cluster
 metadata: {name: routers}
-spec: {flavor: router}
+spec:
+  flavor: router
+  images:
+    router-kvm: {source: {directory: images/router-kvm}}
 ---
 apiVersion: fleet.chalkos.dev/v1alpha1
 kind: MachinePool

@@ -232,6 +232,9 @@
                   "established": {
                     "type": "boolean"
                   },
+                  "everEstablished": {
+                    "type": "boolean"
+                  },
                   "name": {
                     "type": "string"
                   },
@@ -250,6 +253,7 @@
                 },
                 "required": [
                   "established",
+                  "everEstablished",
                   "name",
                   "neighbor",
                   "node",
@@ -263,7 +267,8 @@
                   "name",
                   "neighbor",
                   "state",
-                  "established"
+                  "established",
+                  "everEstablished"
                 ]
               },
               "type": [

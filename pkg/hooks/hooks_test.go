@@ -89,8 +89,9 @@ func TestStatus(t *testing.T) {
 	}
 }
 
-// The facts list each session of the router, established or not; routing asks again while one is
-// down, and while FRR does not answer.
+// The facts list each session of the router, established or not, and whether it was ever
+// established, as eth2's was before BFD ended it and transit's never was; routing asks again while
+// one is down, and while FRR does not answer.
 func TestFactsAndRouting(t *testing.T) {
 	r := call(t, fabric(t), "facts", nil)
 	facts := r.GetFacts().AsMap()
@@ -100,6 +101,9 @@ func TestFactsAndRouting(t *testing.T) {
 	}
 	if first := peers[0].(map[string]any); first["node"] != "r1" || first["name"] != "fabric" || first["established"] != true {
 		t.Errorf("first peer = %v", first)
+	}
+	if eth2, transit := peers[1].(map[string]any), peers[2].(map[string]any); eth2["everEstablished"] != true || transit["everEstablished"] != false {
+		t.Errorf("eth2 = %v, transit = %v; want eth2 established before and transit never", eth2, transit)
 	}
 	routing := call(t, fabric(t), "routing", nil)
 	if routing.GetResult() != hookv1.RunResponse_RESULT_RETRY ||

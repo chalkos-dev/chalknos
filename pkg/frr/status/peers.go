@@ -26,7 +26,10 @@ type Peer struct {
 	// State is FRR's state of the session, such as Established or Active.
 	State string `json:"state"`
 	// UptimeSeconds is how long an established session has been up; zero otherwise.
-	UptimeSeconds    uint64 `json:"uptimeSeconds"`
+	UptimeSeconds uint64 `json:"uptimeSeconds"`
+	// Connections is how often the session was established since bgpd created it, which it does
+	// as it starts and as a config adds the session.
+	Connections      uint32 `json:"connections"`
 	PrefixesReceived uint32 `json:"prefixesReceived"`
 	PrefixesSent     uint32 `json:"prefixesSent"`
 	// BFD is the session's BFD state, up, down, admin-down or unknown; empty without BFD.
@@ -75,6 +78,7 @@ type neighbor struct {
 	PeerGroup         string `json:"peerGroup"`
 	State             string `json:"bgpState"`
 	UpMsec            uint64 `json:"bgpTimerUpMsec"`
+	Connections       uint32 `json:"connectionsEstablished"`
 	AddressFamilyInfo map[string]struct {
 		Accepted uint32 `json:"acceptedPrefixCounter"`
 		Sent     uint32 `json:"sentPrefixCounter"`
@@ -111,7 +115,7 @@ func ParsePeers(data []byte) ([]*Peer, error) {
 			if !ok {
 				continue
 			}
-			p := &Peer{VRF: vrf, Name: name, Neighbor: key, State: n.State}
+			p := &Peer{VRF: vrf, Name: name, Neighbor: key, State: n.State, Connections: n.Connections}
 			if n.State == "Established" {
 				p.UptimeSeconds = n.UpMsec / 1000
 			}
