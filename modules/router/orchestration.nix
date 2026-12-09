@@ -1,16 +1,16 @@
-# How a fleet tool changes the routers of a cluster: one at a time, each held around its reboot so
-# that another router carries the routes. Before a router reboots, another one confirms that its own
-# sessions are up and it carries the routes, a gate that is disruptive with fewer than two routers,
-# and the router announces a graceful shutdown of its sessions, so its peers move to other paths
-# while the sessions stay up. Once it boots, it is ready when its sessions are up again, and the
-# shutdown it announced, which the reboot cleared, is ended in any case, also after a run stopped
-# before the reboot. The cluster is healthy while every router's sessions that were established
-# since its bgpd created them are up: a session a delivery just added, whose peer router gets its
-# config later in the same run, degrades nothing until it first comes up. A router's boot
-# is healthy whatever its sessions: one whose sessions stay down for the ready phase's 5m keeps its
-# new image and stays held, and the run pauses at its ready gate, with the routing hook's answer,
-# until the sessions come up and the cluster's health settles; a pause longer than --max-pause
-# stops the run there, for --resume.
+# How chalkctl upgrade or the chalkos controller changes the routers of a cluster: one at a time,
+# each held around its reboot so that another router carries the routes. Before a router reboots,
+# another one confirms that its own sessions are up and it carries the routes, a gate that is
+# disruptive with fewer than two routers, and the router announces a graceful shutdown of its
+# sessions, so its peers move to other paths while the sessions stay up. Once it boots, it is ready
+# when its sessions are up again, and the shutdown it announced, which the reboot cleared, is ended
+# in any case, also after a run stopped before the reboot. The cluster is healthy while every
+# router's sessions that were established since its bgpd created them are up: a session a delivery
+# just added, whose peer router gets its config later in the same run, degrades nothing until it
+# first comes up. A router's boot is healthy whatever its sessions: one whose sessions stay down for
+# the ready phase's 5m keeps its new image and stays held, and the run pauses at its ready gate,
+# with the routing hook's answer, until the sessions come up and the cluster's health settles; a
+# pause longer than --max-pause stops the run there, for --resume.
 {
   chalkosLib,
   config,

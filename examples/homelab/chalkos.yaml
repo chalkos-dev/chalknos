@@ -1,7 +1,7 @@
 # The cluster files of the home lab: the router on the home network, the cluster edge. chalkctl
 # reaches the router at its address on the home network. The router's port wan takes its address
 # by DHCP; reserve an address for wan's MAC on the home router and put it here. The machines on the
-# fabric, such as chalk8s's Kubernetes nodes, are clusters of their own beside edge, each in its
+# fabric, such as chalkos-k8s's Kubernetes nodes, are clusters of their own beside edge, each in its
 # own cluster files; a change that reaches the fabric's clusters too, such as an upgrade, runs on
 # edge first, chalkctl upgrade --cluster edge, then on the others.
 apiVersion: fleet.chalkos.dev/v1alpha1

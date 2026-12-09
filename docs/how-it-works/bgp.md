@@ -365,7 +365,7 @@ of `frrvty` and need a reader.
 
 ## Routers hold BGP around a reboot
 
-A fleet tool changes the routers of a cluster one at a time. Before a router reboots, another
+`chalkctl upgrade`, or the chalkos controller, changes the routers of a cluster one at a time. Before a router reboots, another
 router's `peer-carries` hook confirms that its own sessions are up and it carries the routes. The
 router's `bgp-shutdown` hook then writes `/run/router/bgp-shutdown` and reloads `frr.service`,
 whose fill adds `bgp graceful-shutdown` to each instance (RFC 8326), so the peers move to other

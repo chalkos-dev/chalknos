@@ -9,8 +9,11 @@ This tutorial runs a chalkos-router router and a client machine behind it on you
 router takes its WAN address by DHCP, leases an address to the client, answers its DNS queries and
 masquerades its traffic to the internet. You check each of these from the client, then change the
 router's firewall on trial and remove the lab again. chalklab runs both machines as QEMU virtual
-machines with UEFI firmware, Secure Boot and a TPM. chalkos-router publishes no images, so the
-tutorial builds the router image, which both machines run, from the template's flake first.
+machines with UEFI firmware, Secure Boot and a TPM. Both machines run the router image, which the
+tutorial builds from the template's flake first, so that the image carries the lab's cluster CA as
+its Bootstrap CA. Each release also publishes the images `router-kvm`, `router-kvm-disk` and
+`router-metal` below `ghcr.io/chalkos-dev/chalkos-router`, signed with cosign. They carry no
+Bootstrap CA and accept any client until they are installed.
 
 ## Before you begin
 

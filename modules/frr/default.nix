@@ -1,5 +1,5 @@
 # FRR as a NixOS module of its own, nixosModules.frr, for any chalkos image that runs BGP: the
-# router flavor's BGP feature imports it, and so may another flavor, such as chalk8s for Kubernetes
+# router flavor's BGP feature imports it, and so may another flavor, such as chalkos-k8s for Kubernetes
 # BGP. It runs mgmtd, zebra, staticd, bfdd and bgpd, whose whole config an output of the image
 # renders as frr.conf. frr.service fills the peers' passwords in from its credentials into
 # /run/frr/frr.conf with chalkos-router-frr fill before the daemons start, and again on each reload,
