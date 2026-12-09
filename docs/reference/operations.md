@@ -25,7 +25,7 @@ runs the same operation.
 | `--node` | required | The router, by its name. |
 | `--prefix` | every route | Only the routes within this address range, such as `2001:db8::/32`. `::/0` lists every IPv6 route, `0.0.0.0/0` every IPv4 route. |
 | `--protocol` | every protocol | Only the kernel's routes of this protocol, such as `kernel`, `static`, `ra`, `dhcp` or `bgp`. |
-| `--table` | `main` | The kernel's routing table: `main`, `local`, `default`, `all` or a number, such as a VRF's table. |
+| `--table` | `main` | The kernel's routing table: `main`, `local`, `default`, `all` or a number, such as a VRF's table. It filters the kernel's routes only; the BGP table always lists the default VRF's paths. |
 | `--kernel` | standard output | File to write the kernel's routes to. |
 | `--bgp` | standard output | File to write BGP's paths to. |
 
@@ -45,8 +45,9 @@ BGP PREFIX            BEST  AS PATH  PEER   NEXT HOPS                  LOCAL PRE
 2001:db8:2::/48       *     -        local  ::                         -           0    -
 ```
 
-`*` marks the best path of a prefix, and `local` a path of the router's own networks. A path
-imported from another VRF names that VRF as its peer, such as `vrf tenant`. The hook lists at most
+`*` marks the best path of a prefix, and `local` a path that no BGP neighbour sent: one of the
+router's own networks or one imported from another VRF. The output does not name the VRF an
+imported path came from. The hook lists at most
 10,000 routes per call and says when it cut the list; a prefix narrows the list on a router that
 holds a full table. [BGP on a router](../how-it-works/bgp.md#the-hooks-read-frrs-state)
 describes how the hook reads the routes.
@@ -93,8 +94,8 @@ the command.
 | Diagnostic | Parameters | Role | What it prints |
 | --- | --- | --- | --- |
 | `addresses` | none | reader | The addresses of the node's interfaces. |
-| `routes` | `family` (`inet` or `inet6`), `table` (default `main`) | reader | The kernel's routes of one family in one table. |
-| `ip-rules` | `family` | reader | The routing policy rules: which table a packet's route is looked up in. VRFs and policy routing add them. |
+| `routes` | `family` (`inet` or `inet6`, default `inet`), `table` (default `main`) | reader | The kernel's routes of one family in one table. |
+| `ip-rules` | `family` (`inet` or `inet6`, default `inet`) | reader | The routing policy rules: which table a packet's route is looked up in. VRFs and policy routing add them. |
 | `route-get` | `address` | reader | The route the kernel takes to an address. |
 | `dns-query` | `name`, `type`, `server`, the last two optional | operator | A DNS lookup through the node's resolver or the server given. |
 | `tcp-connect` | `address`, `port` | operator | Whether a TCP connection to the address and port opens. |

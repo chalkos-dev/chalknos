@@ -6,8 +6,8 @@ description: "Upgrade the routers of a cluster one at a time while another route
 # Upgrade routers
 
 This page is for an operator who rolls a new image through a cluster of routers. `chalkctl
-upgrade` changes one router at a time. Before each reboot, another router confirms that it carries
-the routes, and the rebooting router announces a graceful shutdown of its BGP sessions, so its
+upgrade` changes one router at a time. Before each reboot, another router confirms that its BGP
+sessions are up, and the rebooting router announces a graceful shutdown of its BGP sessions, so its
 peers move their traffic away while the sessions stay up. The run takes the next router only once
 the rebooted one has its sessions back. The examples upgrade two routers, `r1` and `r2`, of the
 cluster `edge`.
@@ -34,8 +34,13 @@ You need:
   describes;
 - the secrets file `edge.age`, or an admin client file, so that the run delivers each router's
   config with the image;
-- every router's BGP sessions up. `chalkctl status` lists them under `bgp:`, and a session in
-  any state but `Established` marks the block as a problem.
+- every router's BGP sessions up. `chalkctl status <node>` lists a router's sessions under
+  `bgp:`; run it for each router. A session in any state but `Established` marks the block as a
+  problem;
+- every route that a router carries also carried by another router. The gate before a reboot
+  checks the other router's sessions, not its routes, so compare the routers' routes yourself, such
+  as with `chalkctl router routes --node r1` and `--node r2`. A route that only the rebooting
+  router carries is gone while it reboots.
 
 With BGP turned off in the image, `chalkos.router.bgp.enable = false`, the routers have nothing to
 hold, and they upgrade as any chalkos node does.
@@ -45,8 +50,10 @@ hold, and they upgrade as any chalkos node does.
 For each router, the run does this:
 
 1. It stages the new image on the router.
-2. Another router carries the routes. Its `peer-carries` hook answers OK while every session
-   of its own is established and it announces no graceful shutdown itself. While it answers
+2. Another router is ready to carry traffic. Its `peer-carries` hook answers OK while every
+   session of its own is established and it announces no graceful shutdown itself. The hook does
+   not compare routes: it answers OK even when the other router lacks a route that only the
+   rebooting router carries. While it answers
    DENIED, the run asks again for up to 5 minutes, and then pauses.
 3. The router shuts down its sessions gracefully. The `bgp-shutdown` hook adds
    `bgp graceful-shutdown` (RFC 8326) to each of its BGP instances. Its peers lower the preference
@@ -125,8 +132,8 @@ paths where they have any.
 
 Two waits pause the run rather than fail it:
 
-- Before the reboot, when no other router carries the routes within 5 minutes, such as when `r2`
-  has a session down. `r1` keeps its current image and is not shut down.
+- Before the reboot, when no other router's `peer-carries` hook answers OK within 5 minutes,
+  such as when `r2` has a session down. `r1` keeps its current image and is not shut down.
 - At the ready gate, when the rebooted router's sessions stay down for 5 minutes, such as
   with an upstream peer that is down. The router keeps its new image, because its boot is
   healthy, and stays held. The run does not take the next router.
@@ -138,18 +145,20 @@ r1: ready gate routing on r1: RETRY 5s "BGP sessions not established: transit (2
 run: paused: GateTimeout at a safe point (at r1's ready gate); resumes 30s after the cluster is healthy
 ```
 
-The run asks again once the cluster's health has settled. A pause longer than `--max-pause`,
-30 minutes unless set, stops the run, still paused, and chalkctl prints the command that continues
-it. Find the session that is down:
+Find the session that is down. The `VRF` column of the status's `bgp:` block names the session's
+VRF; pass it as `vrf=<name>` to the diagnostics when it is not `default`:
 
 ```sh
 chalkctl status r1
-chalkctl node diag r1 bgp-summary
-chalkctl node diag r1 bgp-neighbor peer=203.0.113.254
+chalkctl node diag r1 bgp-summary vrf=internet
+chalkctl node diag r1 bgp-neighbor peer=203.0.113.254 vrf=internet
 ```
 
-Fix the cause, such as the upstream link, then continue the run. It asks the ready gate again,
-without another reboot:
+Fix the cause, such as the upstream link. While the original command still runs, it holds the run
+lock and asks the ready gate again on its own once the cluster's health has settled, so leave it
+running. A pause longer than `--max-pause`, 30 minutes unless set, stops the command with the run
+still paused, and chalkctl prints the command that continues it. Only after the original command
+has stopped, continue the run. It asks the ready gate again, without another reboot:
 
 ```sh
 chalkctl upgrade --resume --secrets=edge.age
