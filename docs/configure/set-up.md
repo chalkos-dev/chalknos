@@ -27,7 +27,7 @@ You need a router image, an operator client file and a node installed as
 
 ```nix
 images = chalkos.lib.mkImages {
-  osCA = ./secrets.pub.json;
+  bootstrapCA = ./bootstrap-ca.pem;
   images = [
     {
       name = "router-metal";
@@ -39,7 +39,7 @@ images = chalkos.lib.mkImages {
 ```
 
 [Images and platforms](https://chalkos.dev/build/images-and-platforms/) describes image builds.
-The cluster of the router's nodes names the flavor `router` in its fleet documents. The examples
+The cluster of the router's nodes names the flavor `router` in its cluster files. The examples
 use the router `r1`.
 
 ## Configure the interfaces

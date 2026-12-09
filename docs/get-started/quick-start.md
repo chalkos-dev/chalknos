@@ -1,6 +1,6 @@
 ---
 title: "Quick start"
-description: "Build a chalkos-router router image and a client image, run them as QEMU virtual machines with chalklab, and change the router's firewall on trial"
+description: "Build a chalkos-router router image, run a router and a client on it as QEMU virtual machines with chalklab, and change the router's firewall on trial"
 ---
 
 # Quick start
@@ -10,7 +10,7 @@ router takes its WAN address by DHCP, leases an address to the client, answers i
 masquerades its traffic to the internet. You check each of these from the client, then change the
 router's firewall on trial and remove the lab again. chalklab runs both machines as QEMU virtual
 machines with UEFI firmware, Secure Boot and a TPM. chalkos-router publishes no images, so the
-tutorial builds the router's image and the client's from the template's flake first.
+tutorial builds the router image, which both machines run, from the template's flake first.
 
 ## Before you begin
 
@@ -62,14 +62,15 @@ The files:
 
 | File | Holds |
 | --- | --- |
-| `flake.nix` | Pins chalkos-router, and through it chalkos. Builds `router-kvm` with the router flavor and `client-kvm` without a flavor, and has the development shell. |
-| `chalkos.yaml` | The fleet documents: the cluster `router` of the router flavor with the node `router`, the cluster `clients` without a flavor with the node `client`, and each node's file. |
+| `flake.nix` | Pins chalkos-router, and through it chalkos. Builds `router-kvm` with the router flavor, and has the development shell. |
+| `chalkos.yaml` | The cluster files: the cluster `router-lab` of the router flavor with its image and secrets file, and its nodes `router` and `client` with their files. |
 | `nodes/router.yaml` | The router's interfaces, firewall, NAT, DHCP server and resolver. |
 | `nodes/client.yaml` | The client's interfaces. |
 | `chalklab.yaml` | The lab file: the nodes chalklab runs, with their memory and MAC addresses. |
 
-Every image of a cluster carries the cluster's flavor, so the client, on an image without one,
-has a cluster of its own. The router's file holds every document of its role. Its `Router`
+A lab runs one cluster, and every image of a cluster carries the cluster's flavor, so the client
+runs the router image too. Its file configures its interfaces alone, so it leases no addresses and
+peers with no one. The router's file holds every document of its role. Its `Router`
 document has the firewall accept the node API on the WAN alone, where chalklab forwards its port:
 
 ```yaml title="nodes/router.yaml"
@@ -86,7 +87,7 @@ Nix evaluates a flake from the files git tracks, so put the files under git:
 git init && git add .
 ```
 
-## Generate the secrets and build the images
+## Generate the secrets and build the image
 
 Enter the flake's development shell. Run every later command of this tutorial in it:
 
@@ -94,27 +95,37 @@ Enter the flake's development shell. Run every later command of this tutorial in
 nix develop
 ```
 
-Generate the fleet's secrets with
+Generate the cluster's secrets with
 [`chalkctl gen secrets`](https://chalkos.dev/reference/cli/chalkctl_gen_secrets/):
 
 ```sh
-chalkctl gen secrets --plaintext
+chalkctl gen secrets --cluster router-lab --plaintext
 ```
 
-It writes `secrets.json`, which holds the secrets unencrypted and which the template's
-`.gitignore` keeps out of git, and `secrets.pub.json`, their public part. The images carry the OS
-CA of `secrets.pub.json`, so in maintenance mode they accept only the fleet's clients. Add it, and
-build both images where `chalkos.yaml` points:
+It writes `router-lab.json`, which holds the secrets unencrypted and which the template's
+`.gitignore` keeps out of git, and `router-lab.pub.json`, their public part. The flake makes the
+cluster CA's certificate from `router-lab.pub.json` the image's Bootstrap CA, so in maintenance
+mode the image accepts only the cluster's clients. That is the short path for a lab; a real
+cluster gives its images a Bootstrap CA of their own, as
+[The Bootstrap CA in the images](https://chalkos.dev/get-started/decisions/#the-bootstrap-ca-in-the-images)
+explains. Extract the certificate, add both files, and build the image where `chalkos.yaml`
+points:
 
 ```sh
-git add secrets.pub.json
+jq -r '.ca[0]' router-lab.pub.json > bootstrap-ca.pem
+git add router-lab.pub.json bootstrap-ca.pem
 nix build .#router-kvm -o images/router-kvm
-nix build .#client-kvm -o images/client-kvm
 ```
 
-The first build takes a while: Nix builds the images or fetches their parts from the binary
-cache. Commit the files with `flake.lock`, so the lab keeps the same versions, and check the
-nodes' config against their images with
+The first build takes a while: Nix builds the image or fetches its parts from the binary
+cache. Sync the secrets with the materials the image declares:
+
+```sh
+chalkctl secrets sync
+```
+
+Commit the files with `flake.lock`, so the lab keeps the same versions, and check the nodes'
+config against the image with
 [`chalkctl validate`](https://chalkos.dev/reference/cli/chalkctl_validate/):
 
 ```sh
@@ -131,17 +142,17 @@ the image refuses.
 machines and installs each node:
 
 ```sh
-chalklab create --secrets=secrets.json
+chalklab create --secrets=router-lab.json
 ```
 
 It installs the nodes in the order of their names, so the client comes first. The client takes
 its LAN address once the router runs. At the end chalklab prints the next commands. Export the
-client file and the lab's fleet documents as it says; chalkctl then reaches both nodes at their
+client file and the lab's cluster files as it says; chalkctl then reaches both nodes at their
 forwarded ports without further flags:
 
 ```sh
 export CHALKOSCONFIG=~/.local/state/chalklab/router-lab/chalkctl.json
-export CHALKOSFLEET=~/.local/state/chalklab/router-lab/chalkos.yaml
+export CHALKOSFILE=~/.local/state/chalklab/router-lab/chalkos.yaml
 ```
 
 ## Check the router
@@ -240,10 +251,10 @@ machines and removes the lab's state, its disks and keys included:
 
 ```sh
 chalklab destroy
-unset CHALKOSCONFIG CHALKOSFLEET
+unset CHALKOSCONFIG CHALKOSFILE
 ```
 
-The files and the images stay, so `chalklab create --secrets=secrets.json` makes the same lab
+The files and the image stay, so `chalklab create --secrets=router-lab.json` makes the same lab
 again.
 
 ## What next

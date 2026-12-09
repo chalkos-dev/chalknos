@@ -14,8 +14,8 @@ their own addresses to the router over BGP, as chalk8s's Kubernetes nodes do. Yo
 reaches the fabric through a WireGuard tunnel to the router. Plan an afternoon; most of it goes
 into the first image build and the install.
 
-The lab builds its own image with Nix, so that the image and the installer carry your fleet's OS
-CA and can be signed for Secure Boot. To try a router in virtual machines first, run the
+The lab builds its own image with Nix, so that the image and the installer carry your cluster's
+CA as their Bootstrap CA and can be signed for Secure Boot. To try a router in virtual machines first, run the
 [quick start](../get-started/quick-start.md).
 
 ## What you build
@@ -63,7 +63,7 @@ You need:
   out IPv4 addresses by DHCP and reserves an address for a MAC address;
 - an x86-64 Linux workstation on the home network with [Nix](https://nixos.org/download/) and
   flakes enabled, git, and WireGuard's tools `wg` and `wg-quick`;
-- an age key or an SSH key of type ed25519 or RSA to encrypt the fleet's secrets to.
+- an age key or an SSH key of type ed25519 or RSA to encrypt the cluster's secrets to.
 
 ## Prepare the files
 
@@ -82,14 +82,14 @@ Run every later command in `homelab`. The example's files explain themselves in 
 | File | Holds |
 | --- | --- |
 | `flake.nix` | Builds `router-metal` and the installer, with the chalkos that chalkos-router pins. |
-| `chalkos.yaml` | The fleet documents: the cluster `edge` with the router, its address, image and files, and the secrets file. |
+| `chalkos.yaml` | The cluster files: the cluster `edge` with its image, files and secrets file, and the router with its address. |
 | `router/router.yaml` | The router's ports, disk, firewall, resolver, time server, BGP and WireGuard. |
 | `router/nat64.yaml` | The NAT64, the fabric's way to the IPv4 internet. A lab without internet access leaves it out. |
 | `router/secrets.yaml` | The router's WireGuard key and BGP password. |
 
 ### Get the tools
 
-The flake's shell holds chalkctl and chalkbuild of the chalkos that chalkos-router pins, and wg.
+The flake's shell holds chalkctl and chalkbuild of the chalkos that chalkos-router pins, jq and wg.
 Lock the flake and enter the shell:
 
 ```sh
@@ -100,18 +100,23 @@ nix develop
 Run every later command of this tutorial in that shell, so that chalkctl and the image come from
 the same release.
 
-### Generate the fleet's secrets
+### Generate the cluster's secrets
 
-Generate the secrets file, encrypted to your key, and its public part:
+Generate the secrets file of the cluster `edge`, encrypted to your key, and its public part, and
+extract the cluster CA's certificate from the public part:
 
 ```sh
-chalkctl gen secrets --recipient <your age or SSH public key>
-git add secrets.age secrets.pub.json
+chalkctl gen secrets --cluster edge --recipient <your age or SSH public key>
+jq -r '.ca[0]' edge.pub.json > bootstrap-ca.pem
+git add edge.age edge.pub.json bootstrap-ca.pem
 ```
 
-`flake.nix` gives the image and the installer the OS CA of `secrets.pub.json`, so that a machine
-waiting for its install accepts only your chalkctl.
-[Keep the secrets file in step with the images](https://chalkos.dev/operate/secrets/) describes
+`flake.nix` gives the image and the installer that certificate as their Bootstrap CA, so that a
+machine waiting for its install accepts only your chalkctl. A rotation of the cluster CA then needs
+the image and the installer built again; a Bootstrap CA of their own, from `chalkbuild bootstrap-ca
+new`, avoids that, as
+[The Bootstrap CA in the images](https://chalkos.dev/get-started/decisions/#the-bootstrap-ca-in-the-images)
+explains. [Keep the secrets file in step with the images](https://chalkos.dev/operate/secrets/) describes
 the file.
 
 ### Choose your own prefix
@@ -157,7 +162,7 @@ the file out of it.
 
 ## Build the image and the installer
 
-Build the image where the fleet documents expect it, and the installer:
+Build the image where the cluster files expect it, and the installer:
 
 ```sh
 git add .
@@ -246,7 +251,7 @@ replaces it, as [Install a node](https://chalkos.dev/operate/install/) describes
 
 ### Check the router
 
-`chalkctl status` reaches the router at its address in the fleet documents:
+`chalkctl status` reaches the router at its address in the cluster files:
 
 ```sh
 chalkctl status router
