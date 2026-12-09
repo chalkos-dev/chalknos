@@ -150,3 +150,5 @@ that before the delivery.
 - [Filter and translate traffic](firewall-and-nat.md) adds zones, policies and NAT.
 - [Route with BGP](bgp.md) peers with the router's neighbours.
 - [How a router works](../how-it-works/overview.md) explains the outputs and the boot order.
+- [Operations and diagnostics](../reference/operations.md) lists `chalkctl router routes` and every
+  diagnostic of a router.

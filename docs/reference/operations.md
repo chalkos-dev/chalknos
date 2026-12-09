@@ -1,0 +1,112 @@
+---
+title: "Operations and diagnostics"
+description: "chalkctl router routes with its flags, and the 16 diagnostics a router answers with chalkctl node diag: their parameters, roles and features"
+---
+
+# Operations and diagnostics
+
+A router answers two kinds of read-only questions. Its flavor's operation, `chalkctl router
+routes`, lists the routes of one router. Its diagnostics, which `chalkctl node diag` runs, each
+print one view of the node, such as FRR's BGP sessions or the DHCP leases.
+
+## chalkctl router routes
+
+```sh
+chalkctl router routes --node NODE [--prefix PREFIX] [--protocol PROTOCOL] [--table TABLE] [flags]
+```
+
+Lists the kernel's routes of one routing table and the paths BGP selected, as two tables. The
+flavor declares it in `modules/router/hooks.nix`, so the command exists with cluster files whose
+images carry the router flavor, or with `--address` naming a router. `chalkctl run router routes`
+runs the same operation.
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--node` | required | The router, by its name. |
+| `--prefix` | every route | Only the routes within this address range, such as `2001:db8::/32`. `::/0` lists every IPv6 route, `0.0.0.0/0` every IPv4 route. |
+| `--protocol` | every protocol | Only the kernel's routes of this protocol, such as `kernel`, `static`, `ra`, `dhcp` or `bgp`. |
+| `--table` | `main` | The kernel's routing table: `main`, `local`, `default`, `all` or a number, such as a VRF's table. |
+| `--kernel` | standard output | File to write the kernel's routes to. |
+| `--bgp` | standard output | File to write BGP's paths to. |
+
+The operation also takes the flags of every chalkctl operation, such as `--file`, `--cluster`,
+`--config` and `--address`. It runs the `routes` hook on the router twice, once for each table,
+and needs a reader client file. A router without FRR prints an empty BGP table.
+
+```console
+$ chalkctl router routes --node r2 --prefix ::/0
+DESTINATION           TYPE       PROTOCOL  TABLE  METRIC  NEXT HOPS
+::/0                  unicast    bgp       254    20      fe80::e06b:dcff:fe54:f465 on eth2 (weight 1), fe80::b817:4cff:fe8b:9cf on eth1 (weight 1)
+2001:db8:2::/48       blackhole  boot      254    1024    -
+
+BGP PREFIX            BEST  AS PATH  PEER   NEXT HOPS                  LOCAL PREF  MED  COMMUNITIES
+::/0                  *     64512    eth2   fe80::e06b:dcff:fe54:f465  200         0    64512:1
+::/0                        64512    eth1   fe80::b817:4cff:fe8b:9cf   200         0    -
+2001:db8:2::/48       *     -        local  ::                         -           0    -
+```
+
+`*` marks the best path of a prefix, and `local` a path of the router's own networks. A path
+imported from another VRF names that VRF as its peer, such as `vrf tenant`. The hook lists at most
+10,000 routes per call and says when it cut the list; a prefix narrows the list on a router that
+holds a full table. [BGP on a router](../how-it-works/bgp.md#the-hooks-read-frrs-state)
+describes how the hook reads the routes.
+
+## Diagnostics
+
+`chalkctl node diag` runs a diagnostic on one node, with its parameters as `name=value`:
+
+```sh
+chalkctl node diag r1 bgp-route family=ipv4 prefix=192.0.2.0/24
+```
+
+`chalkctl node diag r1` without a diagnostic lists the ones the node's image declares. A reader
+client file runs those marked reader below; the others need an operator, because they send
+traffic from the router or show who uses it.
+
+### The router's own
+
+An image declares a feature's diagnostics only while the feature's option is on, as
+[Image options](image-options.md) lists.
+
+| Diagnostic | Parameters | Role | Feature | What it prints |
+| --- | --- | --- | --- | --- |
+| `bgp-summary` | `vrf` (default `default`) | reader | BGP | One VRF's BGP sessions of each address family, as `show bgp summary` prints them. |
+| `bgp-neighbor` | `peer`, `vrf` | reader | BGP | One session in detail: its state, timers, capabilities and routes. `peer` is the neighbour's address or the session's interface. |
+| `bgp-route` | `prefix`, `family` (`ipv6` or `ipv4`, default `ipv6`), `vrf` | reader | BGP | One VRF's paths to a prefix: each path's AS path, next hop and attributes, and the best. |
+| `bfd-peers` | `vrf` | reader | BGP | One VRF's BFD sessions and their state. |
+| `dhcp-leases` | `subnet`, `mac`, both optional | operator | DHCP | The leases of the DHCPv4 and DHCPv6 servers of every VRF, or of one `DHCPSubnet` or MAC address. |
+| `nat64-sessions` | `instance` | operator | NAT64 | A NAT64 instance's translated TCP, UDP and ICMP sessions and when each expires. `instance` is the `NAT64` document's name. |
+| `ntp-clients` | none | reader | NTP | The clients the time server answered, and its counts of requests. |
+| `wireguard` | `interface`, optional | reader | WireGuard | The WireGuard interfaces and their peers: public keys, endpoints, allowed IPs, the latest handshakes and the bytes sent and received. It shows no private or preshared key. |
+| `traceroute` | `address` | operator | every router | The routers on the path to an address, one probe a hop, 30 hops at most. |
+
+`vrf` takes `default` or the name of a `VRF` document. The BGP diagnostics run vtysh as a member of
+FRR's group `frrvty`, and the image runs them only while FRR runs.
+
+### Every node's, used most on a router
+
+chalkos declares these on every image, among others such as `links`, `neighbours` and `ping`.
+`chalkctl node diag <node>` lists them all, and the
+[`chalkctl node diag` reference](https://chalkos.dev/reference/cli/chalkctl_node_diag/) describes
+the command.
+
+| Diagnostic | Parameters | Role | What it prints |
+| --- | --- | --- | --- |
+| `addresses` | none | reader | The addresses of the node's interfaces. |
+| `routes` | `family` (`inet` or `inet6`), `table` (default `main`) | reader | The kernel's routes of one family in one table. |
+| `ip-rules` | `family` | reader | The routing policy rules: which table a packet's route is looked up in. VRFs and policy routing add them. |
+| `route-get` | `address` | reader | The route the kernel takes to an address. |
+| `dns-query` | `name`, `type`, `server`, the last two optional | operator | A DNS lookup through the node's resolver or the server given. |
+| `tcp-connect` | `address`, `port` | operator | Whether a TCP connection to the address and port opens. |
+| `nft-ruleset` | none | operator | The nftables ruleset: the router's firewall, NAT and NAT64 rules. |
+
+The `routes` diagnostic prints the kernel's JSON for any table, VRFs' included.
+`chalkctl router routes` adds BGP's paths and prints both as tables.
+
+## Related pages
+
+- [Route with BGP](../configure/bgp.md#deliver-and-check-the-sessions) reads the sessions and
+  routes after a delivery.
+- [Translate to IPv4 and resolve names](../configure/nat64-and-dns.md#deliver-and-check) checks
+  NAT64 and DNS64 with these diagnostics.
+- [Upgrade routers](../operate/upgrade.md) uses `bgp-summary` while a router reboots.

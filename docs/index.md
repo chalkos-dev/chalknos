@@ -1,6 +1,6 @@
 ---
 title: "chalkos-router"
-description: "chalkos-router, the router flavor of chalkos: what it adds to a node, the image options of its features, and where to start"
+description: "chalkos-router, the router flavor of chalkos: what it adds to a node and where to start"
 ---
 
 # chalkos-router
@@ -48,17 +48,10 @@ on [the firewall](how-it-works/firewall.md), [BGP](how-it-works/bgp.md),
 [NAT64 and DNS64](how-it-works/nat64-and-dns.md) and [DHCP](how-it-works/dhcp.md) explain each
 feature.
 
-## Image options
+## Operate and look up
 
-Each feature but the firewall, VRFs and policy routing has an option of the image, on by default.
-An image that turns one off carries none of the feature's software and refuses its kinds:
-
-| Option | What images carry | Kinds an image accepts only with it |
-| --- | --- | --- |
-| `chalkos.router.bgp.enable` | FRR, which runs BGP and BFD | `BGP`, `BGPPeer`, `CommunityList`, `PrefixList`, `RoutingPolicy` |
-| `chalkos.router.dhcp.enable` | the DHCP server, Kea, which chalkos-router builds from source | `DHCPSubnet` |
-| `chalkos.router.dhcpRelay.enable` | the DHCP relay, dnsmasq | `DHCPRelay` |
-| `chalkos.router.nat64.enable` | Jool, the kernel module and tool of the NAT64 instances | `NAT64` |
-| `chalkos.router.ntp.enable` | an NTP server, the node's chrony | `TimeServer` |
-| `chalkos.router.resolver.enable` | Unbound, the DNS resolvers of the router's VRFs | `Resolver` |
-| `chalkos.router.wireguard.enable` | WireGuard, whose interfaces networkd runs, with wg from wireguard-tools for its diagnostic | `WireGuard`, `WireGuardPeer` |
+[Upgrade routers](operate/upgrade.md) rolls a new image through a cluster of routers while another
+router carries the routes. The Reference section lists the [image options](reference/image-options.md)
+that turn features off and the published images, the [operations and
+diagnostics](reference/operations.md) a router answers, and the [FRR module](reference/frr.md) that
+other flavors use for BGP.
