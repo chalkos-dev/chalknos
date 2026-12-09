@@ -52,7 +52,7 @@
 
       nixosModules = {
         router = ./modules/router;
-        # FRR without the router flavor, for any chalkos image that runs BGP, such as chalk8s's.
+        # FRR without the router flavor, for any chalkos image that runs BGP, such as chalkos-k8s's.
         frr = ./modules/frr;
       };
 

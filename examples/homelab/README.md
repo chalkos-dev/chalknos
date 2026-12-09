@@ -7,7 +7,7 @@ network that the router gives:
 - addresses, a resolver with DNS64 and a time server, through router advertisements and the
   router's own addresses;
 - a NAT64 to the IPv4 internet;
-- BGP sessions from the machines, which may announce their own addresses and VIPs, as chalk8s's
+- BGP sessions from the machines, which may announce their own addresses and VIPs, as chalkos-k8s's
   Kubernetes nodes do;
 - a WireGuard tunnel for the workstation, through which chalkctl reaches the fabric.
 

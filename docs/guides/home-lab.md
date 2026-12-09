@@ -10,7 +10,8 @@ This tutorial installs the router of the
 amd64 machine with two Ethernet ports. One port sits on your home network; the other sits on a
 switch with the lab's machines, an IPv6 fabric that the router gives addresses, a resolver with
 DNS64, a time server and a NAT64 to the IPv4 internet. The machines on the fabric may announce
-their own addresses to the router over BGP, as chalk8s's Kubernetes nodes do. Your workstation
+their own addresses to the router over BGP, as the Kubernetes nodes of the
+[chalkos-k8s home lab](https://k8s.chalkos.dev/guides/home-lab/) do. Your workstation
 reaches the fabric through a WireGuard tunnel to the router. Plan an afternoon; most of it goes
 into the first image build and the install.
 

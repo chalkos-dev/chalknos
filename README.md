@@ -1,37 +1,19 @@
 # chalkos-router
 
-chalkos-router is the router flavor of [chalkos](https://github.com/chalkos-dev/chalkos): a network
-OS built from NixOS modules, configured through chalkd's API. It runs on a stock chalkd and the
+chalkos-router is the router flavor of [chalkos](https://github.com/chalkos-dev/chalkos), which
+builds API-driven, immutable Linux distributions from NixOS modules. It runs on a stock chalkd and the
 stock modules of chalkos, as an out-of-tree flavor. Its kinds are in the API group
 `router.chalkos.dev/v1alpha1`, and its images carry the flavor `router`.
 
 The documentation is at [router.chalkos.dev](https://router.chalkos.dev/), built from `docs/` with
 `nix build .#docs`.
 
-## Status
+## Features
 
-The flavor was rebuilt from the router flavor that lived inside chalkos, one feature per pull
-request. This is what the repository holds:
-
-| Part | State |
-| --- | --- |
-| The `Router` kind and the output `router-sysctl` | rebuilt |
-| The `traceroute` diagnostic | rebuilt |
-| The zone firewall: `FirewallZone`, `FirewallPolicy`, `AddressSet`, `NATRule`, the Router's management interfaces | rebuilt |
-| The images `router-kvm` and `router-metal` and their tests | rebuilt |
-| FRR as a module of its own: `nixosModules.frr`, the packages `frr` and `chalkos-router-frr` | rebuilt |
-| `TestRouterPair`, the end-to-end test: forwarding through the firewall and a trial rollback | rebuilt |
-| BGP: `BGP`, `BGPPeer`, `PrefixList`, `CommunityList`, `RoutingPolicy`, the output `frr` and the firewall's BGP and BFD ports, behind `chalkos.router.bgp.enable` | rebuilt |
-| VRFs and policy routing: `VRF`, `PolicyRoute`, `NextHop`, zones of VRFs, a BGP instance per VRF with its imports, the output `networkd` through chalkos's networkd renderer, and `router-vrf` | rebuilt |
-| The resolver: `Resolver`, Unbound per VRF with DNS64 and local zones, the output `unbound` and its DNS ports, and the per-VRF services' units and `chalkos-router services` that runs them | rebuilt |
-| NAT64: `NAT64`, Jool's instances in namespaces of their own through `router-nat64`, the output `jool`, its firewall and networkd lines, the `nat64-sessions` diagnostic and the NAT64 block of the status | rebuilt |
-| DHCP: `DHCPSubnet`, Kea's DHCPv4 and DHCPv6 servers of each VRF with `router-dhcp`, the output `kea`, prefix delegation with `chalkos-router-dhcp6-pd` and `router-dhcp6-routes`, the firewall's DHCPv6 port and the `dhcp-leases` diagnostic, behind `chalkos.router.dhcp.enable` | rebuilt |
-| The time server: `TimeServer`, the node's chrony serving NTP, the output `chrony-server` and its NTP port, and the `ntp-clients` diagnostic, behind `chalkos.router.ntp.enable` | rebuilt |
-| WireGuard: `WireGuard`, `WireGuardPeer`, their networkd units with the keys as `systemd-networkd`'s credentials, the firewall's WireGuard ports and the `wireguard` diagnostic, behind `chalkos.router.wireguard.enable` | rebuilt |
-| The template `router-lab`, a router and a client that chalklab runs as VMs, and the home lab in `examples/homelab`, a router on real hardware | rebuilt |
-| DHCP relays: `DHCPRelay`, dnsmasq's relays of each VRF with `router-dhcp-relays`, the output `dhcp-relay`, its DHCP ports in the firewall and the relays' status block, behind `chalkos.router.dhcpRelay.enable` | rebuilt |
-| The hooks `facts`, `status`, `routes` and `routing` of `chalkos-router-hooks`: the router's section of `chalkctl status` and the console, and `chalkctl router routes --node <node>` | rebuilt |
-| Holding BGP around reboots: the descriptor's order, health and phases, the hooks `peer-carries`, `bgp-shutdown` and `bgp-restore`, and their simulations in `sim/` | rebuilt |
+A router takes its config through chalkd's API, as kinds of the router flavor: a zone firewall with
+NAT, BGP with BFD, VRFs and policy routing, a resolver with DNS64, NAT64, DHCP servers and relays,
+a time server and WireGuard. Upgrades hold BGP around each router's reboot. The
+[documentation](https://router.chalkos.dev/) describes each feature.
 
 ## FRR for other flavors
 
@@ -92,9 +74,8 @@ A pull request runs the checks that boot VMs when its labels name them: `e2e` ru
 end-to-end check of `nix/e2e.nix` and `e2e:<check>` one, such as `e2e:router-pair`; `vm` runs
 every VM check of `nix/checks` and `vm:<check>` one, such as `vm:dataplane`.
 
-`flake.nix` pins chalkos to a commit, and `go.mod` requires the same commit. The `lint` check
+`flake.nix` pins chalkos to a release, and `go.mod` requires the same release. The `lint` check
 fails when they differ, so a change of the chalkos pin updates both files.
-
 
 ## Licence
 
@@ -108,4 +89,6 @@ release-please cuts the releases from the Conventional Commits on main. On each 
 `release` workflow opens or updates a draft release pull request with the next version and its
 changelog. A maintainer marks it ready for review and merges it, and release-please then tags the
 release, `vX.Y.Z`, and creates its GitHub release. `version.nix` holds the version, which
-release-please sets. Publishing images and assets with a release is not set up yet.
+release-please sets. The same run pushes the images `router-kvm`, `router-kvm-disk` and
+`router-metal` to `ghcr.io/chalkos-dev/chalkos-router`, signs them with cosign, attests their
+provenance and SBOMs, and lists their digests in the release notes.

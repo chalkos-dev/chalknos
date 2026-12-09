@@ -2,7 +2,7 @@
 # port fabric on the switch of the lab's machines. The fabric is IPv6 alone. Router advertisements
 # give each machine an address, the resolver and the NAT64 prefix, and the NAT64 of nat64.yaml
 # carries the machines' connections to the IPv4 internet out of wan. A machine takes its default
-# route from the advertisements and may announce its own addresses over BGP, as chalk8s's
+# route from the advertisements and may announce its own addresses over BGP, as chalkos-k8s's
 # Kubernetes nodes do. The workstation reaches the fabric through WireGuard.
 #
 # The two Link documents name the ports by their permanent MAC addresses, which a VLAN or a bond
