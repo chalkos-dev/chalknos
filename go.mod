@@ -3,7 +3,7 @@ module github.com/chalkos-dev/chalkos-router
 go 1.27.4
 
 require (
-	github.com/chalkos-dev/chalkos v0.25.0
+	github.com/chalkos-dev/chalkos v0.25.1-0.20261209111557-766439116733
 	github.com/vishvananda/netlink v1.3.1
 	golang.org/x/sys v0.50.0
 	google.golang.org/protobuf v1.36.12
