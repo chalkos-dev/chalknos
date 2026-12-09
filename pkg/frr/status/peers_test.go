@@ -21,7 +21,7 @@ func readTestdata(t *testing.T, name string) []byte {
 // 10.7 on a fabric edge whose session on eth2 BFD then ended, and a tenant VRF's session on swp1,
 // written by hand in the shape FRR 10.7.1 gave a VRF's session in the lab. One entry per
 // session, the default VRF's first, by BGPPeer and neighbour, with its VRF, state, the uptime of
-// an established one, its routes of every family and its BFD state.
+// an established one, how often it was established, its routes of every family and its BFD state.
 func TestParsePeers(t *testing.T) {
 	peers, err := ParsePeers(readTestdata(t, "neighbors.json"))
 	if err != nil {
@@ -29,13 +29,13 @@ func TestParsePeers(t *testing.T) {
 	}
 	var got []string
 	for _, p := range peers {
-		got = append(got, fmt.Sprintf("%s %s %s %s up=%d rcvd=%d sent=%d bfd=%q", p.VRF, p.Name, p.Neighbor, p.State, p.UptimeSeconds, p.PrefixesReceived, p.PrefixesSent, p.BFD))
+		got = append(got, fmt.Sprintf("%s %s %s %s up=%d conns=%d rcvd=%d sent=%d bfd=%q", p.VRF, p.Name, p.Neighbor, p.State, p.UptimeSeconds, p.Connections, p.PrefixesReceived, p.PrefixesSent, p.BFD))
 	}
 	want := []string{
-		`default fabric eth1 Established up=3723 rcvd=1 sent=2 bfd="up"`,
-		`default fabric eth2 Idle up=0 rcvd=0 sent=0 bfd="down"`,
-		`default transit 203.0.113.254 Active up=0 rcvd=0 sent=0 bfd=""`,
-		`tenant leaves swp1 Established up=21 rcvd=1 sent=2 bfd=""`,
+		`default fabric eth1 Established up=3723 conns=1 rcvd=1 sent=2 bfd="up"`,
+		`default fabric eth2 Idle up=0 conns=1 rcvd=0 sent=0 bfd="down"`,
+		`default transit 203.0.113.254 Active up=0 conns=0 rcvd=0 sent=0 bfd=""`,
+		`tenant leaves swp1 Established up=21 conns=1 rcvd=1 sent=2 bfd=""`,
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("peers:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

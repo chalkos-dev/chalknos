@@ -128,6 +128,9 @@ type PeerFact struct {
 	Neighbor    string `json:"neighbor"`
 	State       string `json:"state"`
 	Established bool   `json:"established"`
+	// EverEstablished tells whether the session was established since bgpd created it: a session
+	// a config just added, whose peer has no config for it yet, was not.
+	EverEstablished bool `json:"everEstablished"`
 }
 
 // Facts reads the router's BGP sessions. While FRR does not answer, it answers RETRY.
@@ -142,7 +145,7 @@ func (h *Hooks) Facts(ctx context.Context, c hook.Call, _ hook.None) hook.Result
 	}
 	f := Facts{BGP: h.o.Vtysh != "", Shutdown: shutdown, Peers: []PeerFact{}}
 	for _, p := range peers {
-		f.Peers = append(f.Peers, PeerFact{Node: c.Self, VRF: p.VRF, Name: p.Name, Neighbor: p.Neighbor, State: p.State, Established: p.State == "Established"})
+		f.Peers = append(f.Peers, PeerFact{Node: c.Self, VRF: p.VRF, Name: p.Name, Neighbor: p.Neighbor, State: p.State, Established: p.State == "Established", EverEstablished: p.Connections > 0})
 	}
 	return hook.OK(f, "%d BGP sessions, %d established", len(f.Peers), established(peers))
 }

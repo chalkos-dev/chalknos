@@ -1,7 +1,8 @@
 # The router flavor's hooks as a hypothesis: a router's BGP sessions are up but for a while after
 # it boots, bgp-shutdown and bgp-restore set and clear its graceful shutdown, which a reboot clears
 # too, and a router carries the routes for another while its own sessions are up and it shuts down
-# nothing of its own.
+# nothing of its own. A router's one session stands for both of its ends, so it was established
+# before: a reboot takes it down on the router's peers, which were up all along.
 apiVersion: sim.chalkos.dev/v1alpha1
 kind: Model
 flavor: router
@@ -9,7 +10,7 @@ state:
   node: {shutdown: false, peersUp: true}
 hooks:
   facts:
-    - facts: '{"bgp": true, "shutdown": node.shutdown, "peers": [{"node": node.name, "vrf": "default", "name": "fabric", "neighbor": "enp0s3", "state": node.peersUp ? "Established" : "Idle", "established": node.peersUp}]}'
+    - facts: '{"bgp": true, "shutdown": node.shutdown, "peers": [{"node": node.name, "vrf": "default", "name": "fabric", "neighbor": "enp0s3", "state": node.peersUp ? "Established" : "Idle", "established": node.peersUp, "everEstablished": true}]}'
   routing:
     - when: '!node.peersUp'
       answer: RETRY 5s

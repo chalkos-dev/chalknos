@@ -372,7 +372,11 @@ whose fill adds `bgp graceful-shutdown` to each instance (RFC 8326), so the peer
 paths while the sessions stay up. The reboot clears the marker. Once the router is back, the
 `routing` hook says whether its sessions are up, and `bgp-restore` ends the shutdown in any case.
 A router whose sessions stay down keeps its new image, and the run pauses at its ready gate until
-they come up. `modules/router/orchestration.nix` holds the descriptor, and `sim/` simulates it.
+they come up. The cluster is healthy while every session that was established since its
+router's bgpd created it is up. A session that a run's config adds counts once it first comes up,
+so a run that peers two routers doesn't pause after the first one's delivery, while the session
+waits for the second. `modules/router/orchestration.nix` holds the descriptor, and `sim/`
+simulates it.
 
 ## Limits
 
