@@ -16,12 +16,20 @@ cd chalkos-router
 nix develop
 ```
 
-## Run the tests
+## Build and run the tests
 
 ```sh
-nix develop -c go test ./...  # the Go tests
-nix flake check               # the image's tests, the Go tests and the lint
+nix build .#router-kvm          # the router image for KVM; .#router-metal for metal
+nix flake check                 # the image's tests, the Go tests, the lint and the strict docs build
+nix develop -c go test ./...    # the Go tests alone
+nix build .#vmChecks.dataplane  # forwarding, VRFs, NAT64, WireGuard, the status hook; needs KVM
+nix build .#vmChecks.frr        # FRR's units: fills, reloads and restarts; needs KVM
+nix build .#e2e.router-pair     # the end-to-end test, two VMs; needs KVM
+nix build .#docs                # the documentation site
 ```
+
+`flake.nix` pins chalkos to a release, and `go.mod` requires the same release. The `lint` check
+fails when they differ, so a change of the chalkos pin updates both files.
 
 ## Commit
 
@@ -59,8 +67,9 @@ Every change reaches `main` through a pull request, which a squash merge puts on
 commit, with the template's checklist filled in. The pull request's title becomes that commit's
 subject, and release-please writes the changelog from it, so the title is a Conventional Commit
 too. CI checks the title and every commit's sign-off and runs `nix flake check` on every pull
-request. chalkos-router has no end-to-end tiers behind labels yet, so a pull request needs no `e2e`
-label.
+request. It runs the checks that boot VMs when the pull request's labels name them: `e2e` runs
+every end-to-end check of `nix/e2e.nix` and `e2e:<check>` one, such as `e2e:router-pair`; `vm`
+runs every VM check of `nix/checks` and `vm:<check>` one, such as `vm:dataplane`.
 
 ## Licence
 

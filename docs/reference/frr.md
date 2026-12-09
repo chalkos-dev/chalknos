@@ -1,0 +1,72 @@
+---
+title: "FRR for other flavors"
+description: "nixosModules.frr runs FRR on any chalkos image without the router flavor: its units, the password fill, reloads, its options and diagnostics, and the public Go packages"
+---
+
+# FRR for other flavors
+
+`nixosModules.frr` runs FRR on any chalkos image, without the router flavor. chalkos-k8s uses it
+for its BGP speaker. The router flavor turns it on with `chalkos.router.bgp.enable`, and an image
+of another flavor imports it and renders `frr.conf` with an output of its own.
+
+The module brings:
+
+- FRR's daemons, each a unit of its own, started by `frr.service`;
+- `chalkos-router-frr fill`, which fills the peers' passwords into the config from the unit's
+  credentials;
+- `chalkos-router-frr reload`, which applies a changed config without a restart;
+- the diagnostics `bgp-summary`, `bgp-neighbor`, `bgp-route` and `bfd-peers`, which
+  [Operations and diagnostics](operations.md#the-routers-own) lists.
+
+## Use it in an image
+
+```nix
+{ chalkos-router, ... }:   # chalkos-router is a flake input
+{ config, ... }:
+{
+  imports = [ chalkos-router.nixosModules.frr ];
+  chalkos.router.frr = {
+    enable = true;
+    rendered = "${config.chalkos.outputs.my-frr.dir}/frr.conf";
+    # frr.conf of a node without a rendered one, as in maintenance mode.
+    fallback = ./frr-fallback.conf;
+  };
+  # The output's check: vtysh parses the rendered config as the daemons take it.
+  chalkos.outputs.my-frr.check = config.chalkos.router.frr.check;
+  # The kinds whose secretRefs hold the peers' passwords, as frr.service's credentials.
+  systemd.services.frr.chalkos.kinds = [ "MyPeer" ];
+}
+```
+
+A peer group `peer-<name>`'s password line holds the placeholder `@secret_<secret>.<key>@`, which
+the fill replaces with the credential of that name:
+
+```text
+neighbor peer-upstream password @secret_upstream-bgp.password@
+```
+
+## Options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `chalkos.router.frr.enable` | `false` | Whether the image runs FRR. |
+| `chalkos.router.frr.rendered` | none | Path of the rendered `frr.conf`, an output's file. |
+| `chalkos.router.frr.fallback` | none | `frr.conf` of a node without a rendered one, as in maintenance mode. |
+| `chalkos.router.frr.marker` | `null` | Path of a file, an output's, without which FRR's units do not start, so a node whose config holds no BGP runs no FRR. `null` starts FRR on every node with config. |
+| `chalkos.router.frr.shutdownMarker` | `null` | Path of a file in `/run` while which exists the fill adds `bgp graceful-shutdown` to each BGP instance (RFC 8326). A hook writes it before a reboot, which clears it. |
+| `chalkos.router.frr.package` | read-only | The FRR the module runs. |
+| `chalkos.router.frr.check` | read-only | The check of an output that renders `frr.conf`: vtysh parses it as the daemons would. |
+
+## Go packages
+
+These packages of `github.com/chalkos-dev/chalkos-router` are public:
+
+| Package | What it holds |
+| --- | --- |
+| `pkg/frr` | FRR's config, its diff and the reload |
+| `pkg/frr/credentials` | the password fill |
+| `pkg/frr/status` | the sessions FRR runs, as the hooks and the status read them |
+| `pkg/frr/render` | what every `frr.conf` renderer shares: its head, peer groups, password placeholders, BFD profiles and the check of AS path expressions |
+
+`nix build .#vmChecks.frr` runs FRR's units in a VM: fills, reloads between configs in one pass,
+and daemons that restart after a crash with their config.

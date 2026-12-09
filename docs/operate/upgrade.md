@@ -1,0 +1,198 @@
+---
+title: "Upgrade routers"
+description: "Upgrade the routers of a cluster one at a time while another router carries the routes, read a run that pauses at a router's ready gate, and upgrade the edge before the fabric"
+---
+
+# Upgrade routers
+
+This page is for an operator who rolls a new image through a cluster of routers. `chalkctl
+upgrade` changes one router at a time. Before each reboot, another router confirms that it carries
+the routes, and the rebooting router announces a graceful shutdown of its BGP sessions, so its
+peers move their traffic away while the sessions stay up. The run takes the next router only once
+the rebooted one has its sessions back. The examples upgrade two routers, `r1` and `r2`, of the
+cluster `edge`.
+
+In short:
+
+```sh
+chalkctl validate
+chalkctl upgrade r1 --secrets=edge.age
+chalkctl status r1
+chalkctl upgrade --secrets=edge.age
+```
+
+[Upgrade nodes](https://chalkos.dev/operate/upgrade/) describes `chalkctl upgrade` for any chalkos
+node: naming the new image, signing it for Secure Boot, `--until`, `--resume` and going back with
+`--rollback`. This page covers what a router adds to it.
+
+## Before you begin
+
+You need:
+
+- the new router image, built or pulled, and named in the cluster files as
+  [Upgrade nodes](https://chalkos.dev/operate/upgrade/#name-the-new-image-in-the-cluster-files)
+  describes;
+- the secrets file `edge.age`, or an admin client file, so that the run delivers each router's
+  config with the image;
+- every router's BGP sessions up. `chalkctl status` lists them under `bgp:`, and a session in
+  any state but `Established` marks the block as a problem.
+
+With BGP turned off in the image, `chalkos.router.bgp.enable = false`, the routers have nothing to
+hold, and they upgrade as any chalkos node does.
+
+## What happens to each router
+
+For each router, the run does this:
+
+1. It stages the new image on the router.
+2. Another router carries the routes. Its `peer-carries` hook answers OK while every session
+   of its own is established and it announces no graceful shutdown itself. While it answers
+   DENIED, the run asks again for up to 5 minutes, and then pauses.
+3. The router shuts down its sessions gracefully. The `bgp-shutdown` hook adds
+   `bgp graceful-shutdown` (RFC 8326) to each of its BGP instances. Its peers lower the preference
+   of its paths and send their traffic elsewhere, while the sessions stay up.
+4. The run activates the image and reboots the router. The reboot ends the graceful shutdown.
+5. The router's sessions come back. The `routing` hook, the ready gate, answers OK once every
+   session is established.
+6. The `bgp-restore` hook ends a graceful shutdown that the reboot did not clear, as after a run
+   that stopped before the reboot.
+7. The run waits until the cluster has been healthy for 30 seconds, then takes the next router.
+
+The other routers' sessions with the rebooting router may stay down for up to 15 minutes without
+pausing the run, because the descriptor expects that degradation. The descriptor is in
+`modules/router/orchestration.nix`, and [BGP on a
+router](../how-it-works/bgp.md#routers-hold-bgp-around-a-reboot) explains the mechanism.
+
+## Upgrade one router, then the rest
+
+Check the config against the new image first, then upgrade one router:
+
+```console
+$ chalkctl validate
+$ chalkctl upgrade r1 --secrets=edge.age
+upgrading router-metal on metal to <new>: r1
+r1: installing <new>
+r1: config unchanged
+r1: installed <new>, staged as .staged-chalkos_2.efi
+r1: beforeReboot gate peer-carries on r2: OK "r2 carries the routes: 2 BGP sessions established, 14 prefixes received"
+r1: beforeReboot action bgp-shutdown on r1: OK "r1 announces a graceful shutdown of its BGP sessions"
+r1: activated <new>, which boots next as chalkos_2+3.efi
+r1: rebooting into <new>
+r1: ready gate routing on r1: RETRY 5s "BGP sessions not established: fabric (eth1) Active"
+r1: ready gate routing on r1: OK "2 BGP sessions established"
+r1: runs <new>, found healthy
+r1: afterReboot action bgp-restore on r1: OK "r1 announces no graceful shutdown"
+upgraded 1 node to <new>
+```
+
+`<new>` stands for the new image's name. Check the router's sessions and routes:
+
+```sh
+chalkctl status r1
+chalkctl router routes --node r1 --protocol bgp
+```
+
+Then run the command without a node for the rest. chalkctl lists the routers and asks before the
+first change:
+
+```sh
+chalkctl upgrade --secrets=edge.age
+```
+
+The routers that already run the new image are skipped.
+
+## Upgrade a lone router
+
+A cluster of one router has no other router to carry the routes, so its `peer-carries` gate is
+disruptive and the run refuses to start:
+
+```console
+$ chalkctl upgrade --secrets=edge.age
+chalkctl: no other router carries the routes while gw reboots; pass --allow-disruption to go ahead
+```
+
+Pass `--allow-disruption` to upgrade it anyway. Its routes are gone while it reboots, so pick a
+maintenance window:
+
+```sh
+chalkctl upgrade --allow-disruption --secrets=edge.age
+```
+
+The router still shuts down its sessions gracefully before the reboot, so its peers move to other
+paths where they have any.
+
+## When the run pauses
+
+Two waits pause the run rather than fail it:
+
+- Before the reboot, when no other router carries the routes within 5 minutes, such as when `r2`
+  has a session down. `r1` keeps its current image and is not shut down.
+- At the ready gate, when the rebooted router's sessions stay down for 5 minutes, such as
+  with an upstream peer that is down. The router keeps its new image, because its boot is
+  healthy, and stays held. The run does not take the next router.
+
+A pause at the ready gate prints the routing hook's answer:
+
+```text
+r1: ready gate routing on r1: RETRY 5s "BGP sessions not established: transit (203.0.113.254) Active"
+run: paused: GateTimeout at a safe point (at r1's ready gate); resumes 30s after the cluster is healthy
+```
+
+The run asks again once the cluster's health has settled. A pause longer than `--max-pause`,
+30 minutes unless set, stops the run, still paused, and chalkctl prints the command that continues
+it. Find the session that is down:
+
+```sh
+chalkctl status r1
+chalkctl node diag r1 bgp-summary
+chalkctl node diag r1 bgp-neighbor peer=203.0.113.254
+```
+
+Fix the cause, such as the upstream link, then continue the run. It asks the ready gate again,
+without another reboot:
+
+```sh
+chalkctl upgrade --resume --secrets=edge.age
+```
+
+[Runs and the run lock](https://chalkos.dev/operate/runs/#what-does-a-paused-run-do) describes the
+run record of a paused run and what Ctrl-C does.
+
+## Upgrade the edge before the fabric
+
+A router cluster at the edge, such as the [home lab's](../guides/home-lab.md) `edge`, routes for
+the machines behind it, such as chalkos-k8s's Kubernetes nodes. Those machines are clusters of
+their own, each in its own cluster files. A change that reaches all of them, such as a new chalkos
+release, goes to the edge first:
+
+```sh
+chalkctl upgrade --cluster edge --secrets=edge.age
+```
+
+Then upgrade the clusters behind it, each with its own cluster files and secrets.
+
+## If it fails
+
+### The run refuses to start on a degraded cluster
+
+A session that was established once and is down now degrades the cluster, and a run starts only
+on a healthy one. Bring the session up, or pass `--allow-degraded="<reason>"` to start anyway.
+
+### A router rolls back
+
+Its new image did not boot healthy, as can happen on any chalkos node. Its BGP sessions are not
+part of its boot's health. [Upgrade nodes](https://chalkos.dev/operate/upgrade/#if-it-fails)
+describes what to do.
+
+### Peers keep sending traffic to the rebooting router
+
+A peer that does not act on the graceful shutdown community, `GRACEFUL_SHUTDOWN` (65535:0), keeps
+preferring the router's paths until the sessions go down. Configure the peer to lower the
+preference of paths that carry it, as RFC 8326 recommends.
+
+## Related pages
+
+- [Route with BGP](../configure/bgp.md) configures the sessions the upgrade holds.
+- [Operations and diagnostics](../reference/operations.md) lists `chalkctl router routes` and the
+  BGP diagnostics.
+- [`chalkctl upgrade`](https://chalkos.dev/reference/cli/chalkctl_upgrade/) lists every flag.

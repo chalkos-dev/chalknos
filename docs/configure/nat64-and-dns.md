@@ -465,3 +465,5 @@ The renderer of the output `unbound` also compares the records in pairs:
 - [`modules/router/nat64/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/nat64/kinds.nix) and
   [`modules/router/resolver/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/resolver/kinds.nix) describe each
   field.
+- [Operations and diagnostics](../reference/operations.md) lists `nat64-sessions`, `dns-query` and
+  the other diagnostics.
