@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.10.0](https://github.com/chalkos-dev/chalkos-router/compare/v0.9.0...v0.10.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* follow chalkos 0.27 ([#56](https://github.com/chalkos-dev/chalkos-router/issues/56))
+
+### Features
+
+* follow chalkos 0.27 ([#56](https://github.com/chalkos-dev/chalkos-router/issues/56)) ([74efa12](https://github.com/chalkos-dev/chalkos-router/commit/74efa12cb9adc93966f40067e50640e607a2209a))
+
 ## [0.9.0](https://github.com/chalkos-dev/chalkos-router/compare/v0.8.0...v0.9.0) (2026-12-09)
 
 
