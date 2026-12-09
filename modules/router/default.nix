@@ -80,11 +80,16 @@ in
         );
       }
     ) (chalkosLib.exampleTests "router" ../../examples)
-    # The router configs of the router-lab template and of the home lab, which the image accepts.
+    # The configs of the router-lab template's router and client and of the home lab's router,
+    # which the image accepts.
     // {
       template-router-lab = {
         node = "router";
         config = ../../templates/router-lab/nodes/router.yaml;
+      };
+      template-router-lab-client = {
+        node = "client";
+        config = ../../templates/router-lab/nodes/client.yaml;
       };
       example-homelab = {
         node = "router";
