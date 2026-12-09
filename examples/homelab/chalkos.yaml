@@ -1,23 +1,19 @@
-# The fleet documents of the home lab: the router on the home network, the cluster edge. chalkctl
+# The cluster files of the home lab: the router on the home network, the cluster edge. chalkctl
 # reaches the router at its address on the home network. The router's port wan takes its address
 # by DHCP; reserve an address for wan's MAC on the home router and put it here. The machines on the
-# fabric, such as chalk8s's Kubernetes nodes, are clusters of their own beside edge, with
-# dependsOn: [{name: edge}], so an upgrade of the fleet takes the router first.
-apiVersion: fleet.chalkos.dev/v1alpha1
-kind: Fleet
-metadata: {name: homelab}
-spec:
-  images:
-    # nix build .#router-metal -o images/router-metal puts the image here.
-    router-metal: {source: {directory: images/router-metal}}
-  secrets: {file: {path: secrets.age}}
----
+# fabric, such as chalk8s's Kubernetes nodes, are clusters of their own beside edge, each in its
+# own cluster files; a change that reaches the fabric's clusters too, such as an upgrade, runs on
+# edge first, chalkctl upgrade --cluster edge, then on the others.
 apiVersion: fleet.chalkos.dev/v1alpha1
 kind: Cluster
 metadata: {name: edge}
 spec:
   flavor: router
+  images:
+    # nix build .#router-metal -o images/router-metal puts the image here.
+    router-metal: {source: {directory: images/router-metal}}
   files: [router/*.yaml]
+  secrets: {file: {path: edge.age}}
 ---
 apiVersion: fleet.chalkos.dev/v1alpha1
 kind: MachinePool

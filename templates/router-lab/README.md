@@ -16,8 +16,8 @@ The files:
 
 | File | Holds |
 | --- | --- |
-| `flake.nix` | Pins chalkos-router, and through it chalkos. Builds the images: `router-kvm` with the router flavor, and `client-kvm` without a flavor. |
-| `chalkos.yaml` | The fleet documents: the images, the secrets file, and the clusters with their nodes and config files. |
+| `flake.nix` | Pins chalkos-router, and through it chalkos. Builds the image `router-kvm` with the router flavor, which both nodes run. |
+| `chalkos.yaml` | The cluster files: the cluster `router-lab` with its image and secrets file, and its nodes with their config files. |
 | `nodes/router.yaml` | The router's interfaces, firewall, NAT, DHCP server and resolver. |
 | `nodes/client.yaml` | The client's interfaces. |
 | `chalklab.yaml` | The nodes chalklab runs and the MAC address of each. |
@@ -29,23 +29,24 @@ Create the lab:
 git init && git add .
 # A shell with chalklab and chalkctl of the chalkos that chalkos-router pins.
 nix develop
-# The fleet's secrets: secrets.json, which stays out of git, and secrets.pub.json, which the
-# images carry.
-chalkctl gen secrets --plaintext
-git add secrets.pub.json
-# Build the images where chalkos.yaml points.
+# The cluster's secrets: router-lab.json, which stays out of git, and router-lab.pub.json, their
+# public part. The image carries the cluster CA from it as its Bootstrap CA.
+chalkctl gen secrets --cluster router-lab --plaintext
+jq -r '.ca[0]' router-lab.pub.json > bootstrap-ca.pem
+git add router-lab.pub.json bootstrap-ca.pem
+# Build the image where chalkos.yaml points, and sync the secrets with the materials it declares.
 nix build .#router-kvm -o images/router-kvm
-nix build .#client-kvm -o images/client-kvm
+chalkctl secrets sync
 # Commit flake.lock with the rest, so the lab keeps the same versions.
 git add . && git commit -m "A chalkos-router router lab"
 # Check the nodes' config against their images.
 chalkctl validate
 # Start the VMs and install the nodes.
-chalklab create --secrets=secrets.json
+chalklab create --secrets=router-lab.json
 ```
 
 `chalklab create` prints the next commands. Export the client file it names as `CHALKOSCONFIG` and
-the lab's fleet documents as `CHALKOSFLEET`; then `chalkctl status router` shows the router.
+the lab's cluster files as `CHALKOSFILE`; then `chalkctl status router` shows the router.
 `chalklab destroy` removes the lab.
 
 To change the router's config, edit `nodes/router.yaml`, check it, and deliver it on trial, so the
