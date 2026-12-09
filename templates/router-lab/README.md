@@ -42,7 +42,7 @@ git add . && git commit -m "A chalkos-router router lab"
 # Check the nodes' config against their images.
 chalkctl validate
 # Start the VMs and install the nodes.
-chalklab create --secrets=router-lab.json
+chalklab create
 ```
 
 `chalklab create` prints the next commands. Export the client file it names as `CHALKOSCONFIG` and

@@ -7,6 +7,7 @@ spec:
   flavor: router
   images:
     router-kvm: {source: {directory: images/router-kvm}}
+  secrets: {file: {path: secrets.json}}
   files: [cluster/*.yaml]
 ---
 apiVersion: fleet.chalkos.dev/v1alpha1

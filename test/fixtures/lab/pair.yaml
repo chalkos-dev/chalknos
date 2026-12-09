@@ -7,6 +7,8 @@ spec:
   flavor: router
   images:
     router-kvm: {source: {directory: images/router-kvm}}
+  # The link to CHALKLAB_SECRETS that labtest.Setup makes in the copy of the fixtures.
+  secrets: {file: {path: secrets.json}}
   files: [cluster/*.yaml]
 ---
 apiVersion: fleet.chalkos.dev/v1alpha1
