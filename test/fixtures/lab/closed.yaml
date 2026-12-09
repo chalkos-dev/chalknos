@@ -1,17 +1,13 @@
 # pair.yaml with r1's firewall closed to r2: a policy from the uplink to the fabric closes
 # forwarding, and none accepts what comes from the fabric.
 apiVersion: fleet.chalkos.dev/v1alpha1
-kind: Fleet
-metadata: {name: closed}
+kind: Cluster
+metadata: {name: routers}
 spec:
+  flavor: router
   images:
     router-kvm: {source: {directory: images/router-kvm}}
   files: [cluster/*.yaml]
----
-apiVersion: fleet.chalkos.dev/v1alpha1
-kind: Cluster
-metadata: {name: routers}
-spec: {flavor: router}
 ---
 apiVersion: fleet.chalkos.dev/v1alpha1
 kind: MachinePool

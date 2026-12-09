@@ -35,8 +35,9 @@
             "metal"
           ];
       images = chalkos.lib.mkImages {
-        # The test secrets' OS CA, which the e2e tests install the nodes with.
-        osCA = ./test/fixtures/secrets/secrets.pub.json;
+        # The test secrets' cluster CA as the Bootstrap CA, so the e2e tests install the nodes with
+        # the secrets' admin certificate.
+        bootstrapCA = ./test/fixtures/secrets/bootstrap-ca.pem;
         revision = self.rev or self.dirtyRev or null;
         images = imageList;
       };

@@ -12,7 +12,7 @@ import (
 )
 
 // fixtures is a copy of CHALKLAB_FIXTURES, test/fixtures/lab, with the router image linked where
-// its fleet documents point.
+// its cluster files point.
 var fixtures string
 
 func TestMain(m *testing.M) {
