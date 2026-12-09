@@ -139,10 +139,11 @@ the image refuses.
 ## Create the lab
 
 [`chalklab create`](https://chalkos.dev/reference/cli/chalklab_create/) starts both virtual
-machines and installs each node:
+machines and installs each node with the secrets file its Cluster names in `spec.secrets.file`,
+`router-lab.json`:
 
 ```sh
-chalklab create --secrets=router-lab.json
+chalklab create
 ```
 
 It installs the nodes in the order of their names, so the client comes first. The client takes
@@ -254,8 +255,7 @@ chalklab destroy
 unset CHALKOSCONFIG CHALKOSFILE
 ```
 
-The files and the image stay, so `chalklab create --secrets=router-lab.json` makes the same lab
-again.
+The files and the image stay, so `chalklab create` makes the same lab again.
 
 ## What next
 
