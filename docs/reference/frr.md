@@ -39,10 +39,11 @@ The module brings:
 ```
 
 A peer group `peer-<name>`'s password line holds the placeholder `@secret_<secret>.<key>@`, which
-the fill replaces with the credential of that name:
+the fill replaces with the credential of that name. The fill matches the line only as the renderers
+write it, inside the `router bgp` block with one leading space:
 
 ```text
-neighbor peer-upstream password @secret_upstream-bgp.password@
+ neighbor peer-upstream password @secret_upstream-bgp.password@
 ```
 
 ## Options
