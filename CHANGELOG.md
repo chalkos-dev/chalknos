@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.11.0](https://github.com/chalkos-dev/chalkos-router/compare/v0.10.3...v0.11.0) (2026-12-10)
+
+
+### Features
+
+* **hooks:** show the LLDP neighbours in the status ([#68](https://github.com/chalkos-dev/chalkos-router/issues/68)) ([344bcf7](https://github.com/chalkos-dev/chalkos-router/commit/344bcf7c5568b5a287779ed207fafa10468985da)), closes [#48](https://github.com/chalkos-dev/chalkos-router/issues/48)
+
+
+### Bug Fixes
+
+* **frr:** reload no bgp ipv6-auto-ra ([#69](https://github.com/chalkos-dev/chalkos-router/issues/69)) ([4169d0b](https://github.com/chalkos-dev/chalkos-router/commit/4169d0bd9bef5681e8af1d954ee8bfe8705535c0))
+
+
+### Dependencies
+
+* update chalkos to v0.32.0 ([#71](https://github.com/chalkos-dev/chalkos-router/issues/71)) ([68e3459](https://github.com/chalkos-dev/chalkos-router/commit/68e34598bef18a4d9d7bfe11dc602efd505e99f3))
+
 ## [0.10.3](https://github.com/chalkos-dev/chalkos-router/compare/v0.10.2...v0.10.3) (2026-12-10)
 
 
