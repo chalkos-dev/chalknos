@@ -45,6 +45,11 @@ chalkctl validate
 chalklab create
 ```
 
+> [!NOTE]
+> The lab keeps the secrets file, `router-lab.json`, in plain text for simplicity. The file holds
+> the cluster's private keys, so a real deployment encrypts it with age or SOPS, as
+> [Manage secrets](https://chalkos.dev/operate/secrets/) describes.
+
 `chalklab create` registers the chalkctl context `router-lab` and makes it current. The
 `chalkos.yaml` in this directory takes precedence over the current context, so run
 `export CHALKOSCONTEXT=router-lab`; then `chalkctl status router` shows the router.

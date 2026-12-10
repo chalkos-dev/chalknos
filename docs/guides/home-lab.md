@@ -63,8 +63,7 @@ You need:
 - an unmanaged switch for the fabric, a USB stick of at least 1 GiB, and a home router that hands
   out IPv4 addresses by DHCP and reserves an address for a MAC address;
 - an x86-64 Linux workstation on the home network with [Nix](https://nixos.org/download/) and
-  flakes enabled, git, and WireGuard's tools `wg` and `wg-quick`;
-- an age key or an SSH key of type ed25519 or RSA to encrypt the cluster's secrets to.
+  flakes enabled, git, and WireGuard's tools `wg` and `wg-quick`.
 
 ## Prepare the files
 
@@ -103,14 +102,21 @@ the same release.
 
 ### Generate the cluster's secrets
 
-Generate the secrets file of the cluster `edge`, encrypted to your key, and its public part, and
-extract the cluster CA's certificate from the public part:
+Generate the secrets file of the cluster `edge` and its public part, and extract the cluster CA's
+certificate from the public part:
 
 ```sh
-chalkctl gen secrets --cluster edge --recipient <your age or SSH public key>
+chalkctl gen secrets --cluster edge --plaintext
 jq -r '.ca[0]' edge.pub.json > bootstrap-ca.pem
-git add edge.age edge.pub.json bootstrap-ca.pem
+git add edge.pub.json bootstrap-ca.pem
 ```
+
+!!! info "The secrets file is in plain text"
+
+    This guide keeps the secrets file, `edge.json`, in plain text for simplicity, and the example's
+    `.gitignore` keeps it out of git. The file holds the cluster's private keys, so a real
+    deployment encrypts it with age or SOPS, as
+    [Manage secrets](https://chalkos.dev/operate/secrets/) describes.
 
 `flake.nix` gives the image and the installer that certificate as their Bootstrap CA, so that a
 machine waiting for its install accepts only your chalkctl. A rotation of the cluster CA then needs

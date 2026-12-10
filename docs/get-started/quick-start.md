@@ -105,6 +105,12 @@ Generate the cluster's secrets with
 chalkctl gen secrets --cluster router-lab --plaintext
 ```
 
+!!! info "The secrets file is in plain text"
+
+    This tutorial keeps the secrets file in plain text for simplicity. The file holds the cluster's
+    private keys, so a real deployment encrypts it with age or SOPS, as
+    [Manage secrets](https://chalkos.dev/operate/secrets/) describes.
+
 It writes `router-lab.json`, which holds the secrets unencrypted and which the template's
 `.gitignore` keeps out of git, and `router-lab.pub.json`, their public part. The flake makes the
 cluster CA's certificate from `router-lab.pub.json` the image's Bootstrap CA, so in maintenance
