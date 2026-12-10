@@ -370,6 +370,10 @@ func TestPlans(t *testing.T) {
 		target: edit(t, "  maximum-paths 64", "", "  maximum-paths ibgp 1", "  maximum-paths ibgp 64"),
 		want:   "router bgp 64512\n address-family ipv4 unicast\n  no maximum-paths ibgp 1\n exit-address-family\nexit\n" + host,
 	}, {
+		name:   "router advertisements of bgpd go off",
+		target: edit(t, " no bgp default ipv4-unicast", " no bgp default ipv4-unicast\n no bgp ipv6-auto-ra"),
+		want:   host + "router bgp 64512\n no bgp ipv6-auto-ra\nexit\n",
+	}, {
 		name:   "a removed interface keeps its node",
 		target: edit(t, " ipv6 nd ra-lifetime 0", ""),
 		want:   "interface eth1\n no ipv6 nd ra-lifetime 0\nexit\n" + host,
