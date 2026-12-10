@@ -88,6 +88,9 @@ var (
 		r(`address-family (ipv4|ipv6) unicast`).opening(addressFamily),
 		r(`bgp router-id \S+`).slotted("bgp router-id"),
 		r(`no bgp default ipv4-unicast`),
+		// chalkos-k8s keeps bgpd from sending router advertisements on the links of numbered
+		// sessions with extended next hops, which need none.
+		r(`no bgp ipv6-auto-ra`),
 		r(`bgp bestpath as-path multipath-relax`),
 		r(`bgp graceful-restart`),
 		// chalkos-router-frr fill adds it while a reboot's hold is under way.
