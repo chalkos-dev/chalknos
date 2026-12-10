@@ -15,7 +15,8 @@ The module brings:
 - `chalkos-router-frr fill`, which fills the peers' passwords into the config from the unit's
   credentials;
 - `chalkos-router-frr reload`, which applies a changed config without a restart;
-- the diagnostics `bgp-summary`, `bgp-neighbor`, `bgp-route` and `bfd-peers`, which
+- the diagnostics `bgp-summary`, `bgp-neighbor`, `bgp-route` and `bfd-peers`, and with `ospf`
+  `ospf-neighbors` and `ospf6-neighbors`, which
   [Operations and diagnostics](operations.md#the-routers-own) lists.
 
 ## Use it in an image
@@ -62,7 +63,7 @@ It fills the key lines of an OSPF interface the same way, with keys of 16 charac
 | `chalkos.router.frr.fallback` | none | `frr.conf` of a node without a rendered one, as in maintenance mode. |
 | `chalkos.router.frr.ospf` | `false` | Whether FRR runs ospfd and ospf6d besides, for OSPFv2 and OSPFv3. |
 | `chalkos.router.frr.marker` | `null` | Path of a file, an output's, without which FRR's units do not start, so a node whose config holds no BGP runs no FRR. `null` starts FRR on every node with config. |
-| `chalkos.router.frr.shutdownMarker` | `null` | Path of a file in `/run` while which exists the fill adds `bgp graceful-shutdown` to each BGP instance (RFC 8326). A hook writes it before a reboot, which clears it. |
+| `chalkos.router.frr.shutdownMarker` | `null` | Path of a file in `/run` while which exists the fill adds `bgp graceful-shutdown` to each BGP instance (RFC 8326), `max-metric router-lsa administrative` to each OSPFv2 instance and the cost 65535 to each OSPFv3 interface. A hook writes it before a reboot, which clears it. |
 | `chalkos.router.frr.package` | read-only | The FRR the module runs. |
 | `chalkos.router.frr.check` | read-only | The check of an output that renders `frr.conf`: vtysh parses it as the daemons would. |
 

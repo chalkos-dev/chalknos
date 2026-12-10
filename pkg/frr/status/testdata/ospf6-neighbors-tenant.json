@@ -1,0 +1,14 @@
+{
+  "neighbors":[
+    {
+      "neighborId":"192.0.2.2",
+      "priority":1,
+      "deadTime":"00:00:34",
+      "state":"Full",
+      "ifState":"PointToPoint",
+      "duration":"00:00:05",
+      "interfaceName":"veth2",
+      "interfaceState":"PointToPoint"
+    }
+  ]
+}

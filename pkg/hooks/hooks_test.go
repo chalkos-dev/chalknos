@@ -82,10 +82,75 @@ func TestStatus(t *testing.T) {
 		t.Errorf("status without FRR = %+v", s)
 	}
 
-	down := New(Options{Run: &tooltest.Runner{Rules: []tooltest.Rule{{Prefix: "/frr/vtysh", Err: errors.New("bgpd is not running")}}}, Vtysh: "/frr/vtysh"})
+	down := New(Options{Run: &tooltest.Runner{Rules: []tooltest.Rule{{Prefix: "/frr/vtysh", Err: errors.New("bgpd is not running")}}}, Vtysh: "/frr/vtysh", OSPF: true})
 	s, _ = display.Decode(call(t, down, "status", nil).GetFacts().AsMap())
-	if len(s.Blocks) != 1 || !s.Blocks[0].Problem || s.Blocks[0].Line != "bgp: unknown: bgpd is not running" {
+	if len(s.Blocks) != 2 || !s.Blocks[0].Problem || s.Blocks[0].Line != "bgp: unknown: bgpd is not running" ||
+		!s.Blocks[1].Problem || s.Blocks[1].Line != "ospf: unknown: bgpd is not running" {
 		t.Errorf("status without bgpd = %+v", s)
+	}
+}
+
+// ospfRouter is a router whose vtysh answers with the OSPF neighbours recorded in the frr VM check,
+// in the default VRF and in tenant, the VRF device the router has; down sets the state of the
+// default VRF's OSPFv3 neighbour.
+func ospfRouter(t *testing.T, down string) *Hooks {
+	v6 := recording(t, "ospf6-neighbors-default.json")
+	if down != "" {
+		v6 = strings.Replace(v6, `"state":"Full"`, `"state":"`+down+`"`, 1)
+	}
+	run := &tooltest.Runner{Rules: []tooltest.Rule{
+		{Prefix: "/frr/vtysh -c show bgp vrf all neighbors json", Out: "{}"},
+		{Prefix: "/frr/vtysh -c show ip ospf vrf all neighbor json", Out: recording(t, "ospf-neighbors.json")},
+		{Prefix: "/frr/vtysh -c show ipv6 ospf6 vrf default neighbor json", Out: v6},
+		{Prefix: "/frr/vtysh -c show ipv6 ospf6 vrf tenant neighbor json", Out: recording(t, "ospf6-neighbors-tenant.json")},
+	}}
+	links := func() ([]kernel.Link, error) {
+		return []kernel.Link{{Name: "lo"}, {Name: "tenant", Kind: "vrf", Table: 100}, {Name: "veth2", Kind: "veth"}}, nil
+	}
+	return New(Options{Run: run, Vtysh: "/frr/vtysh", OSPF: true, Links: links, Systemctl: "/bin/systemctl", Marker: filepath.Join(t.TempDir(), "bgp-shutdown")})
+}
+
+// The status shows the OSPF neighbours of each VRF and family, a problem while one is neither Full
+// nor 2-Way; routing waits for such a neighbour, and peer-carries denies.
+func TestOSPFNeighbours(t *testing.T) {
+	s, err := display.Decode(call(t, ospfRouter(t, ""), "status", nil).GetFacts().AsMap())
+	want := [][]string{
+		{"default", "ipv4", "192.0.2.2", "veth0", "Full"},
+		{"default", "ipv6", "192.0.2.2", "veth0", "Full"},
+		{"tenant", "ipv4", "192.0.2.2", "veth2", "Full"},
+		{"tenant", "ipv6", "192.0.2.2", "veth2", "Full"},
+	}
+	if err != nil || len(s.Blocks) != 1 || s.Blocks[0].Line != "ospf:" || s.Blocks[0].Problem || !reflect.DeepEqual(s.Blocks[0].Table.Rows, want) {
+		t.Errorf("status = %+v, %v", s, err)
+	}
+	// An image whose FRR runs neither ospfd nor ospf6d, whose vtysh fails to ask them, has no OSPF
+	// neighbours.
+	noOSPF := New(Options{Vtysh: "/frr/vtysh", Run: &tooltest.Runner{Rules: []tooltest.Rule{
+		{Prefix: "/frr/vtysh -c show bgp vrf all neighbors json", Out: "{}"},
+		{Prefix: "/frr/vtysh -c show ip", Err: errors.New("ospfd is not running")},
+	}}})
+	if s, _ := display.Decode(call(t, noOSPF, "status", nil).GetFacts().AsMap()); len(s.Blocks) != 0 {
+		t.Errorf("status without OSPF daemons = %+v", s)
+	}
+	if r := call(t, noOSPF, "routing", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK {
+		t.Errorf("routing without OSPF daemons = %v", r)
+	}
+	if r := call(t, ospfRouter(t, "Twoway"), "routing", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK || r.GetMessage() != "0 BGP sessions established, 4 OSPF adjacencies up" {
+		t.Errorf("routing with a 2-Way neighbour = %v", r)
+	}
+
+	h := ospfRouter(t, "ExChange")
+	s, _ = display.Decode(call(t, h, "status", nil).GetFacts().AsMap())
+	if len(s.Blocks) != 1 || !s.Blocks[0].Problem {
+		t.Errorf("status with a neighbour in ExChange = %+v", s)
+	}
+	const notUp = "192.0.2.2 on veth0 (default, ipv6) ExChange"
+	if r := call(t, h, "routing", nil); r.GetResult() != hookv1.RunResponse_RESULT_RETRY || r.GetMessage() != "OSPF adjacencies not up: "+notUp {
+		t.Errorf("routing with a neighbour in ExChange = %v", r)
+	}
+	if r := call(t, h, "peer-carries", map[string]any{"away": "r2"}); r.GetResult() != hookv1.RunResponse_RESULT_DENIED || r.GetReason().GetReason() != PeerDown ||
+		!strings.HasSuffix(r.GetMessage(), "OSPF adjacencies not up: "+notUp) {
+		t.Errorf("peer-carries with a neighbour in ExChange = %v", r)
 	}
 }
 

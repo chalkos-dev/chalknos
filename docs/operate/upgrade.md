@@ -7,8 +7,9 @@ description: "Upgrade the routers of a cluster one at a time while another route
 
 This page is for an operator who rolls a new image through a cluster of routers. `chalkctl
 upgrade` changes one router at a time. Before each reboot, another router confirms that its BGP
-sessions are up, and the rebooting router announces a graceful shutdown of its BGP sessions, so its
-peers move their traffic away while the sessions stay up. The run takes the next router only once
+sessions and OSPF adjacencies are up, and the rebooting router announces a graceful shutdown of its
+BGP sessions and raises its OSPF links to the highest cost, so its peers move their traffic away
+while the sessions and adjacencies stay up. The run takes the next router only once
 the rebooted one has its sessions back. The examples upgrade two routers, `r1` and `r2`, of the
 cluster `edge`.
 
@@ -51,16 +52,22 @@ For each router, the run does this:
 
 1. It stages the new image on the router.
 2. Another router is ready to carry traffic. Its `peer-carries` hook answers OK while every
-   session of its own is established and it announces no graceful shutdown itself. The hook does
+   session of its own is established, each OSPF neighbour it has is in state Full or 2-Way, and it
+   announces no graceful shutdown itself. The hook does
    not compare routes: it answers OK even when the other router lacks a route that only the
    rebooting router carries. While it answers
    DENIED, the run asks again for up to 5 minutes, and then pauses.
 3. The router shuts down its sessions gracefully. The `bgp-shutdown` hook adds
    `bgp graceful-shutdown` (RFC 8326) to each of its BGP instances. Its peers lower the preference
-   of its paths and send their traffic elsewhere, while the sessions stay up.
+   of its paths and send their traffic elsewhere, while the sessions stay up. Each OSPF instance
+   announces its links at the highest cost: `max-metric router-lsa administrative` (RFC 6987) in
+   OSPFv2, and the cost 65535 of each interface in OSPFv3. Its neighbours route through it only while
+   no other path is left.
+   Routes the router announces itself, such as redistributed ones, keep their metric.
 4. The run activates the image and reboots the router. The reboot ends the graceful shutdown.
 5. The router's sessions come back. The `routing` hook, the ready gate, answers OK once every
-   session is established.
+   session is established and each OSPF neighbour the router has is in state Full or 2-Way. A
+   neighbour that OSPF has not met again yet does not hold it.
 6. The `bgp-restore` hook ends a graceful shutdown that the reboot did not clear, as after a run
    that stopped before the reboot.
 7. The run waits until the cluster has been healthy for 30 seconds, then takes the next router.

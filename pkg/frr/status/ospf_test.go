@@ -47,3 +47,38 @@ func TestOSPFRoutesCommand(t *testing.T) {
 		}
 	}
 }
+
+// The neighbours of show ip ospf vrf all neighbor json and show ipv6 ospf6 vrf <name> neighbor
+// json, recorded from FRR 10.7.1 in the frr VM check with an instance in the default VRF and one
+// in tenant: ospfd's state without the role and its interface without the address. An empty
+// answer, as ospf6d gives for a VRF without its instance, holds none.
+func TestParseOSPFNeighbors(t *testing.T) {
+	read := func(file string) []byte {
+		data, err := os.ReadFile(filepath.Join("testdata", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	got, err := ParseOSPFNeighbors(read("ospf-neighbors.json"))
+	SortOSPFNeighbors(got)
+	want := []*OSPFNeighbor{
+		{VRF: "default", Family: "ipv4", RouterID: "192.0.2.2", Interface: "veth0", State: "Full"},
+		{VRF: "tenant", Family: "ipv4", RouterID: "192.0.2.2", Interface: "veth2", State: "Full"},
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("ospfd's neighbours = %+v, %v", got, err)
+	}
+	got, err = ParseOSPF6Neighbors("tenant", read("ospf6-neighbors-tenant.json"))
+	if want := (&OSPFNeighbor{VRF: "tenant", Family: "ipv6", RouterID: "192.0.2.2", Interface: "veth2", State: "Full"}); err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], want) || !got[0].Up() {
+		t.Errorf("ospf6d's neighbours = %+v, %v", got, err)
+	}
+	if got, err := ParseOSPF6Neighbors("other", nil); err != nil || got != nil {
+		t.Errorf("ospf6d's neighbours without an instance = %+v, %v", got, err)
+	}
+	for state, up := range map[string]bool{"Full": true, "2-Way": true, "Twoway": true, "ExStart": false, "Init": false} {
+		if (&OSPFNeighbor{State: state}).Up() != up {
+			t.Errorf("Up of %s = %v", state, !up)
+		}
+	}
+}

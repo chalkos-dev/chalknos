@@ -37,6 +37,11 @@ type Options struct {
 	// KernelRoutes lists the kernel's routes the filter keeps, at most limit of them; nil reads
 	// them through netlink.
 	KernelRoutes func(f kernel.Filter, limit int) ([]*kernel.KernelRoute, error)
+	// OSPF tells whether FRR runs ospfd and ospf6d, whose neighbours the hooks ask about.
+	OSPF bool
+	// Links lists the node's network devices, whose VRF devices name the VRFs OSPF may run in; nil
+	// reads them through netlink.
+	Links func() ([]kernel.Link, error)
 	// Systemctl is systemd's systemctl, which reloads frr.service and tells the DHCP relays' units'
 	// states.
 	Systemctl string
@@ -73,6 +78,9 @@ func New(o Options) *Hooks {
 	if o.KernelRoutes == nil {
 		o.KernelRoutes = kernel.KernelRoutes
 	}
+	if o.Links == nil {
+		o.Links = kernel.Links
+	}
 	o.Marker = cmp.Or(o.Marker, DefaultMarker)
 	o.RunDir = cmp.Or(o.RunDir, DefaultRunDir)
 	return &Hooks{o: o}
@@ -80,7 +88,7 @@ func New(o Options) *Hooks {
 
 // Reasons a hook denies with.
 const (
-	// PeerDown: a BGP session is not established.
+	// PeerDown: a BGP session is not established, or an OSPF adjacency is not up.
 	PeerDown = "PEER_DOWN"
 	// ShutDown: the router announces a graceful shutdown of its own, so it carries no routes for
 	// another router.
@@ -111,6 +119,59 @@ func (h *Hooks) peers(ctx context.Context) ([]*status.Peer, error) {
 		return nil, nil
 	}
 	return status.ReadPeers(ctx, h.o.Run, h.o.Vtysh)
+}
+
+// ospfNeighbors are the neighbours of the router's OSPF instances, of every VRF: the default one
+// and those of the node's VRF devices; nil without FRR or its OSPF daemons.
+func (h *Hooks) ospfNeighbors(ctx context.Context) ([]*status.OSPFNeighbor, error) {
+	if h.o.Vtysh == "" || !h.o.OSPF {
+		return nil, nil
+	}
+	out, err := status.Query(ctx, h.o.Run, h.o.Vtysh, status.OSPFNeighborsCommand("ipv4", ""))
+	if err != nil {
+		return nil, err
+	}
+	neighbours, err := status.ParseOSPFNeighbors(out)
+	if err != nil {
+		return nil, err
+	}
+	links, err := h.o.Links()
+	if err != nil {
+		return nil, err
+	}
+	vrfs := []string{derive.DefaultVRF}
+	for _, l := range links {
+		// vtysh takes the name within its command, which a name of other characters could end. FRR
+		// reads the VRF all as every VRF, which the OSPF kind refuses.
+		if l.Kind == "vrf" && l.Name != "all" && derive.PlainInterface.MatchString(l.Name) {
+			vrfs = append(vrfs, l.Name)
+		}
+	}
+	for _, vrf := range vrfs {
+		out, err := status.Query(ctx, h.o.Run, h.o.Vtysh, status.OSPFNeighborsCommand("ipv6", vrf))
+		if err != nil {
+			return nil, err
+		}
+		ns, err := status.ParseOSPF6Neighbors(vrf, out)
+		if err != nil {
+			return nil, err
+		}
+		neighbours = append(neighbours, ns...)
+	}
+	status.SortOSPFNeighbors(neighbours)
+	return neighbours, nil
+}
+
+// notUp are the OSPF neighbours whose adjacency is not up, as "router ID on interface (vrf,
+// family) state".
+func notUp(neighbours []*status.OSPFNeighbor) []string {
+	var out []string
+	for _, n := range neighbours {
+		if !n.Up() {
+			out = append(out, fmt.Sprintf("%s on %s (%s, %s) %s", n.RouterID, n.Interface, n.VRF, n.Family, n.State))
+		}
+	}
+	return out
 }
 
 // Facts are what the orchestration reads of a router.
@@ -164,9 +225,10 @@ func established(peers []*status.Peer) int {
 }
 
 // Status is the router's section of a node's status: its BGP sessions, a problem while one is not
-// established, its NAT64 instances' sessions, bindings and pools, its DHCP servers' leases, its
-// DHCP relays' units and its LLDP neighbours. An image without FRR, NAT64, DHCP or relays, or a
-// router without sessions, instances, subnets, relays or neighbours, shows none of them.
+// established, its OSPF neighbours, a problem while one is neither Full nor 2-Way, its NAT64
+// instances' sessions, bindings and pools, its DHCP servers' leases, its DHCP relays' units and its
+// LLDP neighbours. An image without FRR, NAT64, DHCP or relays, or a router without sessions,
+// neighbours, instances, subnets or relays, shows none of them.
 func (h *Hooks) Status(ctx context.Context, _ hook.Call, _ hook.None) hook.Result[display.Status] {
 	s := display.Status{Blocks: []display.Block{}}
 	peers, err := h.peers(ctx)
@@ -184,6 +246,16 @@ func (h *Hooks) Status(ctx context.Context, _ hook.Call, _ hook.None) hook.Resul
 				strconv.FormatUint(uint64(p.PrefixesReceived), 10), strconv.FormatUint(uint64(p.PrefixesSent), 10), cmp.Or(p.BFD, "-")})
 		}
 		s.Blocks = append(s.Blocks, display.Block{Line: "bgp:", Table: t, Problem: established(peers) < len(peers)})
+	}
+	switch neighbours, err := h.ospfNeighbors(ctx); {
+	case err != nil:
+		s.Blocks = append(s.Blocks, display.Block{Line: "ospf: unknown: " + err.Error(), Problem: true})
+	case len(neighbours) > 0:
+		t := &display.Table{Columns: []string{"VRF", "FAMILY", "NEIGHBOR", "INTERFACE", "STATE"}}
+		for _, n := range neighbours {
+			t.Rows = append(t.Rows, []string{n.VRF, n.Family, n.RouterID, n.Interface, n.State})
+		}
+		s.Blocks = append(s.Blocks, display.Block{Line: "ospf:", Table: t, Problem: len(notUp(neighbours)) > 0})
 	}
 	switch instances, err := h.nat64(ctx); {
 	case err != nil:
@@ -456,9 +528,11 @@ func down(peers []*status.Peer) []string {
 	return out
 }
 
-// Routing answers OK once every BGP session is established, and RETRY while one is not, as after
-// a boot until the sessions come up: a boot's health check and a run's ready gate wait for it. A
-// router without FRR or sessions routes as its kernel does, and passes.
+// Routing answers OK once every BGP session is established and every OSPF neighbour the router has
+// is Full or 2-Way, and RETRY while one is not, as after a boot until the sessions and adjacencies
+// come up: a boot's health check and a run's ready gate wait for it. A neighbour OSPF has not met
+// yet holds nothing. A router without FRR, sessions or neighbours routes as its kernel does, and
+// passes.
 func (h *Hooks) Routing(ctx context.Context, _ hook.Call, _ hook.None) hook.Result[hook.None] {
 	peers, err := h.peers(ctx)
 	if err != nil {
@@ -467,7 +541,22 @@ func (h *Hooks) Routing(ctx context.Context, _ hook.Call, _ hook.None) hook.Resu
 	if d := down(peers); len(d) > 0 {
 		return hook.Retry[hook.None](sessionsWait, "BGP sessions not established: %s", strings.Join(d, ", "))
 	}
-	return hook.OK(hook.None{}, "%d BGP sessions established", len(peers))
+	neighbours, err := h.ospfNeighbors(ctx)
+	if err != nil {
+		return hook.Retry[hook.None](retryAfter, "FRR did not answer: %v", err)
+	}
+	if d := notUp(neighbours); len(d) > 0 {
+		return hook.Retry[hook.None](sessionsWait, "OSPF adjacencies not up: %s", strings.Join(d, ", "))
+	}
+	return hook.OK(hook.None{}, "%d BGP sessions established%s", len(peers), adjacencies(neighbours))
+}
+
+// adjacencies counts the OSPF adjacencies for a message, which leaves them out without any.
+func adjacencies(neighbours []*status.OSPFNeighbor) string {
+	if len(neighbours) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", %d OSPF adjacencies up", len(neighbours))
 }
 
 // PeerCarriesArgs name the router that is to reboot.
@@ -476,8 +565,9 @@ type PeerCarriesArgs struct {
 }
 
 // PeerCarries answers, on another router than away, whether it carries the routes while away
-// reboots: OK while every session of its own is established and it announces no graceful shutdown
-// of its own; DENIED PEER_DOWN or SHUT_DOWN otherwise, which a gate asks again until its timeout.
+// reboots: OK while every session of its own is established, every OSPF neighbour it has is Full or
+// 2-Way and it announces no graceful shutdown of its own; DENIED PEER_DOWN or SHUT_DOWN otherwise,
+// which a gate asks again until its timeout.
 func (h *Hooks) PeerCarries(ctx context.Context, c hook.Call, a PeerCarriesArgs) hook.Result[hook.None] {
 	if h.o.Vtysh == "" {
 		return hook.OK(hook.None{}, "%s runs no BGP", c.Self)
@@ -496,11 +586,18 @@ func (h *Hooks) PeerCarries(ctx context.Context, c hook.Call, a PeerCarriesArgs)
 	if d := down(peers); len(d) > 0 {
 		return hook.Denied[hook.None](PeerDown, "%s cannot carry the routes while %s reboots: BGP sessions not established: %s", c.Self, a.Away, strings.Join(d, ", "))
 	}
+	neighbours, err := h.ospfNeighbors(ctx)
+	if err != nil {
+		return hook.Retry[hook.None](retryAfter, "FRR did not answer: %v", err)
+	}
+	if d := notUp(neighbours); len(d) > 0 {
+		return hook.Denied[hook.None](PeerDown, "%s cannot carry the routes while %s reboots: OSPF adjacencies not up: %s", c.Self, a.Away, strings.Join(d, ", "))
+	}
 	received := uint32(0)
 	for _, p := range peers {
 		received += p.PrefixesReceived
 	}
-	return hook.OK(hook.None{}, "%s carries the routes: %d BGP sessions established, %d prefixes received", c.Self, len(peers), received)
+	return hook.OK(hook.None{}, "%s carries the routes: %d BGP sessions established, %d prefixes received%s", c.Self, len(peers), received, adjacencies(neighbours))
 }
 
 // shutdown reports whether the marker of a graceful shutdown exists.
@@ -523,8 +620,9 @@ func (h *Hooks) reload(ctx context.Context) error {
 
 // Shutdown announces a graceful shutdown of the router's BGP sessions (RFC 8326) before it
 // reboots: it writes the marker and reloads frr.service, whose fill adds bgp graceful-shutdown to
-// each instance, so its peers prefer other paths while the sessions stay up. The marker lives in
-// /run, which the reboot clears. A router without FRR has nothing to shut down.
+// each BGP instance and the highest cost to each OSPF link, so its peers and neighbours prefer
+// other paths while the sessions and adjacencies stay up. The marker lives in /run, which the
+// reboot clears. A router without FRR has nothing to shut down.
 func (h *Hooks) Shutdown(ctx context.Context, c hook.Call, _ hook.None) hook.Result[hook.None] {
 	if h.o.Vtysh == "" {
 		return hook.OK(hook.None{}, "%s runs no BGP", c.Self)
