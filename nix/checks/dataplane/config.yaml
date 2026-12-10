@@ -1,7 +1,8 @@
 # The dataplane check's router: a LAN on lan0, a WAN on wan0, the VRF tenant on ten0, an IPv6-only
 # LAN on v6c0, whose NAT64 edge translates the well-known prefix out of the WAN, and the WireGuard
-# wg0, whose peer, a site, reaches it over site0. The firewall forwards from the LAN, the tenant,
-# the IPv6-only LAN and the tunnel to the WAN, and nothing back.
+# wg0, whose peer, a site, reaches it over site0, and lldp1, which learns the LLDP neighbour that
+# its veth peer lldp0 stands in for. The firewall forwards from the LAN, the tenant, the IPv6-only
+# LAN and the tunnel to the WAN, and nothing back.
 apiVersion: networkd.chalkos.dev/v1alpha1
 kind: Network
 metadata: {name: 10-lan}
@@ -36,6 +37,20 @@ metadata: {name: 50-site}
 spec:
   match: {name: site0}
   network: {address: [100.64.0.1/24], ipv6AcceptRA: false}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 60-lldp-neighbour}
+spec:
+  match: {name: lldp0}
+  network: {emitLLDP: true, lldp: false}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 70-lldp}
+spec:
+  match: {name: lldp1}
+  network: {lldp: true}
 ---
 apiVersion: router.chalkos.dev/v1alpha1
 kind: VRF

@@ -54,6 +54,9 @@ type Options struct {
 	// RelayDir is the output dhcp-relay's directory; empty on an image without DHCP relays, whose
 	// status shows none.
 	RelayDir string
+	// Networkctl is networkd's networkctl, which lists the LLDP neighbours the status shows; empty
+	// shows none.
+	Networkctl string
 }
 
 // DefaultRunDir holds the runtime directories of the router's services.
@@ -161,9 +164,9 @@ func established(peers []*status.Peer) int {
 }
 
 // Status is the router's section of a node's status: its BGP sessions, a problem while one is not
-// established, its NAT64 instances' sessions, bindings and pools, its DHCP servers' leases and its
-// DHCP relays' units. An image without FRR, NAT64, DHCP or relays, or a router without sessions,
-// instances, subnets or relays, shows none of them.
+// established, its NAT64 instances' sessions, bindings and pools, its DHCP servers' leases, its
+// DHCP relays' units and its LLDP neighbours. An image without FRR, NAT64, DHCP or relays, or a
+// router without sessions, instances, subnets, relays or neighbours, shows none of them.
 func (h *Hooks) Status(ctx context.Context, _ hook.Call, _ hook.None) hook.Result[display.Status] {
 	s := display.Status{Blocks: []display.Block{}}
 	peers, err := h.peers(ctx)
@@ -200,6 +203,9 @@ func (h *Hooks) Status(ctx context.Context, _ hook.Call, _ hook.None) hook.Resul
 		s.Blocks = append(s.Blocks, b)
 	}
 	if b, ok := h.relayBlock(ctx); ok {
+		s.Blocks = append(s.Blocks, b)
+	}
+	if b, ok := h.lldpBlock(ctx); ok {
 		s.Blocks = append(s.Blocks, b)
 	}
 	return hook.OK(s, "")

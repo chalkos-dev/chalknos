@@ -10,8 +10,8 @@
 #   - WireGuard: networkd creates wg0 with its key from its credential, the firewall accepts the
 #     tunnel's port, and a site in a namespace, with a WireGuard link of its own, reaches the WAN
 #     through the tunnel;
-#   - the status hook's NAT64 block, with chalkos-router-hooks run as chalkd runs a hook: a
-#     transient unit with chalkd's properties for hooks and the image's sandbox of the status hook.
+#   - the status hook's NAT64 and LLDP blocks, with chalkos-router-hooks run as chalkd runs a hook:
+#     a transient unit with chalkd's properties for hooks and the image's sandbox of the status hook.
 {
   pkgs,
   lib,
@@ -172,6 +172,7 @@ pkgs.testers.runNixOSTest {
         "ip -n site link set wg0 up",
         "ip -n site route add 203.0.113.0/24 dev wg0",
     )
+    machine.succeed("ip link add lldp0 type veth peer name lldp1")
 
     with subtest("the rendered units, ruleset and NAT64"):
         machine.succeed(
@@ -221,5 +222,13 @@ pkgs.testers.runNixOSTest {
         assert nat64, out
         rows = nat64[0]["table"]["rows"]
         assert rows[0][0] == "edge" and int(rows[0][1]) >= 1, out
+
+    with subtest("the status hook's LLDP block"):
+        machine.wait_until_succeeds("networkctl lldp lldp1 | grep -q lldp0")
+        out = machine.succeed("${runHook}")
+        blocks = json.loads(out)["run"]["facts"]["blocks"]
+        lldp = [b for b in blocks if b["line"] == "lldp:"]
+        assert lldp, out
+        assert lldp[0]["table"]["rows"][0][:3] == ["lldp1", "machine", "lldp0"], out
   '';
 }
