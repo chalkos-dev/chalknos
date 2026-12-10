@@ -374,6 +374,11 @@ func TestPlans(t *testing.T) {
 		target: edit(t, " no bgp default ipv4-unicast", " no bgp default ipv4-unicast\n no bgp ipv6-auto-ra"),
 		want:   host + "router bgp 64512\n no bgp ipv6-auto-ra\nexit\n",
 	}, {
+		name:   "routes of BGP take a source address",
+		target: edit(t, "route-map rp-a deny 65535", "route-map rp-src permit 10\n set src 2001:db8::11\nexit\nipv6 protocol bgp route-map rp-src\nroute-map rp-a deny 65535"),
+		// zebra takes a protocol's route-map before the route-map exists.
+		want: host + "ipv6 protocol bgp route-map rp-src\nroute-map rp-src permit 10\n set src 2001:db8::11\nexit\n",
+	}, {
 		name:   "a removed interface keeps its node",
 		target: edit(t, " ipv6 nd ra-lifetime 0", ""),
 		want:   "interface eth1\n no ipv6 nd ra-lifetime 0\nexit\n" + host,
