@@ -121,6 +121,7 @@ var (
 		r(`set (?P<k>comm-list|large-comm-list) \S+ delete`).slotted("set $k"),
 		r(`set as-path prepend [0-9 ]+`).slotted("set as-path prepend"),
 		r(`set distance \d+`).slotted("set distance"),
+		r(`set src \S+`).slotted("set src"),
 		r(`set weight \d+`).slotted("set weight"),
 		r(`call \S+`).slotted("call"),
 	}}
@@ -155,6 +156,9 @@ var (
 		// Config.hostname.
 		r(`hostname \S+`).ignored(),
 		r(`log syslog \S+`).slotted("log syslog"),
+		// zebra's route-map of the routes a protocol installs, such as chalkos-k8s's source
+		// address of the routes BGP learns.
+		r(`(?P<f>ip|ipv6) protocol (?P<p>\S+) route-map \S+`).slotted("$f protocol $p"),
 		// A prefix-list keys its entries by sequence number.
 		r(`(?P<l>(ip|ipv6) prefix-list \S+ seq \d+) (permit|deny) \S+( ge \d+)?( le \d+)?`).slotted("$l"),
 		r(`bgp (?P<list>(community-list|large-community-list) standard \S+) seq \d+ (?P<value>(permit|deny) .+)`).keyedByValue(),
