@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/chalkos-dev/chalkos-router/compare/v0.11.0...v0.11.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **frr:** reload set src and a protocol's route-map ([#73](https://github.com/chalkos-dev/chalkos-router/issues/73)) ([8d75350](https://github.com/chalkos-dev/chalkos-router/commit/8d75350cd7eb8083387f1446631cfd6dc6537bb4))
+
 ## [0.11.0](https://github.com/chalkos-dev/chalkos-router/compare/v0.10.3...v0.11.0) (2026-12-10)
 
 
