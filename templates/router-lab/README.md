@@ -45,9 +45,10 @@ chalkctl validate
 chalklab create
 ```
 
-`chalklab create` prints the next commands. Export the client file it names as `CHALKOSCONFIG` and
-the lab's cluster files as `CHALKOSFILE`; then `chalkctl status router` shows the router.
-`chalklab destroy` removes the lab.
+`chalklab create` registers the chalkctl context `router-lab` and makes it current. The
+`chalkos.yaml` in this directory takes precedence over the current context, so run
+`export CHALKOSCONTEXT=router-lab`; then `chalkctl status router` shows the router.
+`chalklab destroy` removes the lab and its context.
 
 To change the router's config, edit `nodes/router.yaml`, check it, and deliver it on trial, so the
 router rolls it back if chalkctl loses it:
