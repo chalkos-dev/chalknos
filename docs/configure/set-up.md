@@ -5,8 +5,8 @@ description: "Configure a router node's interfaces, its Router document and the 
 
 # Set up a router
 
-This page shows how to configure a node of a router image: its interfaces, its `Router` document
-and the interfaces on which it answers the node API.
+This page shows how to configure a node of a router image: its interfaces, the LLDP neighbours it
+learns, its `Router` document and the interfaces on which it answers the node API.
 The [quick start](../get-started/quick-start.md) runs a configured router as a virtual machine
 first, from the template whose flake builds the router image.
 
@@ -63,6 +63,38 @@ spec:
   match: {name: eth1}
   network: {address: [192.0.2.1/24, "2001:db8:1::1/64"]}
 ```
+
+## Learn the neighbours over LLDP
+
+networkd learns the LLDP neighbours of an interface whose `Network` sets `lldp: true`, and
+announces the router on one that sets `emitLLDP: true`. On the LAN:
+
+```yaml
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 20-lan}
+spec:
+  match: {name: eth1}
+  network: {address: [192.0.2.1/24, "2001:db8:1::1/64"], lldp: true, emitLLDP: true}
+```
+
+Without `lldp`, networkd keeps the neighbours that announce a router, bridge or access point alone.
+Without `emitLLDP`, the router announces nothing. An announcement carries the router's host name,
+the interface and a chassis ID that networkd derives from the machine ID, the same across reboots.
+Every device on the link up to the nearest bridge sees it, and the bridge does not forward it. Set
+`emitLLDP` on links whose devices you trust; `lldp` alone learns the neighbours.
+
+`chalkctl status` lists the neighbours in the router's section:
+
+```text
+lldp:
+  INTERFACE  SYSTEM  PORT  CHASSIS
+  eth1       sw1     swp7  52:54:00:12:34:56
+```
+
+`-` stands for what a neighbour does not announce. A router that learned no neighbour shows no
+`lldp:` block, and `lldp: unknown:` gives networkctl's error when the `status` hook could not ask
+networkd.
 
 ## Write the Router document
 

@@ -2,13 +2,13 @@
 // transient unit per call:
 //
 //	chalkos-router-hooks [-vtysh PATH] [-systemctl PATH] [-marker PATH]
-//		[-jool PATH -nsenter PATH -nat64-dir DIR]
+//		[-jool PATH -nsenter PATH -nat64-dir DIR] [-networkctl PATH]
 //
 // -vtysh names FRR's vtysh on an image that runs FRR; without it the hooks ask FRR nothing.
 // -systemctl names systemctl, which reloads frr.service, and -marker the file of a graceful
 // shutdown, which chalkos-router-frr fill reads. -jool, -nsenter and -nat64-dir name Jool's tool,
 // nsenter and the output jool's directory on an image with NAT64, whose instances the status
-// shows.
+// shows. -networkctl names networkctl, whose LLDP neighbours the status shows.
 package main
 
 import (
@@ -28,7 +28,8 @@ func main() {
 	nat64Dir := flag.String("nat64-dir", "", "the output jool's directory; empty on an image without NAT64")
 	keaDir := flag.String("kea-dir", "", "the output kea's directory; empty on an image without DHCP")
 	relayDir := flag.String("relay-dir", "", "the output dhcp-relay's directory; empty on an image without DHCP relays")
+	networkctl := flag.String("networkctl", "", "networkctl, which lists the LLDP neighbours; empty shows none")
 	flag.Parse()
 	hook.Serve(hooks.New(hooks.Options{Run: tool.ExecRunner{}, Vtysh: *vtysh, Systemctl: *systemctl, Marker: *marker,
-		Jool: *jool, Nsenter: *nsenter, NAT64Dir: *nat64Dir, KeaDir: *keaDir, RelayDir: *relayDir}).Handlers()...)
+		Jool: *jool, Nsenter: *nsenter, NAT64Dir: *nat64Dir, KeaDir: *keaDir, RelayDir: *relayDir, Networkctl: *networkctl}).Handlers()...)
 }

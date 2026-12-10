@@ -3,7 +3,8 @@
 # chalkctl router routes, whether its BGP sessions are up, whether it carries the routes while
 # another router reboots, and the graceful shutdown of its sessions around its own reboot, which
 # orchestration.nix runs. chalkos-router-hooks reads FRR through vtysh, as a member of frrvty, the
-# group of FRR's sockets, and the kernel through netlink. bgp-shutdown and bgp-restore write the
+# group of FRR's sockets, the kernel through netlink and networkd's LLDP neighbours through
+# networkctl, whose varlink socket admits every user. bgp-shutdown and bgp-restore write the
 # marker of the shutdown in /run/router, which chalkos-router-frr fill reads, and reload
 # frr.service.
 {
@@ -31,6 +32,8 @@ let
     "${config.systemd.package}/bin/systemctl"
     "-marker"
     marker
+    "-networkctl"
+    "${config.systemd.package}/bin/networkctl"
   ]
   ++ lib.optionals frr [
     "-vtysh"
