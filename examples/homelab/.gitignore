@@ -4,10 +4,11 @@ result*
 images/
 installer
 installer-signed/
-# What the guide's commands write and must stay out of git: the WireGuard private keys, the files
-# chalkctl rotate leaves beside the secrets file, and the run lock and record every command that
-# changes nodes keeps in runs/.
+# What the guide's commands write and must stay out of git: the WireGuard private keys, the
+# cluster's secrets in plain text and the files chalkctl rotate leaves beside them, and the run lock
+# and record every command that changes nodes keeps in runs/.
 *.key
-edge.age.prev
-edge.age.lock
+edge.json
+edge.json.prev
+edge.json.lock
 runs/

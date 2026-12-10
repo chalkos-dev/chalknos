@@ -13,7 +13,9 @@ spec:
     # nix build .#router-metal -o images/router-metal puts the image here.
     router-metal: {source: {directory: images/router-metal}}
   files: [router/*.yaml]
-  secrets: {file: {path: edge.age}}
+  # chalkctl gen secrets --cluster edge --plaintext writes edge.json, which .gitignore keeps out of
+  # git. A real deployment encrypts it: https://chalkos.dev/operate/secrets/
+  secrets: {file: {path: edge.json}}
 ---
 apiVersion: fleet.chalkos.dev/v1alpha1
 kind: MachinePool
