@@ -30,7 +30,7 @@ runs the same operation.
 | `--bgp` | standard output | File to write BGP's paths to. |
 
 The operation also takes the flags of every chalkctl operation, such as `--file`, `--cluster`,
-`--config` and `--address`. It runs the `routes` hook on the router twice, once for each table,
+`--client` and `--address`. It runs the `routes` hook on the router twice, once for each table,
 and needs a reader client file. A router without FRR prints an empty BGP table.
 
 ```console

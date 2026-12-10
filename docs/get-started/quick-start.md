@@ -150,13 +150,14 @@ chalklab create
 ```
 
 It installs the nodes in the order of their names, so the client comes first. The client takes
-its LAN address once the router runs. At the end chalklab prints the next commands. Export the
-client file and the lab's cluster files as it says; chalkctl then reaches both nodes at their
-forwarded ports without further flags:
+its LAN address once the router runs. chalklab registers the
+[context](https://chalkos.dev/operate/contexts/) `router-lab`, which names the lab's cluster files
+and client file, and makes it current. In this directory, though, `./chalkos.yaml` takes precedence
+over the current context, so name the context for this shell; chalkctl then reaches both nodes at
+their forwarded ports without further flags:
 
 ```sh
-export CHALKOSCONFIG=~/.local/state/chalklab/router-lab/chalkctl.json
-export CHALKOSFILE=~/.local/state/chalklab/router-lab/chalkos.yaml
+export CHALKOSCONTEXT=router-lab
 ```
 
 ## Check the router
@@ -251,11 +252,11 @@ chalkctl node diag client tcp-connect address=192.168.50.1 port=50000
 ## Remove the lab
 
 [`chalklab destroy`](https://chalkos.dev/reference/cli/chalklab_destroy/) stops the virtual
-machines and removes the lab's state, its disks and keys included:
+machines and removes the lab's state, its disks and keys included, and its context:
 
 ```sh
 chalklab destroy
-unset CHALKOSCONFIG CHALKOSFILE
+unset CHALKOSCONTEXT
 ```
 
 The files and the image stay, so `chalklab create` makes the same lab again.
