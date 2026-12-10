@@ -48,7 +48,7 @@ chalklab create
 `chalklab create` registers the chalkctl context `router-lab` and makes it current. The
 `chalkos.yaml` in this directory takes precedence over the current context, so run
 `export CHALKOSCONTEXT=router-lab`; then `chalkctl status router` shows the router.
-`chalklab destroy` removes the lab and its context.
+`chalklab destroy` removes the lab and its context; `unset CHALKOSCONTEXT` then clears it from the shell.
 
 To change the router's config, edit `nodes/router.yaml`, check it, and deliver it on trial, so the
 router rolls it back if chalkctl loses it:
