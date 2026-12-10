@@ -1,4 +1,4 @@
-// Package status reads BGP sessions and routes from the local FRR daemons.
+// Package status reads BGP sessions and BGP and OSPF routes from the local FRR daemons.
 package status
 
 import (

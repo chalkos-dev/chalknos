@@ -46,10 +46,11 @@ var trackedCommunity = derive.Community{Value: "4200000000:0:1", Large: true}
 
 // FRR writes frr.conf to out: a BGP instance per BGP document, a peer group per BGPPeer, the
 // PrefixList, CommunityList and RoutingPolicy documents as prefix-lists, community-lists and
-// route-maps, and a BFD profile of each instance's timers. A family with defaultOriginateWhen sends
-// its default route while the instance holds a route of the list. A password is a placeholder,
-// @secret_<secret>.<key>@, that frr.service fills in from its credentials. Without a BGP document
-// the node runs no BGP.
+// route-maps, a BFD profile of each instance's timers, and the OSPF documents' interfaces and
+// instances. A family with defaultOriginateWhen sends its default route while the instance holds a
+// route of the list. A password or key is a placeholder, @secret_<secret>.<key>@, that frr.service
+// fills in from its credentials. Without a BGP document the node runs no BGP, and without an OSPF
+// document no OSPF.
 func FRR(in derive.Input, out string) error {
 	m, err := derive.Build(in)
 	if err != nil {
@@ -68,11 +69,15 @@ func frrConfig(m derive.Model, node string) (string, error) {
 	switch {
 	case len(m.BGP) == 0 && len(m.Peers) > 0:
 		return "", render.InternalErrorf("the config holds BGPPeer documents but no BGP document")
-	case len(m.BGP) == 0:
+	case len(m.BGP) == 0 && len(m.OSPF) == 0:
 		b.WriteString("end\n")
 		return b.String(), nil
 	}
 	c, err := newFRR(m)
+	if err != nil {
+		return "", err
+	}
+	ospf, err := newOSPF(m, c)
 	if err != nil {
 		return "", err
 	}
@@ -82,7 +87,12 @@ func frrConfig(m derive.Model, node string) (string, error) {
 	for _, in := range c.instances {
 		c.router(&b, in)
 	}
-	c.bfd(&b)
+	for _, in := range ospf {
+		in.write(&b)
+	}
+	names, timers := c.bfd()
+	ospfNames, ospfTimers := ospfBFD(ospf)
+	frrrender.BFDProfiles(&b, append(names, ospfNames...), append(timers, ospfTimers...))
 	b.WriteString("end\n")
 	return b.String(), nil
 }
@@ -347,7 +357,8 @@ func leakMap(vrf string, family derive.Family) string {
 // prepends finds the AS number each RoutingPolicy's prepend repeats: that of the BGP instances
 // whose networks, peers or imports use the policy. A route-map serves every instance, so a policy
 // with a prepend that instances of two AS numbers use is refused; one that no instance uses
-// repeats the first instance's.
+// repeats the first instance's. Without a BGP instance, as when OSPF alone uses the policies, a
+// route-map prepends nothing.
 func (c *frr) prepends() error {
 	uses := map[string]map[uint32]bool{}
 	use := func(policy *string, asn uint32) {
@@ -391,7 +402,9 @@ func (c *frr) prepends() error {
 		}
 		switch asns := slices.Sorted(maps.Keys(uses[p.Name])); len(asns) {
 		case 0:
-			c.prependAS[p.Name] = c.instances[0].spec.ASN
+			if len(c.instances) > 0 {
+				c.prependAS[p.Name] = c.instances[0].spec.ASN
+			}
 		case 1:
 			c.prependAS[p.Name] = asns[0]
 		default:
@@ -622,8 +635,8 @@ func (c *frr) routeMaps(b *strings.Builder) {
 			if removeLarge {
 				fmt.Fprintf(b, " set large-comm-list %s delete\n", removeList(p.Name, i))
 			}
-			if th.Prepend != nil {
-				asn := strconv.FormatUint(uint64(c.prependAS[p.Name]), 10)
+			if as, ok := c.prependAS[p.Name]; th.Prepend != nil && ok {
+				asn := strconv.FormatUint(uint64(as), 10)
 				fmt.Fprintf(b, " set as-path prepend %s\n", strings.Join(slices.Repeat([]string{asn}, *th.Prepend), " "))
 			}
 			b.WriteString("exit\n")
@@ -805,8 +818,8 @@ func (c *frr) router(b *strings.Builder, in *instance) {
 	b.WriteString("exit\n!\n")
 }
 
-// bfd renders a BFD profile of the timers of each instance with a peer of bfd.
-func (c *frr) bfd(b *strings.Builder) {
+// bfd are the BFD profiles of the instances with a peer of bfd, and their timers.
+func (c *frr) bfd() ([]string, []frrrender.BFDTimers) {
 	var names []string
 	var timers []frrrender.BFDTimers
 	for _, in := range c.instances {
@@ -817,7 +830,5 @@ func (c *frr) bfd(b *strings.Builder) {
 		names = append(names, in.profile())
 		timers = append(timers, frrrender.BFDTimers{ReceiveMs: t.ReceiveMs, TransmitMs: t.TransmitMs, Multiplier: t.Multiplier})
 	}
-	if len(names) > 0 {
-		frrrender.BFDProfiles(b, names, timers)
-	}
+	return names, timers
 }

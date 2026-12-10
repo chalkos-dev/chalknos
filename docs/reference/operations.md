@@ -15,23 +15,24 @@ print one view of the node, such as FRR's BGP sessions or the DHCP leases.
 chalkctl router routes --node NODE [--prefix PREFIX] [--protocol PROTOCOL] [--table TABLE] [flags]
 ```
 
-Lists the kernel's routes of one routing table and the paths BGP selected, as two tables. The
-flavor declares it in `modules/router/hooks.nix`, so the command exists with cluster files whose
-images carry the router flavor, or with `--address` naming a router. `chalkctl run router routes`
-runs the same operation.
+Lists the kernel's routes of one routing table, the paths BGP selected and the routes OSPF gave
+FRR's zebra, as three tables. The flavor declares it in `modules/router/hooks.nix`, so the command
+exists with cluster files whose images carry the router flavor, or with `--address` naming a
+router. `chalkctl run router routes` runs the same operation.
 
 | Flag | Default | Description |
 | --- | --- | --- |
 | `--node` | required | The router, by its name. |
 | `--prefix` | every route | Only the routes within this address range, such as `2001:db8::/32`. `::/0` lists every IPv6 route, `0.0.0.0/0` every IPv4 route. |
-| `--protocol` | every protocol | Only the kernel's routes of this protocol, such as `kernel`, `static`, `ra`, `dhcp` or `bgp`. |
-| `--table` | `main` | The kernel's routing table: `main`, `local`, `default`, `all` or a number, such as a VRF's table. It filters the kernel's routes only; the BGP table always lists the default VRF's paths. |
+| `--protocol` | every protocol | Only the kernel's routes of this protocol, such as `kernel`, `static`, `ra`, `dhcp`, `bgp` or `ospf`. |
+| `--table` | `main` | The kernel's routing table: `main`, `local`, `default`, `all` or a number, such as a VRF's table. It filters the kernel's routes only; the BGP and OSPF tables always list the default VRF's. |
 | `--kernel` | standard output | File to write the kernel's routes to. |
 | `--bgp` | standard output | File to write BGP's paths to. |
+| `--ospf` | standard output | File to write OSPF's routes to. |
 
 The operation also takes the flags of every chalkctl operation, such as `--file`, `--cluster`,
-`--client` and `--address`. It runs the `routes` hook on the router twice, once for each table,
-and needs a reader client file. A router without FRR prints an empty BGP table.
+`--client` and `--address`. It runs the `routes` hook on the router three times, once for each
+table, and needs a reader client file. A router without FRR prints empty BGP and OSPF tables.
 
 ```console
 $ chalkctl router routes --node r2 --prefix ::/0
@@ -102,7 +103,7 @@ the command.
 | `nft-ruleset` | none | operator | The nftables ruleset: the router's firewall, NAT and NAT64 rules. |
 
 The `routes` diagnostic prints the kernel's JSON for any table, VRFs' included.
-`chalkctl router routes` adds BGP's paths and prints both as tables.
+`chalkctl router routes` adds BGP's paths and OSPF's routes and prints each as a table.
 
 ## Related pages
 

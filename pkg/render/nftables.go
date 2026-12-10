@@ -97,6 +97,11 @@ func newFirewall(d derive.Model, port int, closed bool) (*firewall, error) {
 	if f.openings, err = bgpOpenings(d.Peers); err != nil {
 		return nil, err
 	}
+	adjacencies, err := ospfOpenings(d.OSPF)
+	if err != nil {
+		return nil, err
+	}
+	f.openings = append(f.openings, adjacencies...)
 	dns, err := resolverOpenings(d.Resolvers)
 	if err != nil {
 		return nil, err
@@ -747,7 +752,7 @@ func prefixes(l []netip.Prefix) []string {
 
 // protocolNumbers are the protocols nftables names by number, as it reads the others' names
 // without /etc/protocols.
-var protocolNumbers = map[derive.Protocol]string{"gre": "47", "esp": "50", "ah": "51"}
+var protocolNumbers = map[derive.Protocol]string{"gre": "47", "esp": "50", "ah": "51", "ospf": "89"}
 
 // protocolMatch matches the protocol with its ports or ICMP types. The rules of FirewallPolicy,
 // PolicyRoute and NATRule check that ports go with tcp, udp or sctp, ICMP types with icmp or
@@ -822,6 +827,8 @@ type opening struct {
 	vrf          string
 	sources      []netip.Prefix
 	destinations []netip.Prefix
+	// family keeps the opening to one family; "" opens both.
+	family derive.Family
 }
 
 // bgpOpenings are the ports of each BGPPeer, on its interfaces, in its VRF, or from its address or
@@ -866,6 +873,53 @@ func bgpOpenings(peers []derive.Named[derive.PeerSpec]) ([]opening, error) {
 				bfd.ports = append(bfd.ports, "4784")
 			}
 			out = append(out, bfd)
+		}
+	}
+	return out, nil
+}
+
+// ospfOpenings are, on each OSPF document's interfaces that are not passive, in its VRF and the
+// families it carries, OSPF's packets, IP protocol 89, and on those with bfd BFD's single-hop
+// UDP ports 3784 and 3785. A glob stands for the links it matches, as in frr.conf. The renderer
+// of frr.conf refuses an interface of another VRF than the document's.
+func ospfOpenings(docs []derive.Named[derive.OSPFSpec]) ([]opening, error) {
+	var out []opening
+	for _, o := range docs {
+		what := "OSPF " + o.Name
+		vrf, err := derive.VRFName(o.Spec.VRF)
+		if err != nil {
+			return nil, render.Within(what, err)
+		}
+		var active, bfd []string
+		for _, i := range o.Spec.Interfaces {
+			if !derive.InterfaceName.MatchString(i.Name) {
+				return nil, render.InternalErrorf("%s: %q is no interface name or glob", what, i.Name)
+			}
+			if i.Passive {
+				continue
+			}
+			active = append(active, i.Name)
+			if i.BFD {
+				bfd = append(bfd, i.Name)
+			}
+		}
+		var family derive.Family
+		switch f := o.Spec.Families; {
+		case f.IPv4 == nil:
+			family = derive.IPv6
+		case f.IPv6 == nil:
+			family = derive.IPv4
+		}
+		base := opening{comment: what, vrf: derive.VRFDevice(vrf), family: family}
+		if len(active) > 0 {
+			adjacency := base
+			adjacency.protocol, adjacency.interfaces = "ospf", active
+			out = append(out, adjacency)
+		}
+		if len(bfd) > 0 {
+			detection := base
+			detection.protocol, detection.ports, detection.interfaces = "udp", []derive.PortRange{"3784", "3785"}, bfd
+			out = append(out, detection)
 		}
 	}
 	return out, nil
@@ -968,6 +1022,9 @@ func dhcpOpenings(d derive.Model) ([]opening, error) {
 // either. A family that one of them names and the other lacks has no line.
 func (o opening) lines() []string {
 	match := protocolMatch(o.protocol, nil, o.ports, nil)
+	if o.family != "" {
+		match = "meta nfproto " + string(o.family) + " " + match
+	}
 	head := ""
 	switch {
 	case len(o.interfaces) > 0 && o.vrf != "":

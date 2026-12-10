@@ -140,3 +140,24 @@ func TestFillRefuses(t *testing.T) {
 		t.Errorf("a failed fill changed the filled config:\n%s", got)
 	}
 }
+
+// The fill replaces the placeholders of an OSPF interface's key lines, which take a key of 16
+// characters at most.
+func TestFillOSPFKeys(t *testing.T) {
+	const config = "interface eth1\n" +
+		" ip ospf message-digest-key 1 md5 @secret_bgp.fabric@\n" +
+		" ipv6 ospf6 authentication key-id 1 hash-algo hmac-sha-256 key @secret_bgp.fabric@\n" +
+		"exit\n"
+	src, out, creds := fillDirs(t, config)
+	setPassword(t, creds, strings.Repeat("k", 16))
+	if err := Fill(src, out, creds); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := read(t, out), strings.ReplaceAll(config, "@secret_bgp.fabric@", strings.Repeat("k", 16)); got != want {
+		t.Errorf("filled config:\n%s\nwant:\n%s", got, want)
+	}
+	setPassword(t, creds, strings.Repeat("k", 17))
+	if err := Fill(src, out, creds); err == nil || !strings.Contains(err.Error(), "FRR takes a password of 1 to 16 printable characters") {
+		t.Errorf("fill of a key of 17 characters: %v", err)
+	}
+}

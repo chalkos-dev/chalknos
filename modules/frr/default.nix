@@ -1,7 +1,8 @@
 # FRR as a NixOS module of its own, nixosModules.frr, for any chalkos image that runs BGP: the
 # router flavor's BGP feature imports it, and so may another flavor, such as chalkos-k8s for Kubernetes
-# BGP. It runs mgmtd, zebra, staticd, bfdd and bgpd, whose whole config an output of the image
-# renders as frr.conf. frr.service fills the peers' passwords in from its credentials into
+# BGP. It runs mgmtd, zebra, staticd, bfdd and bgpd, and with ospf ospfd and ospf6d, whose whole
+# config an output of the image renders as frr.conf. frr.service fills the peers' passwords and the
+# OSPF keys in from its credentials into
 # /run/frr/frr.conf with chalkos-router-frr fill before the daemons start, and again on each reload,
 # which applies the changes with chalkos-router-frr reload and keeps the sessions they leave alone.
 # Each daemon runs as a unit of its own, frr-<daemon>.service, which loads the daemon's part of the
@@ -30,9 +31,9 @@ let
   checkDir = pkgs.writeTextDir "vtysh.conf" "service integrated-vtysh-config\n";
   # Writes /run/frr/frr.conf, readable by root alone, through a new file that replaces the old: the
   # rendered config, or the fallback, with the placeholder @secret_<secret>.<key>@ of each peer
-  # group's password line replaced by the unit's credential of that name; one elsewhere stays.
-  # FRR takes 1 to 80 printable characters without white space; another password, or a missing
-  # credential, fails the unit and leaves the file as it was.
+  # group's password line and OSPF interface's key line replaced by the unit's credential of that
+  # name; one elsewhere stays. FRR takes 1 to 80 printable characters without white space, and 1 to
+  # 16 for a key; another, or a missing credential, fails the unit and leaves the file as it was.
   fill = lib.concatStringsSep " " (
     [
       "${lib.getExe chalkos-router-frr}"
@@ -111,6 +112,27 @@ let
       options = "-A 127.0.0.1";
       capabilities = [ ];
     };
+  }
+  // lib.optionalAttrs cfg.ospf {
+    ospfd = {
+      after = [ "zebra" ];
+      options = "-A 127.0.0.1";
+      capabilities = [
+        "CAP_NET_BIND_SERVICE"
+        "CAP_NET_RAW"
+        "CAP_NET_ADMIN"
+        "CAP_SYS_ADMIN"
+      ];
+    };
+    ospf6d = {
+      after = [ "zebra" ];
+      options = "-A 127.0.0.1";
+      capabilities = [
+        "CAP_NET_BIND_SERVICE"
+        "CAP_NET_RAW"
+        "CAP_SYS_ADMIN"
+      ];
+    };
   };
   unit = name: "frr-${name}.service";
   units = map unit (lib.attrNames daemons);
@@ -126,7 +148,7 @@ in
     };
     rendered = lib.mkOption {
       type = lib.types.str;
-      description = "Path of the rendered frr.conf, an output's file, whose password lines of peer groups peer-<name> hold the placeholders @secret_<secret>.<key>@ that frr.service fills in.";
+      description = "Path of the rendered frr.conf, an output's file, whose password lines of peer groups peer-<name> and key lines of OSPF interfaces hold the placeholders @secret_<secret>.<key>@ that frr.service fills in.";
     };
     fallback = lib.mkOption {
       type = lib.types.path;
@@ -137,6 +159,11 @@ in
       default = null;
       example = "/run/router/bgp-shutdown";
       description = "Path of a file while which exists the fill adds `bgp graceful-shutdown` to each BGP instance, so the peers prefer other paths before the node reboots (RFC 8326); a hook writes it and reloads frr.service. A file in /run, which the reboot clears. null announces no shutdown.";
+    };
+    ospf = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Whether FRR runs ospfd and ospf6d besides, for OSPFv2 and OSPFv3.";
     };
     marker = lib.mkOption {
       type = lib.types.nullOr lib.types.str;

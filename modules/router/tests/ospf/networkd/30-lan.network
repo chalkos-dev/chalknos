@@ -1,0 +1,11 @@
+[Match]
+Name=lan0
+
+[Network]
+Address=192.0.2.1/24
+Address=2001:db8:1::1/64
+
+[Route]
+Destination=203.0.113.0/24
+Gateway=192.0.2.254
+

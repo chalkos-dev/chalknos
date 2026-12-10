@@ -285,10 +285,11 @@ func (h *Hooks) nat64Instance(ctx context.Context, name string) (nat64Instance, 
 	return n, nil
 }
 
-// RoutesArgs are what routes lists: the kernel's routes or BGP's selected paths, within a prefix,
-// and for the kernel's of a protocol and a table.
+// RoutesArgs are what routes lists: the kernel's routes, BGP's selected paths or OSPF's routes,
+// within a prefix, and for the kernel's of a protocol and a table.
 type RoutesArgs struct {
-	// Source is kernel, for the kernel's routing tables, or bgp, for the paths BGP selected.
+	// Source is kernel, for the kernel's routing tables, bgp, for the paths BGP selected, or ospf,
+	// for the routes OSPF gave zebra.
 	Source string `json:"source"`
 	// Prefix keeps the routes within it; empty keeps all.
 	Prefix string `json:"prefix"`
@@ -307,8 +308,8 @@ type RoutesFacts struct {
 // routesLimit bounds the routes one call lists.
 const routesLimit = 10000
 
-// Routes lists the kernel's routes or BGP's selected paths that args keep, at most routesLimit of
-// them; the message says when it cut the list.
+// Routes lists the kernel's routes, BGP's selected paths or OSPF's routes that args keep, at most
+// routesLimit of them; the message says when it cut the list.
 func (h *Hooks) Routes(ctx context.Context, _ hook.Call, a RoutesArgs) hook.Result[RoutesFacts] {
 	f, err := kernel.NewFilter(a.Prefix, a.Protocol, a.Table)
 	if err != nil {
@@ -357,8 +358,29 @@ func (h *Hooks) Routes(ctx context.Context, _ hook.Call, a RoutesArgs) hook.Resu
 				"med": strconv.FormatUint(uint64(p.MED), 10), "communities": cmp.Or(strings.Join(p.Communities, " "), "-"),
 			})
 		}
+	case "ospf":
+		if h.o.Vtysh == "" {
+			return hook.OK(out, "the image runs no OSPF")
+		}
+		routes, err := h.ospfRoutes(ctx, f)
+		if err != nil {
+			return hook.Retry[RoutesFacts](retryAfter, "FRR did not answer: %v", err)
+		}
+		for _, r := range routes {
+			if len(out.Routes) == routesLimit {
+				break
+			}
+			installed := ""
+			if r.Installed {
+				installed = "*"
+			}
+			out.Routes = append(out.Routes, map[string]string{
+				"prefix": r.Prefix, "installed": installed, "metric": strconv.FormatUint(uint64(r.Metric), 10),
+				"nextHops": cmp.Or(strings.Join(r.NextHops, ", "), "-"),
+			})
+		}
 	default:
-		return hook.Denied[RoutesFacts](BadArgs, "source %q is neither kernel nor bgp", a.Source)
+		return hook.Denied[RoutesFacts](BadArgs, "source %q is none of kernel, bgp and ospf", a.Source)
 	}
 	if len(out.Routes) == routesLimit {
 		return hook.OK(out, "the first %d routes alone; give a narrower prefix to see the rest", routesLimit)
@@ -384,6 +406,24 @@ func (h *Hooks) bgpRoutes(ctx context.Context, f kernel.Filter) ([]*status.BGPRo
 				all = append(all, r)
 			}
 		}
+	}
+	return all, nil
+}
+
+// ospfRoutes are the routes OSPF gave zebra in the default VRF within the filter's prefix, of each
+// family the filter keeps.
+func (h *Hooks) ospfRoutes(ctx context.Context, f kernel.Filter) ([]*status.OSPFRoute, error) {
+	var all []*status.OSPFRoute
+	for _, family := range f.Families() {
+		out, err := status.Query(ctx, h.o.Run, h.o.Vtysh, status.OSPFRoutesCommand(family, f.Prefix()))
+		if err != nil {
+			return nil, err
+		}
+		routes, err := status.ParseOSPFRoutes(out)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, routes...)
 	}
 	return all, nil
 }

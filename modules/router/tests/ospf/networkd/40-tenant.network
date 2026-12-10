@@ -1,0 +1,7 @@
+[Match]
+Name=tenant0
+
+[Network]
+Address=198.51.100.6/31
+VRF=tenant
+

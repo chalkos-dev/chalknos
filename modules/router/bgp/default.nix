@@ -19,7 +19,7 @@ in
   options.chalkos.router.bgp.enable = lib.mkOption {
     type = lib.types.bool;
     default = true;
-    description = "Whether the image carries FRR, which runs BGP and BFD, and accepts the kinds ${lib.concatStringsSep ", " (lib.attrNames kinds)}.";
+    description = "Whether the image carries FRR, which runs BGP, BFD and OSPF, and accepts the kinds ${lib.concatStringsSep ", " (lib.attrNames kinds)} and OSPF.";
   };
 
   config = lib.mkIf config.chalkos.router.bgp.enable {

@@ -268,6 +268,47 @@ type NAT64Spec struct {
 	Pool4  []PoolEntry  `json:"pool4"`
 }
 
+// OSPFSpec is an OSPF document's spec.
+type OSPFSpec struct {
+	// VRF names the instance's VRF document, or is default; VRFOf reads it.
+	VRF      *string    `json:"vrf"`
+	RouterID netip.Addr `json:"routerID"`
+	Families struct {
+		IPv4 *OSPFFamily `json:"ipv4"`
+		IPv6 *OSPFFamily `json:"ipv6"`
+	} `json:"families"`
+	MaximumPaths int `json:"maximumPaths"`
+	BFD          struct {
+		ReceiveMs  int `json:"receiveMs"`
+		TransmitMs int `json:"transmitMs"`
+		Multiplier int `json:"multiplier"`
+	} `json:"bfd"`
+	Interfaces []OSPFInterface `json:"interfaces"`
+}
+
+// OSPFFamily is what an OSPF instance announces in one family besides its interfaces' prefixes.
+type OSPFFamily struct {
+	Redistribute []struct {
+		// From is connected, kernel or bgp.
+		From   string  `json:"from"`
+		Policy *string `json:"policy"`
+	} `json:"redistribute"`
+	// DefaultOriginate is always, present or nil.
+	DefaultOriginate *string `json:"defaultOriginate"`
+}
+
+// OSPFInterface is an interface OSPF runs on, by name or glob. Area is an area ID, written as an
+// IPv4 address.
+type OSPFInterface struct {
+	Name           string     `json:"name"`
+	Area           netip.Addr `json:"area"`
+	Cost           *int       `json:"cost"`
+	Passive        bool       `json:"passive"`
+	PointToPoint   bool       `json:"pointToPoint"`
+	BFD            bool       `json:"bfd"`
+	Authentication *SecretRef `json:"authentication"`
+}
+
 // SecretRef names a key of a Secret, which a unit reads as its credential secret_<name>.<key>.
 type SecretRef struct {
 	SecretRef struct {

@@ -26,6 +26,7 @@ let
     family
     delivered
     vrfRef
+    policyOfFamily
     ;
 
   policyRef = ref "RoutingPolicy";
@@ -38,8 +39,6 @@ let
   # A standard community, <AS>:<value>, or a large one, <AS>:<value>:<value>.
   community = types.strMatching "(${uint16}):(${uint16})|(${uint32}):(${uint32}):(${uint32})";
   communityText = "standard communities `<AS>:<value>` of 16-bit numbers, or large ones `<AS>:<value>:<value>` of 32-bit numbers, without leading zeros";
-  # An octet of an IPv4 address in decimal, without leading zeros.
-  octet = "25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9]";
   # Whether the address a is one a peer's address may be: a unicast address beyond the router. It
   # is none of the unspecified, loopback, multicast and broadcast addresses and no link-local
   # address, as a neighbour on a link takes interface or interfaces. It is no IPv4-mapped IPv6
@@ -93,12 +92,6 @@ let
       };
     };
   };
-  # Whether the RoutingPolicy p matches PrefixLists of the family f: the first it names is of f, as
-  # the policy's other lists are by a rule of its own. The reference check has found the policy
-  # and its lists, so document() returns them.
-  policyOfFamily =
-    p: f:
-    ''cel.bind(named, document("RoutingPolicy", ${p}).spec.terms.filter(t, t.match.prefixList != null), size(named) == 0 || document("PrefixList", named[0].match.prefixList).spec.family == ${f})'';
   # Whether the RoutingPolicy of each import and export of a peer's families, self, passes ok, a
   # function of the policy and the family. Written out per family and direction, as a loop over
   # them would cost a loop more.
@@ -245,17 +238,8 @@ in
           }
         ];
       };
-      routerID = chalkosLib.mkOption {
-        type = types.strMatching "(${octet})([.](${octet})){3}";
-        example = "192.0.2.1";
+      routerID = routerTypes.routerID {
         description = "Router ID, an IPv4 address other than 0.0.0.0, a multicast address and 255.255.255.255, which the router's peers know it by; give an IPv6-only router one too.";
-        rules = [
-          {
-            description = "A router ID is an IPv4 unicast address: not 0.0.0.0, multicast or 255.255.255.255.";
-            rule = ''cel.bind(a, ip(self), a != ip("0.0.0.0") && !cidr("224.0.0.0/4").contains(a) && a != ip("255.255.255.255"))'';
-            messageExpression = ''"the router ID " + self + " is no IPv4 unicast address; give one that is neither 0.0.0.0, multicast nor 255.255.255.255"'';
-          }
-        ];
       };
       multipath = {
         ebgp = mkOption {

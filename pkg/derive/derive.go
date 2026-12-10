@@ -67,6 +67,8 @@ type Model struct {
 	DHCPRelays     []Named[DHCPRelaySpec]
 	WireGuards     []Named[WireGuardSpec]
 	WireGuardPeers []Named[WireGuardPeerSpec]
+	// OSPF are the OSPF documents, one per VRF at most.
+	OSPF []Named[OSPFSpec]
 	// Links are the interface names the Network documents' [Match] sections name and the
 	// WireGuards' links, sorted.
 	Links []string
@@ -142,6 +144,9 @@ func Build(in Input) (Model, error) {
 		return m, err
 	}
 	if m.WireGuardPeers, err = decodeKind[WireGuardPeerSpec](in, "WireGuardPeer"); err != nil {
+		return m, err
+	}
+	if m.OSPF, err = decodeKind[OSPFSpec](in, "OSPF"); err != nil {
 		return m, err
 	}
 	if m.networkDocs, err = networkDocs(in); err != nil {

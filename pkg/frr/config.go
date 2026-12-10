@@ -130,6 +130,37 @@ var (
 		// bgpd turns router advertisements on for an unnumbered neighbour's link.
 		r(`ipv6 nd ra-interval \d+`).ignored(),
 		r(`no ipv6 nd suppress-ra`).ignored(),
+		// ospfd and ospf6d refuse a new area, and ospfd a new MD5 key of a key ID, until the old
+		// one is gone, so neither is a slot.
+		r(`ip ospf area \S+`),
+		r(`ip ospf cost \d+`).slotted("ip ospf cost"),
+		r(`ip ospf network point-to-point`),
+		r(`ip ospf passive`),
+		r(`ip ospf bfd`),
+		r(`ip ospf bfd profile \S+`).slotted("ip ospf bfd profile"),
+		r(`ip ospf authentication message-digest`),
+		r(`ip ospf message-digest-key \d+ md5 \S+`),
+		r(`ipv6 ospf6 area \S+`),
+		r(`ipv6 ospf6 cost \d+`).slotted("ipv6 ospf6 cost"),
+		r(`ipv6 ospf6 network point-to-point`),
+		r(`ipv6 ospf6 passive`),
+		r(`ipv6 ospf6 bfd`),
+		r(`ipv6 ospf6 bfd profile \S+`).slotted("ipv6 ospf6 bfd profile"),
+		r(`ipv6 ospf6 authentication key-id \d+ hash-algo \S+ key \S+`).slotted("ipv6 ospf6 authentication"),
+	}}
+	// ospfd and ospf6d take a new router ID only once their instance restarts; the OSPF kind keeps
+	// it.
+	ospfRouter = &kind{name: "router ospf", exit: "exit", rules: []rule{
+		r(`ospf router-id \S+`).slotted("ospf router-id"),
+		r(`maximum-paths \d+`).slotted("maximum-paths").hiding("maximum-paths " + multipath),
+		r(`redistribute (?P<t>\S+)(?:(?P<rm> route-map) \S+)?`).slotted("redistribute ${t}${rm}"),
+		r(`default-information originate( always)?`).slotted("default-information originate"),
+	}}
+	ospf6Router = &kind{name: "router ospf6", exit: "exit", rules: []rule{
+		r(`ospf6 router-id \S+`).slotted("ospf6 router-id"),
+		r(`maximum-paths \d+`).slotted("maximum-paths").hiding("maximum-paths " + multipath),
+		r(`redistribute (?P<t>\S+)(?:(?P<rm> route-map) \S+)?`).slotted("redistribute ${t}${rm}"),
+		r(`default-information originate( always)?`).slotted("default-information originate"),
 	}}
 	bfdProfile = &kind{name: "profile", exit: "exit", rules: []rule{
 		r(`receive-interval \d+`).slotted("receive-interval").hiding("receive-interval 300"),
@@ -144,6 +175,8 @@ var (
 	root = &kind{name: "the top level", rules: []rule{
 		// The AS number is no slot: FRR cannot change an instance's, so a new one replaces it.
 		r(`router bgp \d+( vrf \S+)?`).opening(bgp),
+		r(`router ospf( vrf \S+)?`).opening(ospfRouter),
+		r(`router ospf6( vrf \S+)?`).opening(ospf6Router),
 		r(`route-map (?P<m>\S+) (permit|deny) (?P<s>\d+)`).slotted("route-map $m $s").opening(routeMap),
 		// FRR may name the VRF of a link in another VRF than the default one.
 		r(`interface (?P<i>\S+)( vrf \S+)?`).slotted("interface $i").opening(iface),

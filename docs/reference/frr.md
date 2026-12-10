@@ -46,6 +46,13 @@ write it, inside the `router bgp` block with one leading space:
  neighbor peer-upstream password @secret_upstream-bgp.password@
 ```
 
+It fills the key lines of an OSPF interface the same way, with keys of 16 characters at most:
+
+```text
+ ip ospf message-digest-key 1 md5 @secret_ospf.core@
+ ipv6 ospf6 authentication key-id 1 hash-algo hmac-sha-256 key @secret_ospf.core@
+```
+
 ## Options
 
 | Option | Default | Description |
@@ -53,6 +60,7 @@ write it, inside the `router bgp` block with one leading space:
 | `chalkos.router.frr.enable` | `false` | Whether the image runs FRR. |
 | `chalkos.router.frr.rendered` | none | Path of the rendered `frr.conf`, an output's file. |
 | `chalkos.router.frr.fallback` | none | `frr.conf` of a node without a rendered one, as in maintenance mode. |
+| `chalkos.router.frr.ospf` | `false` | Whether FRR runs ospfd and ospf6d besides, for OSPFv2 and OSPFv3. |
 | `chalkos.router.frr.marker` | `null` | Path of a file, an output's, without which FRR's units do not start, so a node whose config holds no BGP runs no FRR. `null` starts FRR on every node with config. |
 | `chalkos.router.frr.shutdownMarker` | `null` | Path of a file in `/run` while which exists the fill adds `bgp graceful-shutdown` to each BGP instance (RFC 8326). A hook writes it before a reboot, which clears it. |
 | `chalkos.router.frr.package` | read-only | The FRR the module runs. |
@@ -65,9 +73,9 @@ These packages of `github.com/chalkos-dev/chalkos-router` are public:
 | Package | What it holds |
 | --- | --- |
 | `pkg/frr` | FRR's config, its diff and the reload |
-| `pkg/frr/credentials` | the password fill |
-| `pkg/frr/status` | the sessions FRR runs, as the hooks and the status read them |
+| `pkg/frr/credentials` | the fill of the passwords and OSPF keys |
+| `pkg/frr/status` | the sessions FRR runs and the routes of BGP and OSPF, as the hooks and the status read them |
 | `pkg/frr/render` | what every `frr.conf` renderer shares: its head, peer groups, password placeholders, BFD profiles and the check of AS path expressions |
 
 `nix build .#vmChecks.frr` runs FRR's units in a VM: fills, reloads between configs in one pass,
-and daemons that restart after a crash with their config.
+and daemons that restart after a crash with their config, and forms OSPF adjacencies with keys.
