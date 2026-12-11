@@ -1,7 +1,8 @@
 // Package services names the files, systemd units and runtime directories of the router's services
-// that run once per VRF: Kea's DHCPv4 and DHCPv6 servers, Unbound and dnsmasq's DHCP relay. The
-// renderer writes the configs by these names, the modules in modules/router run the units by
-// them, and chalkos-router reads them back.
+// that run once per VRF: Kea's DHCPv4 and DHCPv6 servers, Unbound and dnsmasq's DHCP relay, and the
+// gates that run an instance on a virtual router's master alone. The renderer writes the configs by
+// these names, the modules in modules/router run the units by them, and chalkos-router reads them
+// back.
 package services
 
 import (
@@ -89,6 +90,17 @@ func (s Service) IndexRecord(vrf string) string {
 		return ""
 	}
 	return s.RuntimeDir(vrf) + "/" + s.stem(vrf) + ".ifindex"
+}
+
+// GateExt ends the name of an instance's gate, <Name><GateExt> for the default VRF's and
+// <Name>-<vrf><GateExt> for a VRF's: a file beside its config that names the devices of a virtual
+// router, one per line. The instance runs only while one of them is up, as on the virtual router's
+// master.
+const GateExt = ".vrrp"
+
+// Gate is the gate file of the instance of vrf.
+func (s Service) Gate(vrf string) string {
+	return s.stem(vrf) + GateExt
 }
 
 // KeaInstance is the stem of a Kea server's control socket and lease file: dhcp4 or dhcp6, with

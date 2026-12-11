@@ -611,3 +611,80 @@ func TestServicesRelay(t *testing.T) {
 		}
 	})
 }
+
+// protoDown sets the proto_down of a virtual router's device in the host's sysfs, which networkd
+// has brought up.
+func protoDown(t *testing.T, f *fakeSystemd, dev string, down bool) {
+	t.Helper()
+	value := "0\n"
+	if down {
+		value = "1\n"
+	}
+	touch(t, filepath.Join(f.r.NetDir, dev, "proto_down"), value)
+	touch(t, filepath.Join(f.r.NetDir, dev, "flags"), "0x1003\n")
+}
+
+// TestServicesGate runs an instance whose gate names a virtual router's devices only while one of
+// them is up, as on the master, and stops it while vrrpd holds them down; an instance without a
+// gate runs either way.
+func TestServicesGate(t *testing.T) {
+	testwait.Bubble(t, func(t *testing.T) {
+		f, _ := newFakeSystemd(t)
+		for _, d := range []string{"lan0", "guest", "vlan20"} {
+			f.device(t, d)
+		}
+		writeKea4(t, f, "default", "lan0")
+		writeKea4(t, f, "guest", "vlan20")
+		touch(t, filepath.Join(f.kea.Dir, Kea4.Gate("default")), "vrrp4-1\nvrrp6-1\n")
+		protoDown(t, f, "vrrp4-1", true)
+		protoDown(t, f, "vrrp6-1", true)
+		if err := f.runService(f.kea, false); err != nil {
+			t.Fatal(err)
+		}
+		f.notCalled(t, "start --no-block "+Kea4.Unit("default"))
+		f.called(t, "start --no-block "+Kea4.Unit("guest"))
+
+		// A device that networkd created but has not brought up opens no gate, whatever its
+		// proto_down.
+		protoDown(t, f, "vrrp6-1", false)
+		touch(t, filepath.Join(f.r.NetDir, "vrrp6-1", "flags"), "0x1002\n")
+		if err := f.runService(f.kea, false); err != nil {
+			t.Fatal(err)
+		}
+		f.notCalled(t, "start --no-block "+Kea4.Unit("default"))
+
+		protoDown(t, f, "vrrp6-1", false)
+		if err := f.runService(f.kea, false); err != nil {
+			t.Fatal(err)
+		}
+		f.called(t, "start --no-block "+Kea4.Unit("default"))
+		f.running(t, Kea4.Unit("default"))
+
+		protoDown(t, f, "vrrp6-1", true)
+		if err := f.runService(f.kea, false); err != nil {
+			t.Fatal(err)
+		}
+		f.called(t, "stop "+Kea4.Unit("default"))
+		f.running(t, Kea4.Unit("guest"))
+	})
+}
+
+// A gate that closes while the run waits for the instance's devices starts nothing.
+func TestServicesGateClosesWhileWaiting(t *testing.T) {
+	testwait.Bubble(t, func(t *testing.T) {
+		f, _ := newFakeSystemd(t)
+		f.device(t, "late")
+		writeKea4(t, f, "late", "vlan30")
+		touch(t, filepath.Join(f.kea.Dir, Kea4.Gate("late")), "vrrp4-3\n")
+		protoDown(t, f, "vrrp4-3", false)
+		go func() {
+			time.Sleep(50 * time.Millisecond)
+			protoDown(t, f, "vrrp4-3", true)
+		}()
+		f.appear(t, "vlan30")
+		if err := f.runService(f.kea, false); err != nil {
+			t.Fatal(err)
+		}
+		f.notCalled(t, "start --no-block "+Kea4.Unit("late"))
+	})
+}

@@ -1,6 +1,6 @@
 ---
 title: "Share a gateway with VRRP"
-description: "Share a LAN's gateway addresses between two routers with VRRPv3, with priorities and preemption, in the default VRF or a VRF, and check which router holds them"
+description: "Share a LAN's gateway addresses between two routers with VRRPv3, with priorities and preemption, in the default VRF or a VRF, serve DHCP from the master alone, and check which router holds them"
 ---
 
 # Share a gateway with VRRP
@@ -57,8 +57,8 @@ r2's document is the same without `priority`, which is 100 by default.
   gives them to a link, and no `WireGuard` has them.
 
 For each family of its addresses, the router creates a device `vrrp4-<vrid>` or `vrrp6-<vrid>` on
-the link: a macvlan of the family's virtual MAC address that holds the addresses. vrrpd keeps the
-master's devices up and holds a backup's down. Besides:
+the link: a macvlan of the family's virtual MAC address that holds the addresses. A device starts
+held down; vrrpd lets a master's up and keeps a backup's down. Besides:
 
 - the link's `Network` names the devices as `MACVLAN=`;
 - the firewall accepts VRRP, IP protocol 112, on the link, and takes the devices into the link's
@@ -83,6 +83,33 @@ as their gateway follow at once.
 The link's own router advertisements, of its `Network`'s `IPv6SendRA=`, make each router a gateway
 of the hosts besides the virtual router. Leave them out, or send them with `RouterLifetimeSec=0` in
 `[IPv6SendRA]`, so the hosts route through the virtual router alone.
+
+## Serve DHCP from the master alone
+
+Two routers that serve a LAN's subnets would both answer each client. `dhcp` runs the DHCP
+servers of the link's VRF on the virtual router's master alone:
+
+```yaml
+apiVersion: router.chalkos.dev/v1alpha1
+kind: VRRP
+metadata: {name: lan}
+spec:
+  interface: lan0
+  vrid: 1
+  priority: 200
+  dhcp: true
+  addresses: ["192.0.2.1/24", "2001:db8:1::1/64"]
+```
+
+Both routers serve the link's subnet with a `DHCPSubnet` of their own. A router runs the VRF's
+DHCPv4 servers only while it is the virtual router's IPv4 master, and its DHCPv6 servers only
+while it is its IPv6 master, as the families elect their masters apart: the backup stops them, and
+the master that takes over starts them. One virtual router of a VRF at most has
+`dhcp`, and it covers each of the VRF's servers, also those of its other links.
+
+Each router keeps the leases it gave. The master that takes over knows none of the other's, so
+it may offer an address that a client of the other router still holds: give each router's
+`DHCPSubnet` a pool of its own.
 
 ## Deliver and check
 
@@ -139,14 +166,15 @@ The renderers check the link and the addresses:
 | `VRRP/lan: spec.addresses: Network 30-lan0 gives lan0, the link of VRRP lan, no IPv4 address, which vrrpd sends the virtual router's IPv4 advertisements from; give the link an IPv4 address of its own, or DHCP: ipv4` | Give the link an IPv4 address in its `Network`, or take one by DHCP. |
 | `VRRP/lan: spec.addresses[0]: Network 30-lan0 gives a link the address 192.0.2.2, which the virtual router holds; drop it from the Network` | Give the virtual router an address of no link. |
 | `VRRP/guest: spec.addresses[0]: VRRP lan holds 192.0.2.1 already; give each virtual address to one virtual router` | Drop the address from one of them. |
+| `VRRP/guest: spec.dhcp: VRRP lan runs the DHCP servers of VRF default on its master already; give dhcp to one virtual router of a VRF` | Give `dhcp` to one virtual router of the VRF. |
 | `Network/00-all: metadata.name: Network 00-all matches the device vrrp4-1 of a virtual router before 00-vrrp4-1; rename it to sort after 00-vrrp4-1` | Rename the `Network`, or narrow its `Name=`. |
 
 ## What VRRP does not do here
 
 - No connection state between the routers: a failover ends the connections the firewall tracked
   and those translated to the old master's own address.
-- The router's other services, such as its DHCP servers and resolvers, run on both routers,
-  whichever holds the addresses.
+- The router's resolvers and DHCP relays run on both routers, whichever holds the addresses, and
+  so do its DHCP servers but where a virtual router has `dhcp`.
 - No tracking: FRR's vrrpd watches neither the router's uplinks nor its BGP or OSPF sessions. A
   master that loses its uplink or its sessions keeps the virtual addresses, and the LAN's traffic
   to the outside is lost until the router fails or loses its LAN link, or an operator lowers its

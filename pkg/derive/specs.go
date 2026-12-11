@@ -316,6 +316,7 @@ type VRRPSpec struct {
 	VRID                    int            `json:"vrid"`
 	Priority                int            `json:"priority"`
 	Preempt                 bool           `json:"preempt"`
+	DHCP                    bool           `json:"dhcp"`
 	AdvertisementIntervalMs int            `json:"advertisementIntervalMs"`
 	Addresses               []netip.Prefix `json:"addresses"`
 }
