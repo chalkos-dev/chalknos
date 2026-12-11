@@ -73,6 +73,15 @@ func TestGracefulShutdownOSPF(t *testing.T) {
 	if got, want := gracefulShutdown("interface eth1\n\tipv6  ospf6 area 0.0.0.0\n  ipv6 ospf6 cost 10\nexit\n"), "interface eth1\n\tipv6  ospf6 area 0.0.0.0\n ipv6 ospf6 cost 65535\nexit\n"; got != want {
 		t.Errorf("gracefulShutdown of other indentation = %q, want %q", got, want)
 	}
+	// A fallback whose last line lacks its newline.
+	for text, want := range map[string]string{
+		"router ospf": "router ospf\n max-metric router-lsa administrative\n",
+		"interface eth1\n ipv6 ospf6 area 0.0.0.0": "interface eth1\n ipv6 ospf6 area 0.0.0.0\n ipv6 ospf6 cost 65535\n",
+	} {
+		if got := gracefulShutdown(text); got != want {
+			t.Errorf("gracefulShutdown(%q) = %q, want %q", text, got, want)
+		}
+	}
 }
 
 // Each subcommand takes its arguments, and anything else is a usage error.

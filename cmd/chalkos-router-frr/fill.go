@@ -55,14 +55,20 @@ func gracefulShutdown(text string) string {
 			continue
 		}
 		b.WriteString(line)
+		var hold string
 		switch {
 		case strings.HasPrefix(cmd, "router bgp "):
-			b.WriteString(" bgp graceful-shutdown\n")
+			hold = " bgp graceful-shutdown\n"
 		case cmd == "router ospf" || strings.HasPrefix(cmd, "router ospf vrf "):
-			b.WriteString(" max-metric router-lsa administrative\n")
+			hold = " max-metric router-lsa administrative\n"
 		case strings.HasPrefix(cmd, "ipv6 ospf6 area "):
-			b.WriteString(ospf6MaxCost)
+			hold = ospf6MaxCost
 		}
+		// A fallback's last line may lack its newline, which has to end its command first.
+		if hold != "" && !strings.HasSuffix(line, "\n") {
+			b.WriteString("\n")
+		}
+		b.WriteString(hold)
 	}
 	return b.String()
 }
