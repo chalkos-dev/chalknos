@@ -1,5 +1,5 @@
 == run refused
-plan refused: no other router carries the routes while gw reboots; pass --allow-disruption to go ahead
+plan refused: no other router carries the routes while gw reboots
 == run allowed
 wave 1: gw
 gw: beforeReboot gate peer-carries: disruptive, allowed: "no other router carries the routes while gw reboots"
