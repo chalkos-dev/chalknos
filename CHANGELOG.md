@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.12.0](https://github.com/chalkos-dev/chalkos-router/compare/v0.11.1...v0.12.0) (2026-12-11)
+
+
+### Features
+
+* OSPF ([#75](https://github.com/chalkos-dev/chalkos-router/issues/75)) ([e256920](https://github.com/chalkos-dev/chalkos-router/commit/e25692049f1d01f9bd65341ae56644623838d841)), closes [#45](https://github.com/chalkos-dev/chalkos-router/issues/45)
+* OSPF in the status, diagnostics and upgrades ([#76](https://github.com/chalkos-dev/chalkos-router/issues/76)) ([cf92ae8](https://github.com/chalkos-dev/chalkos-router/commit/cf92ae80f7db7c4ed929b61a424f141b1a23eb37))
+
+
+### Dependencies
+
+* update chalkos to v0.32.1 ([#80](https://github.com/chalkos-dev/chalkos-router/issues/80)) ([6cdc0e5](https://github.com/chalkos-dev/chalkos-router/commit/6cdc0e59a7bed487e50c98fb689a201a6b881137))
+* update chalkos to v0.33.0 ([#85](https://github.com/chalkos-dev/chalkos-router/issues/85)) ([9b23d83](https://github.com/chalkos-dev/chalkos-router/commit/9b23d838f3ef960266428d9c23fe4ed7a05d3615))
+
 ## [0.11.1](https://github.com/chalkos-dev/chalkos-router/compare/v0.11.0...v0.11.1) (2026-12-10)
 
 
