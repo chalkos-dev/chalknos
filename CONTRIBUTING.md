@@ -73,10 +73,8 @@ runs every VM check of `nix/checks` and `vm:<check>` one, such as `vm:dataplane`
 
 Every pull request that is not a draft also runs `nix run .#govulncheck`, which checks the Go code
 against the Go vulnerability database and fails when the code calls a function with a known
-vulnerability. Run it the same way before you push a dependency change. On the release pull
-request, the job `release-pr` checks that the pull request holds one commit, release-please's, on
-the tip of `main`. Do not press Update branch on it: release-please rebuilds it after each push to
-`main`.
+vulnerability. Run it the same way before you push a dependency change. The release pull request
+also runs `release-pr`, as [Releases](#releases) describes.
 
 A push to `main` runs `nix flake check` and govulncheck, and the nightly run does the same each
 night, since the vulnerability database changes without a push. A failure opens the issue labelled
@@ -84,6 +82,27 @@ night, since the vulnerability database changes without a push. A failure opens 
 with vulnix and opens an issue labelled `security` for a CVE with a CVSS v3 score of 7 or more.
 Matches that do not apply go in `.github/vulnix-whitelist.toml` with their reason, or in chalkos's
 whitelist when the package comes from chalkos.
+
+## Releases
+
+release-please cuts the releases from the Conventional Commits on `main`. On each push to `main`,
+the `release` workflow opens or updates a draft release pull request with the next version and its
+changelog. Once that pull request merges, release-please tags the release, `vX.Y.Z`, and the same
+workflow publishes it.
+
+To release:
+
+1. Wait until `main` has settled: nothing more is about to merge, and the `release` workflow's run
+   for `main`'s latest commit has completed and rebuilt the release pull request.
+2. Tick the box "main has settled" at the end of the pull request's description, and mark the pull
+   request ready for review.
+3. Merge it once `result` passes.
+
+The CI job `release-pr` fails unless the box is ticked, the pull request holds one commit,
+release-please's, on `main`'s latest commit, and the `release` workflow's run for that commit has
+completed. Each push to `main` rebuilds the pull request and clears the box, so tick it again once
+that run has completed. Do not press Update branch: its merge commit holds none of the release's
+changes, and `release-pr` refuses it.
 
 ## Dependencies
 
@@ -119,7 +138,9 @@ To move chalkos on a branch of your own, run the script in the repository's root
 
 Renovate, the Mend app, updates every other dependency each Monday, as chalkos's
 [Dependencies](https://chalkos.dev/contribute/dependencies/) page describes. It leaves chalkos
-alone, so no second pull request competes with the workflow's.
+alone, so no second pull request competes with the workflow's. Branch protection does not require
+branches to be up to date with `main`, so Renovate rebases its branches only when they conflict with
+`main`.
 
 ## Licence
 
