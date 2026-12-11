@@ -111,6 +111,7 @@ func newFirewall(d derive.Model, port int, closed bool) (*firewall, error) {
 	}
 	f.openings = append(f.openings, adjacencies...)
 	f.openings = append(f.openings, vrrpOpenings(vrrp)...)
+	f.openings = append(f.openings, conntrackSyncOpenings(d.ConntrackSyncs)...)
 	dns, err := resolverOpenings(d.Resolvers)
 	if err != nil {
 		return nil, err
@@ -1000,6 +1001,23 @@ func vrrpOpenings(routers []derive.VRRPRouter) []opening {
 			o.family = r.Devices[0].Family
 		}
 		out = append(out, o)
+	}
+	return out
+}
+
+// conntrackSyncOpenings are conntrackd's UDP port on the ConntrackSync's link, from the other
+// router.
+func conntrackSyncOpenings(syncs []derive.Named[derive.ConntrackSyncSpec]) []opening {
+	out := make([]opening, 0, len(syncs))
+	for _, s := range syncs {
+		p := s.Spec.Peer
+		out = append(out, opening{
+			comment:    "ConntrackSync " + s.Name,
+			protocol:   "udp",
+			ports:      []derive.PortRange{conntrackdPort},
+			interfaces: []string{s.Spec.Interface},
+			sources:    []netip.Prefix{netip.PrefixFrom(p, p.BitLen())},
+		})
 	}
 	return out
 }

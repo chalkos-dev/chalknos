@@ -1,0 +1,82 @@
+# The synchronisation of the router's connection tracking on images whose
+# chalkos.router.conntrackSync.enable is true, the default: conntrackd synchronises the router's
+# connections with another router's over the link of the ConntrackSync document, from the config
+# the output conntrackd renders, which a change restarts it on. A node without a ConntrackSync has
+# no config, and conntrackd does not run. The firewall accepts conntrackd's port on the link from
+# the other router.
+{
+  chalkos-router,
+  chalkosLib,
+  config,
+  lib,
+  pkgs,
+  refusalTests,
+  routerTypes,
+  ...
+}:
+let
+  cfg = config.chalkos.router.conntrackSync;
+  kinds = import ./kinds.nix { inherit chalkosLib lib routerTypes; };
+  dir = config.chalkos.outputs.conntrackd.dir;
+in
+{
+  options.chalkos.router.conntrackSync.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = "Whether the image carries conntrackd, which synchronises the router's connection tracking with another router's, and accepts the kinds ${lib.concatStringsSep ", " (lib.attrNames kinds)}.";
+  };
+
+  config = lib.mkIf cfg.enable {
+    chalkos.kinds = kinds;
+
+    chalkos.outputs.conntrackd = {
+      # The VRFs and the Networks give the link its VRF and its address.
+      inputs = lib.attrNames kinds ++ [
+        "VRF"
+        "Network"
+      ];
+      render = "${lib.getExe chalkos-router} render conntrackd";
+    };
+    # The firewall opens conntrackd's port.
+    chalkos.outputs.router-nftables.inputs = lib.attrNames kinds;
+    # conntrackd reads its config when it starts. The port is open before it sends.
+    chalkos.effects.conntrackd = {
+      outputs = [ "conntrackd" ];
+      restart = [ "conntrackd.service" ];
+      after = [ "router-nftables" ];
+    };
+
+    # conntrackd follows the kernel's connections and writes the other router's through ctnetlink.
+    boot.kernelModules = [ "nf_conntrack_netlink" ];
+    systemd.services.conntrackd = {
+      description = "Synchronise the router's connection tracking with another router's";
+      after = [
+        "systemd-networkd.service"
+        "router-firewall.service"
+      ];
+      wantedBy = [ "multi-user.target" ];
+      unitConfig.ConditionPathExists = "${dir}/conntrackd.conf";
+      serviceConfig = chalkosLib.sandbox.hardened // {
+        Type = "notify";
+        ExecStart = "${pkgs.conntrack-tools}/bin/conntrackd -C ${dir}/conntrackd.conf";
+        Restart = "always";
+        RestartSec = 5;
+        RuntimeDirectory = "conntrackd";
+        # ctnetlink takes the connections, and the sync socket binds to the link.
+        CapabilityBoundingSet = [
+          "CAP_NET_ADMIN"
+          "CAP_NET_RAW"
+        ];
+        RestrictAddressFamilies = [
+          "AF_UNIX"
+          "AF_NETLINK"
+          "AF_INET"
+          "AF_INET6"
+        ];
+      };
+    };
+
+    # The kind's rules, and a case of its schema or rules per document of tests/refusals.json.
+    chalkos.tests = refusalTests "conntrack-sync" ./tests/refusals.json;
+  };
+}

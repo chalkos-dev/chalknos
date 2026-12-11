@@ -9,6 +9,8 @@
 #   - NAT64: an IPv6-only client reaches an IPv4 server at 64:ff9b::/96, masqueraded;
 #   - VRRP: a virtual router's address as a client's gateway, through the device of its virtual MAC
 #     address, in the default VRF and in a VRF, behind the strict reverse-path filter;
+#   - conntrackd: the rendered config synchronises a forwarded connection with a peer's conntrackd
+#     in a namespace, which writes it into the namespace's connection table;
 #   - WireGuard: networkd creates wg0 with its key from its credential, the firewall accepts the
 #     tunnel's port, and a site in a namespace, with a WireGuard link of its own, reaches the WAN
 #     through the tunnel;
@@ -32,6 +34,28 @@ let
     ];
   };
   outputs = "${tested.config.system.build.chalkosTestResults}/dataplane/outputs";
+  # The peer's conntrackd in the namespace peer, the other end of the router's sync0.
+  peerConntrackd = pkgs.writeText "peer-conntrackd.conf" ''
+    Sync {
+      Mode FTFW {
+        DisableExternalCache yes
+      }
+      UDP {
+        IPv4_address 100.65.0.2
+        IPv4_Destination_Address 100.65.0.1
+        Port 3780
+        Interface eth0
+        Checksum yes
+      }
+    }
+    General {
+      Systemd no
+      LockFile /run/peer-conntrackd/lock
+      UNIX {
+        Path /run/peer-conntrackd/ctl
+      }
+    }
+  '';
   chalkos-router = lib.getExe (pkgs.callPackage ../../packages/chalkos-router.nix { });
   status = tested.config.chalkos.hooks.status;
   joolDir = tested.config.chalkos.outputs.jool.dir;
@@ -107,6 +131,7 @@ pkgs.testers.runNixOSTest {
       boot.kernelModules = [
         "jool"
         "vrf"
+        "nf_conntrack_netlink"
       ];
       boot.kernel.sysctl = {
         "net.ipv4.ip_forward" = 1;
@@ -134,6 +159,7 @@ pkgs.testers.runNixOSTest {
         pkgs.procps
         pkgs.jq
         pkgs.wireguard-tools
+        pkgs.conntrack-tools
       ];
     };
   testScript = ''
@@ -175,6 +201,12 @@ pkgs.testers.runNixOSTest {
         "ip -n site route add 203.0.113.0/24 dev wg0",
     )
     machine.succeed("ip link add lldp0 type veth peer name lldp1")
+    machine.succeed(
+        "ip netns add peer",
+        "ip link add sync0 type veth peer name eth0 netns peer",
+        "ip -n peer addr add 100.65.0.2/30 dev eth0",
+        "ip -n peer link set eth0 up",
+    )
 
     with subtest("the rendered units, ruleset and NAT64"):
         machine.succeed(
@@ -234,6 +266,20 @@ pkgs.testers.runNixOSTest {
         shown = machine.succeed("wg show wg0")
         assert "AOqWqVnIeuvEUWmQjwDYLah+JFbfPm6eFtQIoPJgp34=" in shown and "latest handshake" in shown, shown
         assert "kEzHb6sA8uRnl7Ilq3kqYD" not in shown, shown
+
+    # conntrackd runs the rendered config, and the peer's conntrackd, in a namespace of its own
+    # with a connection table of its own, which nftables' conntrack hook enables there, writes the
+    # router's forwarded connections into it.
+    with subtest("conntrackd synchronises the forwarded connections with the peer"):
+        machine.wait_until_succeeds("ip -br addr show sync0 | grep -q 100.65.0.1")
+        machine.succeed(
+            "ip netns exec peer nft 'add table inet t; add chain inet t c { type filter hook prerouting priority 0; }; add rule inet t c ct state new accept'",
+            "systemd-run --unit conntrackd -p RuntimeDirectory=conntrackd ${pkgs.conntrack-tools}/bin/conntrackd -C ${outputs}/conntrackd/conntrackd.conf",
+            "systemd-run --unit peer-conntrackd -p RuntimeDirectory=peer-conntrackd ip netns exec peer ${pkgs.conntrack-tools}/bin/conntrackd -C ${peerConntrackd}",
+        )
+        machine.wait_until_succeeds("test -S /run/conntrackd/ctl && test -S /run/peer-conntrackd/ctl", timeout=30)
+        assert connects("lan", "203.0.113.2:8080"), "the LAN does not reach the WAN"
+        machine.wait_until_succeeds("ip netns exec peer ${pkgs.conntrack-tools}/bin/conntrack -L -p tcp --orig-dst 203.0.113.2 --dport 8080 2>/dev/null | grep -q 'src=192.0.2.2'", timeout=30)
 
     with subtest("the status hook's NAT64 block"):
         # FRR runs on no VM here: the BGP block is unknown, the NAT64 block holds the session above.

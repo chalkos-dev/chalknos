@@ -21,6 +21,7 @@
 //	chalkos-router dhcp6 routes KEADIR
 //	chalkos-router diag dhcp-leases [--subnet=SUBNET] [--mac=MAC]
 //	chalkos-router render chrony-server
+//	chalkos-router render conntrackd
 //	chalkos-router check chrony-server CHRONYD DIR
 //	chalkos-router diag ntp-clients CHRONYC
 //
@@ -101,6 +102,7 @@ const usage = `usage:
   chalkos-router diag dhcp-leases [--subnet=SUBNET] [--mac=MAC]
   chalkos-router-dhcp6-pd HOOKPOINT
   chalkos-router render chrony-server
+  chalkos-router render conntrackd
   chalkos-router check chrony-server CHRONYD DIR
   chalkos-router diag ntp-clients CHRONYC`
 
@@ -131,6 +133,12 @@ var renderers = map[string]func(args []string, in derive.Input, out string) erro
 			return fmt.Errorf("%s", usage)
 		}
 		return render.Jool(in, out)
+	},
+	"conntrackd": func(args []string, in derive.Input, out string) error {
+		if len(args) != 0 {
+			return fmt.Errorf("%s", usage)
+		}
+		return render.Conntrackd(in, out)
 	},
 	"chrony-server": func(args []string, in derive.Input, out string) error {
 		if len(args) != 0 {

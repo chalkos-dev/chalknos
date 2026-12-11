@@ -1,6 +1,6 @@
 ---
 title: "Share a gateway with VRRP"
-description: "Share a LAN's gateway addresses between two routers with VRRPv3, with priorities and preemption, in the default VRF or a VRF, serve DHCP from the master alone, and check which router holds them"
+description: "Share a LAN's gateway addresses between two routers with VRRPv3, with priorities and preemption, in the default VRF or a VRF, serve DHCP from the master alone, keep the connections across a failover, and check which router holds them"
 ---
 
 # Share a gateway with VRRP
@@ -125,6 +125,32 @@ VRRP authenticates no router: a host on the link that advertises the virtual rou
 priority becomes its master, and both routers stop the VRF's DHCP servers, also those of its other
 links.
 
+## Keep connections across a failover
+
+A router that takes the addresses over knows none of the other's connections, so its firewall
+drops their packets as new ones from the wrong side. A `ConntrackSync` on each router synchronises
+their connection tracking over a link of their own:
+
+```yaml
+apiVersion: router.chalkos.dev/v1alpha1
+kind: ConntrackSync
+metadata: {name: sync}
+spec: {interface: sync0, peer: "2001:db8:ff::2"}
+```
+
+- `interface` is a link of the default VRF that carries the synchronisation alone, as conntrackd's
+  manual wants; its `Network` gives it an address in the network of `peer`, the other router's
+  address on the link.
+- conntrackd sends the other router each connection the router forwards and writes the other's
+  into its own table at once, so a connection finds its state on whichever router it comes to. It
+  leaves out the connections to and from the router's static addresses; those of an address from
+  DHCP or router advertisements go along.
+- The firewall accepts conntrackd's UDP port 3780 on the link from `peer` alone.
+
+A connection that a `masquerade` translated to the old master's own address still ends: give the
+uplink a virtual router too and translate to its virtual address with `snat`, which the other
+router holds after a failover.
+
 ## Deliver and check
 
 ```sh
@@ -182,11 +208,14 @@ The renderers check the link and the addresses:
 | `VRRP/guest: spec.addresses[0]: VRRP lan holds 192.0.2.1 already; give each virtual address to one virtual router` | Drop the address from one of them. |
 | `VRRP/guest: spec.dhcp: VRRP lan runs the DHCP servers of VRF default on its master already; give dhcp to one virtual router of a VRF` | Give `dhcp` to one virtual router of the VRF. |
 | `Network/00-all: metadata.name: Network 00-all matches the device vrrp4-1 of a virtual router before 00-vrrp4-1; rename it to sort after 00-vrrp4-1` | Rename the `Network`, or narrow its `Name=`. |
+| `ConntrackSync/sync: spec.interface: tenant0 is a link of VRF tenant, while conntrackd synchronises in the default VRF; give a link of the default VRF` | Synchronise over a link of the default VRF. |
+| `ConntrackSync/sync: spec.interface: conntrackd reads cafe as another word than a link's name; synchronise over a link whose name starts with a letter, holds letters, digits, '.', '-' and '_' alone, and is no word of conntrackd's config` | Synchronise over a link of another name. |
+| `ConntrackSync/sync: spec.peer: Network 80-sync0 gives sync0 no address in the network of 2001:db8:ff::2; give the link one` | Give the link an address in the peer's network. |
 
 ## What VRRP does not do here
 
-- No connection state between the routers: a failover ends the connections the firewall tracked
-  and those translated to the old master's own address.
+- Without a `ConntrackSync`, a failover ends the connections the firewall tracked; with one, those
+  translated to the old master's own address still end.
 - The router's resolvers and DHCP relays run on both routers, whichever holds the addresses, and
   so do its DHCP servers but where a virtual router has `dhcp`.
 - No tracking: FRR's vrrpd watches neither the router's uplinks nor its BGP or OSPF sessions. A

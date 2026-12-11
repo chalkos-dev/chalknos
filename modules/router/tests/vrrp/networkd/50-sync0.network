@@ -1,0 +1,6 @@
+[Match]
+Name=sync0
+
+[Network]
+Address=2001:db8:ff::1/64
+
