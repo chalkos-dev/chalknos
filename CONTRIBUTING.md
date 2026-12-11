@@ -71,6 +71,20 @@ request. It runs the checks that boot VMs when the pull request's labels name th
 every end-to-end check of `nix/e2e.nix` and `e2e:<check>` one, such as `e2e:router-pair`; `vm`
 runs every VM check of `nix/checks` and `vm:<check>` one, such as `vm:dataplane`.
 
+Every pull request that is not a draft also runs `nix run .#govulncheck`, which checks the Go code
+against the Go vulnerability database and fails when the code calls a function with a known
+vulnerability. Run it the same way before you push a dependency change. On the release pull
+request, the job `release-pr` checks that the pull request holds one commit, release-please's, on
+the tip of `main`. Do not press Update branch on it: release-please rebuilds it after each push to
+`main`.
+
+A push to `main` runs `nix flake check` and govulncheck, and the nightly run does the same each
+night, since the vulnerability database changes without a push. A failure opens the issue labelled
+`ci-failure`, or comments on the open one. The nightly run also scans the release images' packages
+with vulnix and opens an issue labelled `security` for a CVE with a CVSS v3 score of 7 or more.
+Matches that do not apply go in `.github/vulnix-whitelist.toml` with their reason, or in chalkos's
+whitelist when the package comes from chalkos.
+
 ## Dependencies
 
 chalkos-router is pinned to a chalkos release: go.mod requires it and the flake input

@@ -78,6 +78,10 @@
         images = imageList;
       };
 
+      # nix run .#govulncheck: chalkos's govulncheck, with the Go release chalkos's go.mod names,
+      # which go.mod here follows; it checks the Go code of the working directory.
+      apps.${system}.govulncheck = chalkos.apps.${system}.govulncheck;
+
       # nix flake check: the image's tests, the Go tests, the lint and the strict docs build.
       checks.${system} =
         chalkos.lib.testsOf images
