@@ -28,6 +28,7 @@ let
     "bgpd"
     "ospfd"
     "ospf6d"
+    "vrrpd"
   ];
   # The rendered config, which frr.service fills in.
   rendered = "/run/frr-test/frr.conf";
@@ -118,6 +119,7 @@ let
   testdata = ../../../pkg/frr/testdata;
   edge = testdata + "/edge.conf";
   ospf = testdata + "/ospf.conf";
+  vrrp = testdata + "/vrrp.conf";
   goldens = {
     router-none = testdata + "/none.conf";
     router-leaf = testdata + "/leaf.conf";
@@ -131,6 +133,13 @@ let
       sed -e 's/ 0\.0\.0\.1$/ 0.0.0.2/' -e 's/cost 10$/cost 20/' \
         -e '/authentication/d' -e '/message-digest-key/d' -e 's/ route-map rp-statics$//' \
         -e 's/^ default-information originate$/ default-information originate always/' ${ospf} >$out
+    '';
+    router-vrrp = vrrp;
+    # Another priority and interval, the IPv6 address gone and the guests' virtual router
+    # preempting.
+    router-vrrp-changed = pkgs.runCommand "vrrp-changed.conf" { } ''
+      sed -e 's/priority 200$/priority 150/' -e 's/advertisement-interval 500$/advertisement-interval 300/' \
+        -e '/ipv6/d' -e '/no vrrp 2 preempt/d' ${vrrp} >$out
     '';
     # A peer's new password and a route-map entry less.
     router-edge-changed = pkgs.runCommand "edge-changed.conf" { } ''
@@ -249,6 +258,30 @@ let
       "router-ospf"
       "router-none"
     ]
+    [
+      "router-none"
+      "router-vrrp"
+    ]
+    [
+      "router-vrrp"
+      "router-vrrp-changed"
+    ]
+    [
+      "router-vrrp-changed"
+      "router-vrrp"
+    ]
+    [
+      "router-vrrp"
+      "router-ospf"
+    ]
+    [
+      "router-ospf"
+      "router-vrrp"
+    ]
+    [
+      "router-vrrp"
+      "router-none"
+    ]
   ];
   # FRR's running config as lines that each name their contexts, sorted: FRR orders some
   # commands by when they were given. The hostname, which a plan sets and a start leaves as the
@@ -285,6 +318,7 @@ pkgs.testers.runNixOSTest {
           enable = true;
           inherit rendered;
           ospf = true;
+          vrrp = true;
           shutdownMarker = "/run/frr-test/shutdown";
           fallback = goldens.router-none;
         };

@@ -46,11 +46,12 @@ var trackedCommunity = derive.Community{Value: "4200000000:0:1", Large: true}
 
 // FRR writes frr.conf to out: a BGP instance per BGP document, a peer group per BGPPeer, the
 // PrefixList, CommunityList and RoutingPolicy documents as prefix-lists, community-lists and
-// route-maps, a BFD profile of each instance's timers, and the OSPF documents' interfaces and
-// instances. A family with defaultOriginateWhen sends its default route while the instance holds a
-// route of the list. A password or key is a placeholder, @secret_<secret>.<key>@, that frr.service
-// fills in from its credentials. Without a BGP document the node runs no BGP, and without an OSPF
-// document no OSPF.
+// route-maps, a BFD profile of each instance's timers, the OSPF documents' interfaces and
+// instances, and the VRRP documents' virtual routers on their links. A family with
+// defaultOriginateWhen sends its default route while the instance holds a route of the list. A
+// password or key is a placeholder, @secret_<secret>.<key>@, that frr.service fills in from its
+// credentials. Without a BGP document the node runs no BGP, without an OSPF document no OSPF, and
+// without a VRRP document no VRRP.
 func FRR(in derive.Input, out string) error {
 	m, err := derive.Build(in)
 	if err != nil {
@@ -69,7 +70,7 @@ func frrConfig(m derive.Model, node string) (string, error) {
 	switch {
 	case len(m.BGP) == 0 && len(m.Peers) > 0:
 		return "", render.InternalErrorf("the config holds BGPPeer documents but no BGP document")
-	case len(m.BGP) == 0 && len(m.OSPF) == 0:
+	case len(m.BGP) == 0 && len(m.OSPF) == 0 && len(m.VRRP) == 0:
 		b.WriteString("end\n")
 		return b.String(), nil
 	}
@@ -78,6 +79,10 @@ func frrConfig(m derive.Model, node string) (string, error) {
 		return "", err
 	}
 	ospf, err := newOSPF(m, c)
+	if err != nil {
+		return "", err
+	}
+	vrrp, err := m.VRRPRouters()
 	if err != nil {
 		return "", err
 	}
@@ -90,6 +95,7 @@ func frrConfig(m derive.Model, node string) (string, error) {
 	for _, in := range ospf {
 		in.write(&b)
 	}
+	writeVRRP(&b, vrrp)
 	names, timers := c.bfd()
 	ospfNames, ospfTimers := ospfBFD(ospf)
 	frrrender.BFDProfiles(&b, append(names, ospfNames...), append(timers, ospfTimers...))

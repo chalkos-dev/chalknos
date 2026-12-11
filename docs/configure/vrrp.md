@@ -1,0 +1,138 @@
+---
+title: "Share a gateway with VRRP"
+description: "Share a LAN's gateway addresses between two routers with VRRPv3, with priorities and preemption, in the default VRF or a VRF, and check which router holds them"
+---
+
+# Share a gateway with VRRP
+
+This page shows how two routers share the gateway addresses of a LAN with VRRPv3: the router of
+the highest priority holds them, and another takes them over within a few seconds once it fails or
+reboots. The hosts keep one gateway address and one MAC address. A router without a `VRRP`
+document runs no virtual router.
+
+## Before you begin
+
+You need two routers set up as [Set up a router](set-up.md) describes, on the same LAN, and an
+operator client file. FRR runs VRRP, so the image must carry FRR, as router images do unless their
+modules set `chalkos.router.bgp.enable` to `false`. An image without FRR does not accept the kind:
+`chalkctl validate` reports that it `does not accept kind "VRRP"`.
+
+Each router's LAN link needs a `Network` document that names it alone, by its name, and gives it
+an address of its own in each family the virtual router holds: VRRP sends its IPv4 advertisements
+from the link's first IPv4 address.
+
+## Share the LAN's gateway
+
+Both routers get a `VRRP` document of the same `vrid` and addresses. This one, on r1, wins the
+election with the higher priority:
+
+```yaml
+apiVersion: router.chalkos.dev/v1alpha1
+kind: VRRP
+metadata: {name: lan}
+spec:
+  interface: lan0
+  vrid: 1
+  priority: 200
+  addresses: ["192.0.2.1/24", "2001:db8:1::1/64"]
+```
+
+r2's document is the same without `priority`, which is 100 by default.
+
+- `interface` is the link by its name, in the default VRF or a VRF: the virtual router takes the
+  link's VRF.
+- `vrid`, from 1 to 255, names the virtual router on the link and ends its virtual MAC addresses,
+  `00:00:5e:00:01:<vrid>` for IPv4 and `00:00:5e:00:02:<vrid>` for IPv6. A router gives each of its
+  virtual routers an ID of its own, whatever its link.
+- `priority`, from 1 to 254, decides the election; among equal priorities the router of the higher
+  address wins.
+- `preempt`, `true` by default, has a router take the addresses from a master of a lower priority;
+  `false` leaves them with the master until it fails.
+- `advertisementIntervalMs`, 1000 by default, a multiple of 10, is how often the master advertises
+  the virtual router. The others take over about three intervals after the last advertisement.
+- `addresses` are the virtual addresses with the prefix length of the link's network. No `Network`
+  gives them to a link.
+
+For each family of its addresses, the router creates a device `vrrp4-<vrid>` or `vrrp6-<vrid>` on
+the link: a macvlan of the family's virtual MAC address that holds the addresses. vrrpd keeps the
+master's devices up and holds a backup's down. Besides:
+
+- the link's `Network` names the devices as `MACVLAN=`;
+- the firewall accepts VRRP, IP protocol 112, on the link, and takes the devices into the link's
+  zone, as the hosts' packets to the virtual MAC address come in through them;
+- the strict reverse-path filter judges the devices' packets by the link's routes;
+- the link and the devices answer ARP for their own addresses alone, so the hosts learn the virtual
+  MAC address of the virtual addresses and the link's own of the link's, and a backup routes
+  through the link, not through its devices;
+- a `PolicyRoute` or `NATRule` that names the link stands for the devices too.
+
+The devices' names are the router's: a `Network` or `NetDev` that takes the name of a device or of
+its units, `00-vrrp4-<vrid>` and `00-vrrp6-<vrid>`, is refused.
+
+## Give IPv6 hosts the virtual router
+
+The master's IPv6 device sends router advertisements of its own, from a random link-local address,
+with the prefix of the virtual address, from which the hosts may configure an address too. Hosts
+that take their gateway from router advertisements follow the master; each router's device has a
+link-local address of its own, so a failover gives them a new one. Hosts with the virtual address
+as their gateway follow at once.
+
+The link's own router advertisements, of its `Network`'s `IPv6SendRA=`, make each router a gateway
+of the hosts besides the virtual router. Leave them out, or send them with `RouterLifetimeSec=0` in
+`[IPv6SendRA]`, so the hosts route through the virtual router alone.
+
+## Deliver and check
+
+```sh
+chalkctl validate
+chalkctl config apply r1
+chalkctl config apply r2
+```
+
+The diagnostic `links` lists the router's devices: the master's are `LOWER_UP`, a backup's
+`NO-CARRIER`, as vrrpd holds them down.
+
+```sh
+chalkctl node diag r1 links
+```
+
+## Move a virtual router to another link
+
+The rules refuse a delivery that moves a virtual router ID to another link, under any name of its
+`VRRP` document, as networkd moves no device to another link:
+
+```text
+chalkctl: r1: the config is refused: VRRP: the virtual router 1 stays on lan0, as networkd moves its devices to no other link; to move it, deliver the config without it and then with the new interface
+```
+
+Deliver the config without the virtual router, then with the new `interface`.
+
+## Fix a refused delivery
+
+The renderers check the link and the addresses:
+
+| Message | Fix |
+| --- | --- |
+| `VRRP/lan: spec.interface: no Network matches lan9, whose Network takes the virtual router's devices; give the link a Network` | Give the link a `Network` document. |
+| `VRRP/lan: spec.interface: tenant is the device of VRF tenant, which holds no virtual router; give a link of the VRF` | Name a link of the VRF. |
+| `Network/30-lan0: spec.match: Network 30-lan0 may match other links than lan0, the link of VRRP lan, and networkd would put the virtual router's devices on each; give lan0 a Network of its own` | Give the link a `Network` that names it alone. |
+| `VRRP/lan: spec.addresses[0]: Network 30-lan0 gives a link the address 192.0.2.2, which the virtual router holds; drop it from the Network` | Give the virtual router an address of no link. |
+| `VRRP/guest: spec.addresses[0]: VRRP lan holds 192.0.2.1 already; give each virtual address to one virtual router` | Drop the address from one of them. |
+| `Network/00-all: metadata.name: Network 00-all matches the device vrrp4-1 of a virtual router before 00-vrrp4-1; rename it to sort after 00-vrrp4-1` | Rename the `Network`, or narrow its `Name=`. |
+
+## What VRRP does not do here
+
+- No connection state between the routers: a failover ends the connections the firewall tracked
+  and those translated to the old master's own address.
+- The router's other services, such as its DHCP servers and resolvers, run on both routers,
+  whichever holds the addresses.
+- No VRRPv2, no tracking of a link or route that lowers the priority, and no authentication, which
+  VRRPv3 does not know.
+- A backup still takes the frames to the virtual MAC address that a switch floods to it, until the
+  switch learns where the master is.
+
+## What next
+
+- [`modules/router/vrrp/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/vrrp/kinds.nix) describes each field.
+- [Run a firewall and NAT](firewall-and-nat.md) gives the LAN a zone and its policies.
+- [Upgrade routers](../operate/upgrade.md) reboots the routers one at a time.

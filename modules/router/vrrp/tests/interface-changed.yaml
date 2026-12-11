@@ -1,0 +1,22 @@
+# The virtual router of base.yaml on another link, under another name.
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 30-lan0}
+spec:
+  match: {name: lan0}
+  network: {address: ["192.0.2.2/24"]}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 30-lan1}
+spec:
+  match: {name: lan1}
+  network: {address: ["198.51.100.2/24"]}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: VRRP
+metadata: {name: moved}
+spec:
+  interface: lan1
+  vrid: 1
+  addresses: ["192.0.2.1/24"]

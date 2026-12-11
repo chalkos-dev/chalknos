@@ -1,0 +1,9 @@
+[Match]
+Name=lan0
+
+[Network]
+Address=192.0.2.2/24
+Address=2001:db8:1::2/64
+MACVLAN=vrrp4-1
+MACVLAN=vrrp6-1
+

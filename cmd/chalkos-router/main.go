@@ -26,10 +26,11 @@
 // render renders an output from the documents on standard input into the directory $OUT; PORT is
 // chalkd's TCP port, which the firewall accepts on the management interfaces. firewall load loads
 // the rendered ruleset, or the fallback when there is none or nft refuses it. render networkd
-// renders the networkd units with the VRFs', the WireGuards' and the policy routes' own, with the
-// networkd schemas of the directory SCHEMAS. vrf prune removes the VRFs and WireGuard devices that
-// no .netdev of the NETDEVDIRs, in networkd's order, declares. vrf record-device keeps the index of
-// the VRF's device in the unit's $RUNTIME_DIRECTORY, as a per-VRF service's ExecStartPre=. services
+// renders the networkd units with the VRFs', the WireGuards', the virtual routers' and the policy
+// routes' own, with the networkd schemas of the directory SCHEMAS. vrf prune removes the VRFs,
+// WireGuard devices and virtual routers' devices that no .netdev of the NETDEVDIRs, in networkd's
+// order, declares. vrf record-device keeps the index of the VRF's device in the unit's
+// $RUNTIME_DIRECTORY, as a per-VRF service's ExecStartPre=. services
 // runs the instances of the per-VRF service NAME, one per VRF of the configs its output rendered
 // into DIR, and stops them all with stop. resolver vrfs-ready exits with 75 while a VRF of a
 // resolver of RESOLVERDIR lacks the table its .netdev of NETWORKDDIR gives. nat64 apply brings

@@ -147,6 +147,14 @@ var (
 		r(`ipv6 ospf6 bfd`),
 		r(`ipv6 ospf6 bfd profile \S+`).slotted("ipv6 ospf6 bfd profile"),
 		r(`ipv6 ospf6 authentication key-id \d+ hash-algo \S+ key \S+`).slotted("ipv6 ospf6 authentication"),
+		// FRR shows a virtual router's line first, whose deletion, the last of its lines the reload
+		// deletes, deletes the virtual router.
+		r(`vrrp \d+ version 3`),
+		r(`vrrp (?P<v>\d+) priority \d+`).slotted("vrrp $v priority"),
+		r(`vrrp (?P<v>\d+) advertisement-interval \d+`).slotted("vrrp $v advertisement-interval"),
+		r(`no vrrp \d+ preempt`),
+		r(`vrrp \d+ ip \S+`),
+		r(`vrrp \d+ ipv6 \S+`),
 	}}
 	// ospfd and ospf6d take a new router ID only once their instance restarts; the OSPF kind keeps
 	// it.

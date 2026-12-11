@@ -289,9 +289,9 @@ func globContains(outer, inner string) bool {
 	return outer == inner || outer == prefix+"*" && strings.HasPrefix(globPrefix(inner), prefix)
 }
 
-// matchesGlob reports whether an interface name or glob of the router kinds, a name or a prefix
+// MatchesGlob reports whether an interface name or glob of the router kinds, a name or a prefix
 // and *, matches the link.
-func matchesGlob(glob, link string) bool {
+func MatchesGlob(glob, link string) bool {
 	if prefix, ok := strings.CutSuffix(glob, "*"); ok {
 		return strings.HasPrefix(link, prefix)
 	}
@@ -302,7 +302,7 @@ func matchesGlob(glob, link string) bool {
 // interface or glob matches.
 func deviceMatch(glob string, devices []string) (string, bool) {
 	for _, dev := range devices {
-		if matchesGlob(glob, dev) {
+		if MatchesGlob(glob, dev) {
 			return dev, true
 		}
 	}

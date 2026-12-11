@@ -1,0 +1,14 @@
+[Match]
+Name=vrrp6-1
+
+[Link]
+RequiredForOnline=no
+
+[Network]
+Address=2001:db8:1::1/64
+ConfigureWithoutCarrier=yes
+IPv6AcceptRA=no
+IPv6LinkLocalAddressGenerationMode=random
+IgnoreCarrierLoss=yes
+LinkLocalAddressing=ipv6
+

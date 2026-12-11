@@ -110,7 +110,7 @@ in
 
   # The same ordering applies at boot.
   systemd.services.router-vrf = {
-    description = "Remove the VRFs and WireGuard devices the config no longer declares";
+    description = "Remove the VRFs, WireGuard devices and virtual routers' devices the config no longer declares";
     after = [ "chalkos-config.service" ];
     before = [ "systemd-networkd.service" ];
     wantedBy = [ "multi-user.target" ];

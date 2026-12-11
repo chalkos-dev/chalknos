@@ -1,0 +1,77 @@
+# One router of a pair that shares the gateways of its LANs with the other over VRRP: the LAN's
+# gateway of both families, which this router holds while it runs, at a higher priority than the
+# other's, and the guests' gateway in the VRF guest, which stays with whichever router holds it
+# and which the routers advertise twice a second. The firewall accepts VRRP on both links and
+# forwards from the LAN, whose zone takes the virtual router's devices, to the uplink.
+apiVersion: router.chalkos.dev/v1alpha1
+kind: Router
+metadata: {name: router}
+spec:
+  management: {interfaces: [mgmt0]}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 10-mgmt}
+spec:
+  match: {name: mgmt0}
+  network: {dhcp: "yes"}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 20-wan0}
+spec:
+  match: {name: wan0}
+  network: {address: ["203.0.113.2/24"], gateway: ["203.0.113.254"]}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 30-lan0}
+spec:
+  match: {name: lan0}
+  network: {address: ["192.0.2.2/24", "2001:db8:1::2/64"]}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 40-guest0}
+spec:
+  match: {name: guest0}
+  network: {address: ["198.51.100.2/24"]}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: VRF
+metadata: {name: guest}
+spec: {table: 100, interfaces: [guest0]}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: FirewallZone
+metadata: {name: lan}
+spec: {interfaces: [lan0]}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: FirewallZone
+metadata: {name: wan}
+spec: {interfaces: [wan0]}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: FirewallPolicy
+metadata: {name: lan-wan}
+spec: {from: lan, to: wan, default: accept}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: VRRP
+metadata: {name: lan}
+spec:
+  interface: lan0
+  vrid: 1
+  priority: 200
+  addresses: ["192.0.2.1/24", "2001:db8:1::1/64"]
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: VRRP
+metadata: {name: guest}
+spec:
+  interface: guest0
+  vrid: 2
+  preempt: false
+  advertisementIntervalMs: 500
+  addresses: ["198.51.100.1/24"]

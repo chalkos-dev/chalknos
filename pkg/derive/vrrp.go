@@ -1,0 +1,117 @@
+package derive
+
+import (
+	"errors"
+	"fmt"
+	"net/netip"
+	"regexp"
+	"slices"
+
+	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
+	"github.com/chalkos-dev/chalkos/pkg/refusals"
+)
+
+// VRRPDevice is the macvlan device of a virtual router that holds its addresses of one family,
+// with the family's virtual MAC address, as vrrpd finds it on the virtual router's link.
+type VRRPDevice struct {
+	Name      string
+	Family    Family
+	MAC       string
+	Addresses []netip.Prefix
+}
+
+// VRRPRouter is a VRRP document with the VRF of its link and its devices, IPv4's first, one per
+// family of its addresses.
+type VRRPRouter struct {
+	Name    string
+	Spec    VRRPSpec
+	VRF     string
+	Devices []VRRPDevice
+}
+
+// VRRPDeviceName is the name of a virtual router's device of the family: vrrp4-<vrid> or
+// vrrp6-<vrid>.
+func VRRPDeviceName(f Family, vrid int) string {
+	if f == IPv6 {
+		return fmt.Sprintf("vrrp6-%d", vrid)
+	}
+	return fmt.Sprintf("vrrp4-%d", vrid)
+}
+
+// vrrpMAC is the virtual MAC address of RFC 5798 of a virtual router's family.
+func vrrpMAC(f Family, vrid int) string {
+	if f == IPv6 {
+		return fmt.Sprintf("00:00:5e:00:02:%02x", vrid)
+	}
+	return fmt.Sprintf("00:00:5e:00:01:%02x", vrid)
+}
+
+// VRRPRouters returns the VRRP documents with their VRFs and devices. It refuses each fault
+// once: a link that is a VRF's device or a WireGuard's, which has no MAC address, an address a
+// Network gives a link, an address two virtual routers hold, and a device that takes the name of
+// a VRF or a WireGuard. It guards a link that is no interface name, which frr.conf writes
+// unquoted.
+func (d Model) VRRPRouters() ([]VRRPRouter, error) {
+	devices := d.Devices()
+	held := map[netip.Addr]string{}
+	var errs []error
+	out := make([]VRRPRouter, 0, len(d.VRRP))
+	for _, v := range d.VRRP {
+		link := v.Spec.Interface
+		if !PlainInterface.MatchString(link) {
+			return nil, render.InternalErrorf("VRRP %s: its interface %q is no interface name", v.Name, link)
+		}
+		switch {
+		case slices.Contains(devices, link):
+			errs = append(errs, refusals.Errorf("VRRP", v.Name, "spec.interface", "%s is the device of VRF %s, which holds no virtual router; give a link of the VRF", link, link))
+			continue
+		case slices.ContainsFunc(d.WireGuards, func(w Named[WireGuardSpec]) bool { return w.Name == link }):
+			errs = append(errs, refusals.Errorf("VRRP", v.Name, "spec.interface", "%s is the link of WireGuard %s, which has no MAC address for a virtual router; give an Ethernet link", link, link))
+			continue
+		}
+		vrf, err := d.Membership.LinkVRF(link)
+		if err != nil {
+			return nil, err
+		}
+		r := VRRPRouter{Name: v.Name, Spec: v.Spec, VRF: vrf}
+		for i, a := range v.Spec.Addresses {
+			field := fmt.Sprintf("spec.addresses[%d]", i)
+			for _, n := range d.Addresses {
+				if n.Prefix.Addr() == a.Addr() {
+					errs = append(errs, refusals.Errorf("VRRP", v.Name, field, "Network %s gives a link the address %s, which the virtual router holds; drop it from the Network", n.Network, a.Addr()))
+				}
+			}
+			if other, ok := held[a.Addr()]; ok {
+				errs = append(errs, refusals.Errorf("VRRP", v.Name, field, "VRRP %s holds %s already; give each virtual address to one virtual router", other, a.Addr()))
+			}
+			held[a.Addr()] = v.Name
+		}
+		for _, f := range []Family{IPv4, IPv6} {
+			var addresses []netip.Prefix
+			for _, a := range v.Spec.Addresses {
+				if a.Addr().Is4() == (f == IPv4) {
+					addresses = append(addresses, a)
+				}
+			}
+			if len(addresses) == 0 {
+				continue
+			}
+			name := VRRPDeviceName(f, v.Spec.VRID)
+			if slices.Contains(devices, name) || slices.ContainsFunc(d.WireGuards, func(w Named[WireGuardSpec]) bool { return w.Name == name }) {
+				errs = append(errs, refusals.Errorf("VRRP", v.Name, "spec.vrid", "the virtual router's device %s takes the name of a VRF or WireGuard %s; give the virtual router another ID or the other device another name", name, name))
+			}
+			r.Devices = append(r.Devices, VRRPDevice{Name: name, Family: f, MAC: vrrpMAC(f, v.Spec.VRID), Addresses: addresses})
+		}
+		out = append(out, r)
+	}
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// vrrpDevice matches the names VRRPDeviceName gives.
+var vrrpDevice = regexp.MustCompile(`^vrrp[46]-[0-9]+$`)
+
+// IsVRRPDevice reports whether name is one VRRPDeviceName gives.
+func IsVRRPDevice(name string) bool { return vrrpDevice.MatchString(name) }

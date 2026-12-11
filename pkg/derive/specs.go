@@ -309,6 +309,17 @@ type OSPFInterface struct {
 	Authentication *SecretRef `json:"authentication"`
 }
 
+// VRRPSpec is a VRRP document's spec. Addresses are the virtual addresses with the prefix length
+// of their link's network.
+type VRRPSpec struct {
+	Interface               string         `json:"interface"`
+	VRID                    int            `json:"vrid"`
+	Priority                int            `json:"priority"`
+	Preempt                 bool           `json:"preempt"`
+	AdvertisementIntervalMs int            `json:"advertisementIntervalMs"`
+	Addresses               []netip.Prefix `json:"addresses"`
+}
+
 // SecretRef names a key of a Secret, which a unit reads as its credential secret_<name>.<key>.
 type SecretRef struct {
 	SecretRef struct {

@@ -33,7 +33,7 @@ It holds these rules, in order:
 | --- | --- |
 | Protected | The loopback interface; established and related connections, after conntrack's invalid packets are dropped; ICMPv6 errors, echo requests, neighbour discovery, router solicitations and advertisements and multicast listener discovery; ICMP errors and echo requests; DHCPv6 replies from the server port to the client port of a link-local address. |
 | chalkd | TCP port 50000 on the interfaces of `Router.spec.management.interfaces`, or on every interface while it is null. |
-| Services | The ports of the router's own services, from the interfaces and sources their documents name: BGP's TCP port 179 of each `BGPPeer` and, for each with `bfd`, BFD's UDP ports 3784 and 3785, from its interfaces, matched as `sdifname` for a peer with `vrf`, or from its address, with its VRF's device as `iifname` for a peer with `vrf`, and 4784 from its address; OSPF, IP protocol 89, on each `OSPF` interface that is not passive and, with `bfd`, BFD's UDP ports 3784 and 3785, matched as `sdifname` in an instance's VRF and limited to the families it carries; DNS's UDP and TCP port 53 from each `Resolver`'s `allow` to its `listen`, with its VRF's device as `iifname` for a resolver with `vrf`; NTP's UDP port 123 from each `TimeServer`'s `allow` to its `listen`; each `WireGuard`'s UDP `listenPort` from anywhere. |
+| Services | The ports of the router's own services, from the interfaces and sources their documents name: BGP's TCP port 179 of each `BGPPeer` and, for each with `bfd`, BFD's UDP ports 3784 and 3785, from its interfaces, matched as `sdifname` for a peer with `vrf`, or from its address, with its VRF's device as `iifname` for a peer with `vrf`, and 4784 from its address; OSPF, IP protocol 89, on each `OSPF` interface that is not passive and, with `bfd`, BFD's UDP ports 3784 and 3785, matched as `sdifname` in an instance's VRF and limited to the families it carries; VRRP, IP protocol 112, on each `VRRP` document's interface, matched as `sdifname` in its link's VRF and limited to the families of its addresses; DNS's UDP and TCP port 53 from each `Resolver`'s `allow` to its `listen`, with its VRF's device as `iifname` for a resolver with `vrf`; NTP's UDP port 123 from each `TimeServer`'s `allow` to its `listen`; each `WireGuard`'s UDP `listenPort` from anywhere. |
 | Policies to `local` | A jump to the chain of each `FirewallPolicy` whose `to` is `local`, for the interfaces and VRFs of its `from` zone. |
 
 [BGP on a router](bgp.md#the-firewall-accepts-each-peers-ports) shows the rules of the `BGPPeer`
@@ -93,6 +93,10 @@ wildcard nftables matches. The zone `local` is the router itself and has no docu
 config's uniqueness check in chalkctl and chalkd refuses an interface or glob that two zones name
 as written. It does not compare globs with names, so `eth*` in one zone and `eth0` in another
 pass. A zone may also hold VRFs, as [Zones of VRFs](#zones-of-vrfs) describes.
+
+A virtual router's devices, `vrrp4-<vrid>` and `vrrp6-<vrid>`, join the zone of their link, and
+of their VRF for a zone that holds it: the hosts' packets to the virtual MAC address come in
+through them, with the device as `iifname`.
 
 A `FirewallPolicy` goes from a zone to another zone, to the same zone, or to `local`. Its rules
 match in order, and the first that matches decides. A connection no rule matches gets the policy's
@@ -193,11 +197,12 @@ chain ct-output {
 ```
 
 The link of the VRF's NAT64, `n64-guest`, joins the zone, so a guest's connection and its
-translation share it. The chains match the VRF's links, as prerouting's first pass, the one with
-the link, decides the packet's connection. In output, the router's own packet in a VRF passes first with
-the VRF's device, untracked, and then with the link. Each VRF gets a rule of its own, as an
-nftables map refuses keys whose globs overlap. A VRF with a zone but no links renders no rule, and
-a router whose VRFs have no zone renders neither chain.
+translation share it, and so do the devices of the VRF's virtual routers. The chains match the
+VRF's links, as prerouting's first pass, the one with the link, decides the packet's connection.
+In output, the router's own packet in a VRF passes first with the VRF's device, untracked, and
+then with the link. Each VRF gets a rule of its own, as an nftables map refuses keys whose globs
+overlap. A VRF with a zone but no links renders no rule, and a router whose VRFs have no zone
+renders neither chain.
 
 conntrack looks a packet's connection up in the packet's zone. Giving a VRF a zone, or changing it,
 therefore drops the VRF's established and translated connections: their next packets belong to
@@ -236,6 +241,12 @@ chain prerouting {
 	fib saddr . mark . iif oif exists accept
 }
 ```
+
+A virtual router's device takes the hosts' packets to the virtual MAC address, whose sources the
+lookup finds through the link, not through the device. `strict` therefore first accepts a
+device's packet whose source the link routes, as `iifname "vrrp4-1" fib saddr . mark oifname
+"lan0" accept`. A source the device itself routes, such as a link-local one of an IPv6 device,
+passes the fib rule.
 
 With `PolicyRoute` documents and VRFs, the chain accepts a packet that policy routing marked on
 a VRF device's second pass before its fib rule, as the first pass judged it before the mark. The

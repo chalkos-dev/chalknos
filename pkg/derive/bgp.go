@@ -122,7 +122,7 @@ func (d Model) sessions(p Named[PeerSpec], devices []string) ([]Session, error) 
 	for _, link := range d.Links {
 		var globs []string
 		for _, glob := range s.Interfaces {
-			if matchesGlob(glob, link) {
+			if MatchesGlob(glob, link) {
 				globs = append(globs, glob)
 			}
 		}

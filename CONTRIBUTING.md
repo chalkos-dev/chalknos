@@ -22,7 +22,7 @@ nix develop
 nix build .#router-kvm          # the router image for KVM; .#router-metal for metal
 nix flake check                 # the image's tests, the Go tests, the lint and the strict docs build
 nix develop -c go test ./...    # the Go tests alone
-nix build .#vmChecks.dataplane  # forwarding, VRFs, NAT64, WireGuard, the status hook; needs KVM
+nix build .#vmChecks.dataplane  # forwarding, VRFs, VRRP's devices, NAT64, WireGuard, the status hook; needs KVM
 nix build .#vmChecks.frr        # FRR's units: fills, reloads and restarts; needs KVM
 nix build .#e2e.router-pair     # the end-to-end test, two VMs; needs KVM
 nix build .#docs                # the documentation site
