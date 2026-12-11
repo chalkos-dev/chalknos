@@ -8,41 +8,44 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chalkos-dev/chalkos/pkg/testwait"
 	"github.com/chalkos-dev/chalkos/pkg/tool/tooltest"
 )
 
 // Watch reloads at start and once after the announcements of a virtual router's devices settle,
 // not for another device's, and ends when the announcements do.
 func TestWatch(t *testing.T) {
-	changes := make(chan string)
-	reloads := make(chan struct{}, 10)
-	done := make(chan error)
-	go func() {
-		done <- Watch(context.Background(), changes, 50*time.Millisecond, func(context.Context) error {
-			reloads <- struct{}{}
-			return nil
-		})
-	}()
-	count := func() int {
-		time.Sleep(200 * time.Millisecond)
-		return len(reloads)
-	}
-	if n := count(); n != 1 {
-		t.Fatalf("%d reloads at start", n)
-	}
-	changes <- "eth0"
-	if n := count(); n != 1 {
-		t.Fatalf("%d reloads after another device's announcement", n)
-	}
-	changes <- "vrrp4-1"
-	changes <- "vrrp6-1"
-	if n := count(); n != 2 {
-		t.Fatalf("%d reloads after a transition", n)
-	}
-	close(changes)
-	if err := <-done; !errors.Is(err, errClosed) {
-		t.Errorf("Watch = %v", err)
-	}
+	testwait.Bubble(t, func(t *testing.T) {
+		changes := make(chan string)
+		reloads := make(chan struct{}, 10)
+		done := make(chan error)
+		go func() {
+			done <- Watch(context.Background(), changes, 50*time.Millisecond, func(context.Context) error {
+				reloads <- struct{}{}
+				return nil
+			})
+		}()
+		count := func() int {
+			time.Sleep(200 * time.Millisecond)
+			return len(reloads)
+		}
+		if n := count(); n != 1 {
+			t.Fatalf("%d reloads at start", n)
+		}
+		changes <- "eth0"
+		if n := count(); n != 1 {
+			t.Fatalf("%d reloads after another device's announcement", n)
+		}
+		changes <- "vrrp4-1"
+		changes <- "vrrp6-1"
+		if n := count(); n != 2 {
+			t.Fatalf("%d reloads after a transition", n)
+		}
+		close(changes)
+		if err := <-done; !errors.Is(err, errClosed) {
+			t.Errorf("Watch = %v", err)
+		}
+	})
 }
 
 // Watch returns reload's error, and nil once its context ends.

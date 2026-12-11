@@ -109,7 +109,12 @@ the master that takes over starts them. One virtual router of a VRF at most has
 
 Each router keeps the leases it gave. The master that takes over knows none of the other's, so
 it may offer an address that a client of the other router still holds: give each router's
-`DHCPSubnet` a pool of its own.
+`DHCPSubnet` a pool of its own. The pools keep the clients apart also around a takeover, while the
+old master serves until it has stopped its servers.
+
+VRRP authenticates no router: a host on the link that advertises the virtual router with a higher
+priority becomes its master, and both routers stop the VRF's DHCP servers, also those of its other
+links.
 
 ## Deliver and check
 
