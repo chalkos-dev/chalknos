@@ -130,6 +130,9 @@ The renderers check the link and the addresses:
   VRRPv3 does not know.
 - A backup still takes the frames to the virtual MAC address that a switch floods to it, until the
   switch learns where the master is.
+- A link whose last virtual router goes keeps `arp_ignore=1` until the router reboots, as
+  systemd-sysctl sets the keys it reads and resets none: the link answers ARP for its own
+  addresses alone until then.
 
 ## What next
 

@@ -134,6 +134,8 @@ func TestVRRPRefusals(t *testing.T) {
 			"no Network matches lan9, whose Network takes the virtual router's devices; give the link a Network"},
 		{"narrowed", map[string]string{"30-lan9": `{"match": {"name": "lan9", "type": "ether"}}`}, map[string]string{"lan": vrrpSpec("lan9", 1, 100, true, `"192.0.2.1/24"`)},
 			"networkd picks Network 30-lan9 for lan9, the link of VRRP lan, only if its other [Match] keys match it"},
+		{"virtual router device", nil, map[string]string{"lan": vrrpSpec("vrrp4-2", 1, 100, true, `"192.0.2.1/24"`)},
+			"vrrp4-2 is a name of the virtual routers' devices, which hold no virtual router; give the link they are on"},
 		{"network address", nil, map[string]string{"lan": vrrpSpec("lan0", 1, 100, true, `"192.0.2.2/24"`)},
 			"Network 30-lan0 gives a link the address 192.0.2.2, which the virtual router holds; drop it from the Network"},
 		{"held twice", nil, map[string]string{"a": vrrpSpec("lan0", 1, 100, true, `"192.0.2.1/24"`), "b": vrrpSpec("lan0", 2, 100, true, `"192.0.2.1/24"`)},

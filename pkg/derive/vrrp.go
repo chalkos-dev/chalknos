@@ -47,10 +47,10 @@ func vrrpMAC(f Family, vrid int) string {
 }
 
 // VRRPRouters returns the VRRP documents with their VRFs and devices. It refuses each fault
-// once: a link that is a VRF's device or a WireGuard's, which has no MAC address, an address a
-// Network gives a link, an address two virtual routers hold, and a device that takes the name of
-// a VRF or a WireGuard. It guards a link that is no interface name, which frr.conf writes
-// unquoted.
+// once: a link that is a VRF's device, a virtual router's or a WireGuard's, which has no MAC
+// address, an address a Network gives a link, an address two virtual routers hold, and a device
+// that takes the name of a VRF or a WireGuard. It guards a link that is no interface name, which
+// frr.conf writes unquoted.
 func (d Model) VRRPRouters() ([]VRRPRouter, error) {
 	devices := d.Devices()
 	held := map[netip.Addr]string{}
@@ -64,6 +64,9 @@ func (d Model) VRRPRouters() ([]VRRPRouter, error) {
 		switch {
 		case slices.Contains(devices, link):
 			errs = append(errs, refusals.Errorf("VRRP", v.Name, "spec.interface", "%s is the device of VRF %s, which holds no virtual router; give a link of the VRF", link, link))
+			continue
+		case IsVRRPDevice(link):
+			errs = append(errs, refusals.Errorf("VRRP", v.Name, "spec.interface", "%s is a name of the virtual routers' devices, which hold no virtual router; give the link they are on", link))
 			continue
 		case slices.ContainsFunc(d.WireGuards, func(w Named[WireGuardSpec]) bool { return w.Name == link }):
 			errs = append(errs, refusals.Errorf("VRRP", v.Name, "spec.interface", "%s is the link of WireGuard %s, which has no MAC address for a virtual router; give an Ethernet link", link, link))
