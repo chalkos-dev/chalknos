@@ -384,3 +384,66 @@ func TestStatusNAT64(t *testing.T) {
 		t.Errorf("status of a failing jool = %+v", s)
 	}
 }
+
+// vrrpRouter is a router whose vtysh answers with the virtual routers recorded in the frr VM check:
+// guest0's, which the VM lacks, in Initialize, and lan0's, master of both families; edit changes
+// vrrpd's answer.
+func vrrpRouter(t *testing.T, edit func(string) string) *Hooks {
+	run := &tooltest.Runner{Rules: []tooltest.Rule{
+		{Prefix: "/frr/vtysh -c show bgp vrf all neighbors json", Out: "{}"},
+		{Prefix: "/frr/vtysh -c show vrrp json", Out: edit(recording(t, "vrrp.json"))},
+	}}
+	return New(Options{Run: run, Vtysh: "/frr/vtysh", VRRP: true, Systemctl: "/bin/systemctl", Marker: filepath.Join(t.TempDir(), "bgp-shutdown")})
+}
+
+// The status shows the virtual routers of each family, a problem while one that is not shut down
+// runs neither as master nor as backup; routing waits for such a virtual router, and peer-carries
+// denies. A virtual router shut down for a hold is none.
+func TestVirtualRouters(t *testing.T) {
+	same := func(s string) string { return s }
+	h := vrrpRouter(t, same)
+	s, err := display.Decode(call(t, h, "status", nil).GetFacts().AsMap())
+	want := [][]string{
+		{"guest0", "2", "ipv4", "Initialize", "100"},
+		{"lan0", "1", "ipv4", "Master", "200"},
+		{"lan0", "1", "ipv6", "Master", "200"},
+	}
+	if err != nil || len(s.Blocks) != 1 || s.Blocks[0].Line != "vrrp:" || !s.Blocks[0].Problem || !reflect.DeepEqual(s.Blocks[0].Table.Rows, want) {
+		t.Errorf("status = %+v, %v", s, err)
+	}
+	const notRunning = "2 on guest0 (ipv4) Initialize"
+	if r := call(t, h, "routing", nil); r.GetResult() != hookv1.RunResponse_RESULT_RETRY || r.GetMessage() != "virtual routers not running: "+notRunning {
+		t.Errorf("routing with a virtual router in Initialize = %v", r)
+	}
+	if r := call(t, h, "peer-carries", map[string]any{"away": "r2"}); r.GetResult() != hookv1.RunResponse_RESULT_DENIED || r.GetReason().GetReason() != PeerDown ||
+		!strings.HasSuffix(r.GetMessage(), "virtual routers not running: "+notRunning) {
+		t.Errorf("peer-carries with a virtual router in Initialize = %v", r)
+	}
+
+	backup := vrrpRouter(t, func(s string) string { return strings.Replace(s, `"status":"Initialize"`, `"status":"Backup"`, 1) })
+	if s, _ := display.Decode(call(t, backup, "status", nil).GetFacts().AsMap()); len(s.Blocks) != 1 || s.Blocks[0].Problem {
+		t.Errorf("status with every virtual router running = %+v", s)
+	}
+	if r := call(t, backup, "routing", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK || r.GetMessage() != "0 BGP sessions established, 3 virtual routers running" {
+		t.Errorf("routing with every virtual router running = %v", r)
+	}
+
+	// vrrpd lists guest0's virtual router first.
+	shut := vrrpRouter(t, func(s string) string { return strings.Replace(s, `"shutdown":false`, `"shutdown":true`, 1) })
+	s, _ = display.Decode(call(t, shut, "status", nil).GetFacts().AsMap())
+	if len(s.Blocks) != 1 || s.Blocks[0].Problem || s.Blocks[0].Table.Rows[0][3] != "Initialize (shut down)" {
+		t.Errorf("status with a virtual router shut down = %+v", s)
+	}
+	if r := call(t, shut, "routing", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK {
+		t.Errorf("routing with a virtual router shut down = %v", r)
+	}
+
+	// An image whose FRR runs no vrrpd asks it nothing.
+	noVRRP := New(Options{Vtysh: "/frr/vtysh", Run: &tooltest.Runner{Rules: []tooltest.Rule{
+		{Prefix: "/frr/vtysh -c show bgp vrf all neighbors json", Out: "{}"},
+		{Prefix: "/frr/vtysh -c show vrrp", Err: errors.New("vrrpd is not running")},
+	}}})
+	if s, _ := display.Decode(call(t, noVRRP, "status", nil).GetFacts().AsMap()); len(s.Blocks) != 0 {
+		t.Errorf("status without vrrpd = %+v", s)
+	}
+}

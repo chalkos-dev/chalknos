@@ -167,7 +167,7 @@ in
       type = lib.types.nullOr lib.types.str;
       default = null;
       example = "/run/router/bgp-shutdown";
-      description = "Path of a file while which exists the fill adds `bgp graceful-shutdown` to each BGP instance (RFC 8326), `max-metric router-lsa administrative` to each OSPFv2 instance and the cost 65535 to each OSPFv3 interface, so the peers and neighbours prefer other paths before the node reboots; a hook writes it and reloads frr.service. A file in /run, which the reboot clears. null announces no shutdown.";
+      description = "Path of a file while which exists the fill adds `bgp graceful-shutdown` to each BGP instance (RFC 8326), `max-metric router-lsa administrative` to each OSPFv2 instance, the cost 65535 to each OSPFv3 interface and `vrrp <vrid> shutdown` to each virtual router, so the peers and neighbours prefer other paths and another router of each link takes the virtual addresses before the node reboots; a hook writes it and reloads frr.service. A file in /run, which the reboot clears. null announces no shutdown.";
     };
     ospf = lib.mkOption {
       type = lib.types.bool;

@@ -53,7 +53,7 @@ func TestRouterPair(t *testing.T) {
 	for _, phase := range []struct {
 		name string
 		run  func(*testing.T)
-	}{{"ready", p.ready}, {"status", p.status}, {"forward", p.forward}, {"trial", p.trial}, {"bgp", p.bgp}} {
+	}{{"ready", p.ready}, {"status", p.status}, {"forward", p.forward}, {"trial", p.trial}, {"vrrp", p.vrrp}, {"bgp", p.bgp}} {
 		if !t.Run(phase.name, phase.run) {
 			return
 		}
@@ -125,6 +125,35 @@ func (p *routerPair) status(t *testing.T) {
 	out, err = p.ctl(t, "router", "routes", "--node", "r1", "--prefix", "192.168.200.0/24")
 	if err != nil || !strings.Contains(out, "DESTINATION") || !strings.Contains(out, "192.168.200.0/24") {
 		t.Errorf("router routes on r1: %v\n%s", err, out)
+	}
+}
+
+// vrrp delivers vrrp.yaml to r1, whose virtual router on the fabric becomes master alone, then to
+// r2, whose higher priority takes the virtual address over: r1 becomes backup. Each router's
+// section of chalkctl status shows the state, which the status hook reads from vrrpd.
+func (p *routerPair) vrrp(t *testing.T) {
+	for _, step := range []struct{ node, r1, r2 string }{{"r1", "Master", ""}, {"r2", "Backup", "Master"}} {
+		out, err := labtest.Chalkctl(t, "config", "apply", step.node, "--file", filepath.Join(fixtures, "vrrp.yaml"),
+			"--secrets", os.Getenv("CHALKLAB_SECRETS"), "--address", step.node+"="+p.Nodes[step.node].Addr)
+		if err != nil {
+			t.Fatalf("config apply of vrrp.yaml to %s: %v\n%s", step.node, err, out)
+		}
+		for name, state := range map[string]string{"r1": step.r1, "r2": step.r2} {
+			if state == "" {
+				continue
+			}
+			row := regexp.MustCompile(`(?m)^\s*enp0s3\s+1\s+ipv4\s+` + state + `\s`)
+			labtest.WaitFor(t, 3*time.Minute, name+"'s virtual router "+state, func() error {
+				out, err := p.ctl(t, "status", name)
+				if err != nil {
+					return err
+				}
+				if !row.MatchString(out) {
+					return errors.New(out)
+				}
+				return nil
+			})
+		}
 	}
 }
 

@@ -7,11 +7,12 @@ description: "Upgrade the routers of a cluster one at a time while another route
 
 This page is for an operator who rolls a new image through a cluster of routers. `chalkctl
 upgrade` changes one router at a time. Before each reboot, another router confirms that its BGP
-sessions and OSPF adjacencies are up, and the rebooting router announces a graceful shutdown of its
-BGP sessions and raises its OSPF links to the highest cost, so its peers move their traffic away
-while the sessions and adjacencies stay up. The run takes the next router only once
-the rebooted one has its sessions back. The examples upgrade two routers, `r1` and `r2`, of the
-cluster `edge`.
+sessions and OSPF adjacencies are up and its virtual routers run, and the rebooting router
+announces a graceful shutdown of its BGP sessions, raises its OSPF links to the highest cost and
+shuts its virtual routers down, so its peers move their traffic away while the sessions and
+adjacencies stay up, and another router takes the virtual addresses. The run takes the next
+router only once the rebooted one has its sessions back. The examples upgrade two routers, `r1`
+and `r2`, of the cluster `edge`.
 
 In short:
 
@@ -42,6 +43,10 @@ You need:
   checks the other router's sessions, not its routes, so compare the routers' routes yourself, such
   as with `chalkctl router routes --node r1` and `--node r2`. A route that only the rebooting
   router carries is gone while it reboots.
+- every virtual router of a router also run by another router of its link. The gate checks that
+  the other router's virtual routers run, not that they are the same, so compare the routers'
+  `vrrp:` blocks of `chalkctl status`. A virtual address that only the rebooting router holds is
+  gone from the start of the hold until the reboot ends.
 
 With BGP turned off in the image, `chalkos.router.bgp.enable = false`, the routers have nothing to
 hold, and they upgrade as any chalkos node does.
@@ -52,10 +57,10 @@ For each router, the run does this:
 
 1. It stages the new image on the router.
 2. Another router is ready to carry traffic. Its `peer-carries` hook answers OK while every
-   session of its own is established, each OSPF neighbour it has is in state Full or 2-Way, and it
-   announces no graceful shutdown itself. The hook does
-   not compare routes: it answers OK even when the other router lacks a route that only the
-   rebooting router carries. While it answers
+   session of its own is established, each OSPF neighbour it has is in state Full or 2-Way, each
+   virtual router of its own is `Master` or `Backup`, and it announces no graceful shutdown
+   itself. The hook does not compare routes or virtual routers: it answers OK even when the other
+   router lacks a route or virtual router that only the rebooting router has. While it answers
    DENIED, the run asks again for up to 5 minutes, and then pauses.
 3. The router shuts down its sessions gracefully. The `bgp-shutdown` hook adds
    `bgp graceful-shutdown` (RFC 8326) to each of its BGP instances. Its peers lower the preference
@@ -65,10 +70,14 @@ For each router, the run does this:
    no other path is left.
    External routes the router announces, redistributed ones and its default route, keep their
    metric. In OSPFv3 the prefixes of its own interfaces, passive ones included, take the cost 65535.
+   Each virtual router shuts down, so a master advertises priority 0 and another router of the
+   link takes the virtual addresses at once.
 4. The run activates the image and reboots the router. The reboot ends the graceful shutdown.
 5. The router's sessions come back. The `routing` hook, the ready gate, answers OK once every
-   session is established and each OSPF neighbour the router has is in state Full or 2-Way. A
-   neighbour that OSPF has not met again yet does not hold it.
+   session is established, each OSPF neighbour the router has is in state Full or 2-Way and each
+   virtual router is `Master` or `Backup`. A neighbour that OSPF has not met again yet does not
+   hold it. A virtual router of a higher priority with `preempt` takes its addresses back once
+   vrrpd runs, which may be before the gate opens.
 6. The `bgp-restore` hook ends a graceful shutdown that the reboot did not clear, as after a run
    that stopped before the reboot.
 7. The run waits until the cluster has been healthy for 30 seconds, then takes the next router.

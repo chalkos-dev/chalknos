@@ -46,6 +46,8 @@ const ospf6MaxCost = " ipv6 ospf6 cost 65535\n"
 // other path is left: each OSPFv2 instance announces max-metric router-lsa administrative (RFC
 // 6987), and each OSPFv3 interface takes the highest cost in place of its own. ospf6d's
 // stub-router administrative would end the router's IPv6 transit at once, last resort or not.
+// Each virtual router shuts down, so that another router of its link takes its addresses over at
+// once.
 func gracefulShutdown(text string) string {
 	var b strings.Builder
 	for line := range strings.Lines(text) {
@@ -63,6 +65,8 @@ func gracefulShutdown(text string) string {
 			hold = " max-metric router-lsa administrative\n"
 		case strings.HasPrefix(cmd, "ipv6 ospf6 area "):
 			hold = ospf6MaxCost
+		case strings.HasPrefix(cmd, "vrrp ") && strings.HasSuffix(cmd, " version 3"):
+			hold = " vrrp " + strings.Fields(cmd)[1] + " shutdown\n"
 		}
 		// A fallback's last line may lack its newline, which has to end its command first.
 		if hold != "" && !strings.HasSuffix(line, "\n") {

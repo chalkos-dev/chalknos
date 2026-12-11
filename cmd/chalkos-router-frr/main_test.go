@@ -92,3 +92,11 @@ func TestUsage(t *testing.T) {
 		}
 	}
 }
+
+func TestGracefulShutdownVRRP(t *testing.T) {
+	text := "interface lan0\n vrrp 1 version 3\n vrrp 1 priority 200\n vrrp 1 ip 192.0.2.1\n vrrp 12 version 3\nexit\n"
+	want := "interface lan0\n vrrp 1 version 3\n vrrp 1 shutdown\n vrrp 1 priority 200\n vrrp 1 ip 192.0.2.1\n vrrp 12 version 3\n vrrp 12 shutdown\nexit\n"
+	if got := gracefulShutdown(text); got != want {
+		t.Errorf("gracefulShutdown =\n%s\nwant\n%s", got, want)
+	}
+}

@@ -40,6 +40,7 @@ let
     "${config.chalkos.router.frr.package}/bin/vtysh"
   ]
   ++ lib.optional config.chalkos.router.frr.ospf "-ospf"
+  ++ lib.optional config.chalkos.router.frr.vrrp "-vrrp"
   ++ lib.optionals nat64 [
     "-jool"
     "${pkgs.jool-cli}/bin/jool"
