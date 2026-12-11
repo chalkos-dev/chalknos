@@ -24,7 +24,7 @@ a renderer, a systemd unit or a hook.
 | Effects | `router-sysctl` restarts `systemd-sysctl.service`; `router-nftables` reloads `router-firewall.service`; `vrf` reloads `router-vrf.service` before networkd reloads; `frr` reloads `frr.service`; `jool` reloads `router-nat64.service`; `unbound` and `unbound-start` reload or start `unbound.service`; `resolvers` reloads `router-resolvers.service`; `dhcp` reloads `router-dhcp.service`; `dhcp-relay` reloads `router-dhcp-relays.service`; `chrony-server` restarts `chronyd.service`. |
 | Units | `router-firewall` loads the ruleset; `router-vrf` removes VRF and WireGuard devices that no unit declares; FRR's daemons run from `nixosModules.frr`; `router-nat64` runs the NAT64 instances; `router-resolvers` runs `unbound@<vrf>` per VRF; `router-dhcp` runs `kea-dhcp4` and `kea-dhcp6` per VRF, and `router-dhcp6-routes` routes delegated prefixes; `router-dhcp-relays` runs `dnsmasq-relay` per VRF. |
 | Hooks | `chalkos-router-hooks` answers `facts`, `status` (the router's section of `chalkctl status`), `routes` (`chalkctl router routes`), `routing`, `peer-carries`, `bgp-shutdown` and `bgp-restore`, which hold BGP around a reboot. |
-| Diagnostics | `traceroute`, beside chalkos's own; `bgp-summary`, `bgp-neighbor`, `bgp-route` and `bfd-peers` with BGP; `nat64-sessions`; `dhcp-leases`; `ntp-clients`; `wireguard`. |
+| Diagnostics | `traceroute`, beside chalkos's own; `bgp-summary`, `bgp-neighbor`, `bgp-route`, `bfd-peers`, `ospf-neighbors` and `ospf6-neighbors` with BGP; `nat64-sessions`; `dhcp-leases`; `ntp-clients`; `wireguard`. |
 
 Every feature except the firewall, VRFs and policy routing has an image option that is on by
 default: `chalkos.router.bgp.enable`, `chalkos.router.nat64.enable`,

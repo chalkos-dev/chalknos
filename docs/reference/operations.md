@@ -1,6 +1,6 @@
 ---
 title: "Operations and diagnostics"
-description: "chalkctl router routes with its flags, and the 16 diagnostics a router answers with chalkctl node diag: their parameters, roles and features"
+description: "chalkctl router routes with its flags, and the 18 diagnostics a router answers with chalkctl node diag: their parameters, roles and features"
 ---
 
 # Operations and diagnostics
@@ -76,14 +76,16 @@ An image declares a feature's diagnostics only while the feature's option is on,
 | `bgp-neighbor` | `peer`, `vrf` | reader | BGP | One session in detail: its state, timers, capabilities and routes. `peer` is the neighbour's address or the session's interface. |
 | `bgp-route` | `prefix`, `family` (`ipv6` or `ipv4`, default `ipv6`), `vrf` | reader | BGP | One VRF's paths to a prefix: each path's AS path, next hop and attributes, and the best. |
 | `bfd-peers` | `vrf` | reader | BGP | One VRF's BFD sessions and their state. |
+| `ospf-neighbors` | `vrf` | reader | BGP | One VRF's OSPFv2 neighbours: their router IDs, states, interfaces and addresses. |
+| `ospf6-neighbors` | `vrf` | reader | BGP | One VRF's OSPFv3 neighbours: their router IDs, states and interfaces. |
 | `dhcp-leases` | `subnet`, `mac`, both optional | operator | DHCP | The leases of the DHCPv4 and DHCPv6 servers of every VRF, or of one `DHCPSubnet` or MAC address. |
 | `nat64-sessions` | `instance` | operator | NAT64 | A NAT64 instance's translated TCP, UDP and ICMP sessions and when each expires. `instance` is the `NAT64` document's name. |
 | `ntp-clients` | none | reader | NTP | The clients the time server answered, and its counts of requests. |
 | `wireguard` | `interface`, optional | reader | WireGuard | The WireGuard interfaces and their peers: public keys, endpoints, allowed IPs, the latest handshakes and the bytes sent and received. It shows no private or preshared key. |
 | `traceroute` | `address` | operator | every router | The routers on the path to an address, one probe a hop, 30 hops at most. |
 
-`vrf` takes `default` or the name of a `VRF` document. The BGP diagnostics run vtysh as a member of
-FRR's group `frrvty`, and the image runs them only while FRR runs.
+`vrf` takes `default` or the name of a `VRF` document. The BGP and OSPF diagnostics run vtysh as
+a member of FRR's group `frrvty`, and the image runs them only while FRR runs.
 
 ### Every node's, used most on a router
 

@@ -55,6 +55,35 @@ func TestFill(t *testing.T) {
 	}
 }
 
+// The marker's hold announces each OSPFv2 instance, of any VRF, at the highest metric and gives
+// each OSPFv3 interface the highest cost in place of its own, and leaves the commands that merely
+// start alike alone.
+func TestGracefulShutdownOSPF(t *testing.T) {
+	text := "interface eth1\n ip ospf area 0.0.0.0\n ip ospf cost 10\n ipv6 ospf6 area 0.0.0.0\n ipv6 ospf6 cost 10\nexit\n" +
+		"interface lan0\n ipv6 ospf6 area 0.0.0.1\n ipv6 ospf6 passive\nexit\n" +
+		"router ospf\n ospf router-id 192.0.2.1\nexit\nrouter ospf vrf tenant\nexit\nrouter ospf6\nexit\nrouter ospfx\nexit\n"
+	want := "interface eth1\n ip ospf area 0.0.0.0\n ip ospf cost 10\n ipv6 ospf6 area 0.0.0.0\n ipv6 ospf6 cost 65535\nexit\n" +
+		"interface lan0\n ipv6 ospf6 area 0.0.0.1\n ipv6 ospf6 cost 65535\n ipv6 ospf6 passive\nexit\n" +
+		"router ospf\n max-metric router-lsa administrative\n ospf router-id 192.0.2.1\nexit\n" +
+		"router ospf vrf tenant\n max-metric router-lsa administrative\nexit\nrouter ospf6\nexit\nrouter ospfx\nexit\n"
+	if got := gracefulShutdown(text); got != want {
+		t.Errorf("gracefulShutdown =\n%s\nwant\n%s", got, want)
+	}
+	// A fallback's commands indented otherwise, as FRR's parser takes them.
+	if got, want := gracefulShutdown("interface eth1\n\tipv6  ospf6 area 0.0.0.0\n  ipv6 ospf6 cost 10\nexit\n"), "interface eth1\n\tipv6  ospf6 area 0.0.0.0\n ipv6 ospf6 cost 65535\nexit\n"; got != want {
+		t.Errorf("gracefulShutdown of other indentation = %q, want %q", got, want)
+	}
+	// A fallback whose last line lacks its newline.
+	for text, want := range map[string]string{
+		"router ospf": "router ospf\n max-metric router-lsa administrative\n",
+		"interface eth1\n ipv6 ospf6 area 0.0.0.0": "interface eth1\n ipv6 ospf6 area 0.0.0.0\n ipv6 ospf6 cost 65535\n",
+	} {
+		if got := gracefulShutdown(text); got != want {
+			t.Errorf("gracefulShutdown(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
 // Each subcommand takes its arguments, and anything else is a usage error.
 func TestUsage(t *testing.T) {
 	for _, args := range [][]string{nil, {"fill"}, {"fill", "a"}, {"fill", "-x", "a", "b"}, {"reload"}, {"reload", "-x", "f"}, {"reload", "a", "b"}, {"restart"}} {

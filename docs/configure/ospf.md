@@ -1,6 +1,6 @@
 ---
 title: "Route with OSPF"
-description: "Run OSPFv2 and OSPFv3 per VRF on a router's links, in areas, with keys and BFD, announce other routes and a default route, and check the routes OSPF learns"
+description: "Run OSPFv2 and OSPFv3 per VRF on a router's links, in areas, with keys and BFD, announce other routes and a default route, and check the neighbours and the routes OSPF learns"
 ---
 
 # Route with OSPF
@@ -147,7 +147,10 @@ chalkctl config apply r1
 ```
 
 A delivery reloads FRR, which applies the changes. A new `area`, `pointToPoint` or `passive` of an
-interface restarts the adjacencies on it.
+interface restarts the adjacencies on it. `chalkctl status r1` lists the router's OSPF neighbours
+under `ospf:`, with their VRF, family, router ID, interface and state, and marks the block as a
+problem while a neighbour is in another state than Full or 2-Way. 2-Way is the state of two
+routers on a broadcast link that are neither designated router.
 
 `chalkctl router routes` lists the routes OSPF gave FRR's zebra in the default VRF as its third
 table, and `--protocol ospf` narrows the kernel's table to those zebra installed:
@@ -158,6 +161,23 @@ chalkctl router routes --node r1 --protocol ospf
 
 `INSTALLED` marks with `*` a route that zebra installed in the kernel; a route of another protocol
 with a lower distance, such as a static route, wins over OSPF's. `METRIC` is the route's cost.
+The diagnostics `ospf-neighbors` and `ospf6-neighbors` print FRR's view of one VRF's neighbours:
+
+```sh
+chalkctl node diag r1 ospf-neighbors vrf=tenant
+```
+
+## Upgrades hold OSPF too
+
+Before a router reboots in an upgrade, it announces its OSPF links at the highest cost:
+`max-metric router-lsa administrative` (RFC 6987) in OSPFv2 and the cost 65535 of each interface in
+OSPFv3. Its neighbours route through it only while no other path is left, and another router's
+neighbours must be Full or 2-Way. [Upgrade routers](../operate/upgrade.md) describes the run.
+The hold moves the traffic that passes through the router. An external route the router announces,
+a redistributed one or its default route, keeps its metric, so its neighbours keep preferring it
+over another router's of the same metric until the reboot ends the adjacencies. In OSPFv3 the
+prefixes of the router's own interfaces take the interface's cost, so those of a passive interface
+are announced at 65535 too.
 
 ## Change the router ID
 
@@ -184,7 +204,7 @@ The renderer of the output `frr` checks each interface's VRF:
 ## What OSPF does not do here
 
 - No graceful restart: FRR needs a command before each restart for it, which the router does not
-  send.
+  send; the highest cost of an upgrade's hold moves the traffic instead.
 - A default route only `always` or while the table holds one, not while a `PrefixList`'s route
   exists, as `defaultOriginateWhen` of BGP does: ospf6d cannot track one.
 - No stub or NSSA areas and no area ranges.
@@ -194,4 +214,5 @@ The renderer of the output `frr` checks each interface's VRF:
 - [`modules/router/ospf/kinds.nix`](https://github.com/chalkos-dev/chalkos-router/blob/main/modules/router/ospf/kinds.nix) describes each field.
 - [Route with BGP](bgp.md) runs BGP beside OSPF, such as internal sessions between the loopback
   addresses OSPF announces.
-- [Operations and diagnostics](../reference/operations.md) lists `chalkctl router routes`.
+- [Operations and diagnostics](../reference/operations.md) lists `chalkctl router routes` and the
+  OSPF diagnostics.

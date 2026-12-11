@@ -155,6 +155,8 @@ var (
 		r(`maximum-paths \d+`).slotted("maximum-paths").hiding("maximum-paths " + multipath),
 		r(`redistribute (?P<t>\S+)(?:(?P<rm> route-map) \S+)?`).slotted("redistribute ${t}${rm}"),
 		r(`default-information originate( always)?`).slotted("default-information originate"),
+		// chalkos-router-frr fill adds it while a reboot's hold is under way.
+		r(`max-metric router-lsa administrative`),
 	}}
 	ospf6Router = &kind{name: "router ospf6", exit: "exit", rules: []rule{
 		r(`ospf6 router-id \S+`).slotted("ospf6 router-id"),

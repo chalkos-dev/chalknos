@@ -7,7 +7,8 @@
 # after zebra is killed, which stops its clients, systemd starts the daemons again, they load
 # their config again and the session, its route and a static route come back. Last, FRR forms
 # OSPFv2 and OSPFv3 adjacencies with keys to the peer and installs the routes it learns, announces
-# its kernel's routes and a default route, and forms the adjacencies in a VRF.
+# its kernel's routes and a default route, keeps them at the highest cost while the hold of a reboot
+# lasts, and forms the adjacencies in a VRF.
 {
   pkgs,
   lib,
@@ -284,6 +285,7 @@ pkgs.testers.runNixOSTest {
           enable = true;
           inherit rendered;
           ospf = true;
+          shutdownMarker = "/run/frr-test/shutdown";
           fallback = goldens.router-none;
         };
         environment.systemPackages = [ pkgs.jq ];
@@ -356,6 +358,15 @@ pkgs.testers.runNixOSTest {
                 raise Exception(f"{a} reloaded to {b} differs from {b} loaded fresh:\n{diff}")
             if p := plan():
                 raise Exception(f"after the reload to {b}, the reload plans:\n{p}")
+
+    # The status hook reads these on every router: without an instance, ospfd answers no neighbour
+    # and ospf6d nothing at all.
+    with subtest("FRR without OSPF instances answers the status's questions"):
+        start("router-none")
+        v4 = machine.succeed("vtysh -c 'show ip ospf vrf all neighbor json'").strip()
+        v6 = machine.succeed("vtysh -c 'show ipv6 ospf6 vrf default neighbor json'").strip()
+        if v4 != "{}" or v6 != "":
+            raise Exception(f"without OSPF, ospfd answers {v4!r} and ospf6d {v6!r}")
 
     def session():
         try:
@@ -443,6 +454,24 @@ pkgs.testers.runNixOSTest {
             "ip route add 198.19.0.0/24 via 198.19.1.254 dev stub && ip -6 route add 2001:db8:19::/64 via 2001:db8:19:1::fe dev stub",
         )
         announced()
+        # What the status reads, for its tests' recordings.
+        print(machine.succeed("vtysh -c 'show ip ospf vrf all neighbor json'"))
+        print(machine.succeed("vtysh -c 'show ipv6 ospf6 vrf all neighbor json'"))
+
+    # While the hold lasts, the node's router LSAs announce its links at the highest cost, and the
+    # peer keeps the routes through the node, its only path to them.
+    with subtest("the hold of a reboot puts the node's links at the highest cost"):
+        running = "vtysh -c 'show running-config'"
+        peer = "ip netns exec peer vtysh --vty_socket /run/peer"
+        machine.succeed("touch /run/frr-test/shutdown && systemctl reload frr")
+        machine.succeed(f"{running} | grep -qx ' max-metric router-lsa administrative'", f"{running} | grep -qx ' ipv6 ospf6 cost 65535'")
+        if p := plan():
+            raise Exception(f"while the hold lasts, the reload plans:\n{p}")
+        machine.wait_until_succeeds(f"{peer} -c 'show ip ospf database router adv-router 192.0.2.1' | grep -q 'Metric: 65535'", timeout=30)
+        machine.wait_until_succeeds(f"{peer} -c 'show ipv6 ospf6 database router adv-router 192.0.2.1 detail' | grep -q 65535", timeout=30)
+        announced()
+        machine.succeed("rm /run/frr-test/shutdown && systemctl reload frr")
+        machine.fail(f"{running} | grep -q 'max-metric\\|cost 65535'")
 
     # The VRF tenant holds veth2, a second link to the peer, on which its own instance forms the
     # adjacencies while the default VRF's stay.
@@ -463,5 +492,7 @@ pkgs.testers.runNixOSTest {
             raise
         if p := plan():
             raise Exception(f"in the VRF, the reload plans:\n{p}")
+        print(machine.succeed("vtysh -c 'show ip ospf vrf all neighbor json'"))
+        print(machine.succeed("vtysh -c 'show ipv6 ospf6 vrf all neighbor json'"))
   '';
 }

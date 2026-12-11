@@ -37,15 +37,38 @@ func fill(rendered, fallback, out, dir, marker string) error {
 	return credentials.FillText(text, out, dir)
 }
 
+// ospf6MaxCost is an OSPFv3 interface's highest cost.
+const ospf6MaxCost = " ipv6 ospf6 cost 65535\n"
+
 // gracefulShutdown is the config with bgp graceful-shutdown in each BGP instance, which has its
-// peers prefer other paths to the router's routes (RFC 8326) while the sessions stay up.
+// peers prefer other paths to the router's routes (RFC 8326) while the sessions stay up, and with
+// the router's OSPF links at their highest cost, which its neighbours route through only while no
+// other path is left: each OSPFv2 instance announces max-metric router-lsa administrative (RFC
+// 6987), and each OSPFv3 interface takes the highest cost in place of its own. ospf6d's
+// stub-router administrative would end the router's IPv6 transit at once, last resort or not.
 func gracefulShutdown(text string) string {
 	var b strings.Builder
 	for line := range strings.Lines(text) {
-		b.WriteString(line)
-		if strings.HasPrefix(line, "router bgp ") {
-			b.WriteString(" bgp graceful-shutdown\n")
+		// A fallback config may indent its commands as FRR's parser takes them.
+		cmd := strings.Join(strings.Fields(line), " ")
+		if strings.HasPrefix(cmd, "ipv6 ospf6 cost ") {
+			continue
 		}
+		b.WriteString(line)
+		var hold string
+		switch {
+		case strings.HasPrefix(cmd, "router bgp "):
+			hold = " bgp graceful-shutdown\n"
+		case cmd == "router ospf" || strings.HasPrefix(cmd, "router ospf vrf "):
+			hold = " max-metric router-lsa administrative\n"
+		case strings.HasPrefix(cmd, "ipv6 ospf6 area "):
+			hold = ospf6MaxCost
+		}
+		// A fallback's last line may lack its newline, which has to end its command first.
+		if hold != "" && !strings.HasSuffix(line, "\n") {
+			b.WriteString("\n")
+		}
+		b.WriteString(hold)
 	}
 	return b.String()
 }
