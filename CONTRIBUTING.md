@@ -71,6 +71,35 @@ request. It runs the checks that boot VMs when the pull request's labels name th
 every end-to-end check of `nix/e2e.nix` and `e2e:<check>` one, such as `e2e:router-pair`; `vm`
 runs every VM check of `nix/checks` and `vm:<check>` one, such as `vm:dataplane`.
 
+## Dependencies
+
+chalkos-router is pinned to a chalkos release: go.mod requires it and the flake input
+`chalkos` names its tag, and the two move together. When chalkos publishes a release, its release
+workflow sends the repository dispatch `upstream-release` here. The workflow
+`.github/workflows/bump-upstream.yml` then runs `.github/scripts/bump-upstream.sh`, which moves
+go.mod, go.sum, the flake input, `flake.lock` and the vendor hash to the release. It opens the
+pull request `deps: update chalkos to <tag>` from the branch `deps/chalkos-<tag>`, labelled
+`dependencies`, and closes the pull request of an older chalkos release that is still open. A
+maintainer reviews and merges it, adding `e2e` when the release warrants the end-to-end checks.
+The merge's `deps:` type makes release-please release chalkos-router.
+
+When a dispatch was lost, or to make the pull request again, start the workflow by hand. An
+empty tag takes chalkos's newest release:
+
+```sh
+gh workflow run bump-upstream.yml -f dependency=chalkos -f tag=v0.32.0
+```
+
+To move chalkos on a branch of your own, run the script in the repository's root:
+
+```sh
+.github/scripts/bump-upstream.sh chalkos v0.32.0
+```
+
+Renovate, the Mend app, updates every other dependency each Monday, as chalkos's
+[Dependencies](https://chalkos.dev/contribute/dependencies/) page describes. It leaves chalkos
+alone, so no second pull request competes with the workflow's.
+
 ## Licence
 
 chalkos-router is licensed under the [Apache License 2.0](LICENSE). A contribution is licensed under

@@ -25,6 +25,12 @@
 # fails unless version.nix at the tag names the same version. With dry-run, the default, it only
 # lists the release. Without dry-run, started on main and for a tag with a GitHub release, it
 # publishes the images and assets of that release as the merge's run would have.
+#
+# Once release-please has created a release, dispatch sends the repository dispatch
+# upstream-release to chalkos-k8s, whose workflow bump-upstream.yml opens the pull request that
+# moves it to the release. It needs the tag alone, since chalkos-k8s builds chalkos-router from
+# source, so it runs beside the image builds rather than after them. A run started by hand with
+# tag dispatches nothing; start bump-upstream.yml in chalkos-k8s by hand instead.
 name: release
 
 on:
@@ -103,6 +109,34 @@ jobs:
         run: |
           for number in $(jq -r '.[].number' <<<"$PRS"); do
             gh pr ready --undo "$number"
+          done
+
+  # Tells chalkos-k8s of the new release. The App's token is scoped to it; a repository dispatch
+  # needs the App's contents permission on the repository it goes to.
+  dispatch:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: chalkos-k8s
+          permission-contents: write
+      - name: Send upstream-release
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: |
+          for repository in chalkos-k8s; do
+            gh api -X POST "repos/chalkos-dev/$repository/dispatches" -f event_type=upstream-release \
+              -f "client_payload[dependency]=chalkos-router" -f "client_payload[tag]=$TAG" --silent
+            echo "- chalkos-dev/$repository: upstream-release chalkos-router $TAG" >>"$GITHUB_STEP_SUMMARY"
           done
 
   # The commit to build, whether the run publishes, and the release images to build, from
