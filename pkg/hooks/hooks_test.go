@@ -121,8 +121,8 @@ func TestFactsAndRouting(t *testing.T) {
 	}
 }
 
-// routes lists the kernel's routes that the filter keeps, or BGP's selected paths within the
-// prefix, a row each; a source or filter it does not take is denied.
+// routes lists the kernel's routes that the filter keeps, or BGP's selected paths or OSPF's routes
+// within the prefix, a row each; a source or filter it does not take is denied.
 func TestRoutes(t *testing.T) {
 	var filter kernel.Filter
 	h := New(Options{
@@ -153,8 +153,28 @@ func TestRoutes(t *testing.T) {
 		t.Errorf("first BGP path = %v", first)
 	}
 
+	ospf := New(Options{
+		Run: &tooltest.Runner{Rules: []tooltest.Rule{
+			{Prefix: "/frr/vtysh -c show ip route ospf json", Out: recording(t, "ospf-routes.json")},
+			{Prefix: "/frr/vtysh -c show ipv6 route ospf6 json", Out: recording(t, "ospf6-routes.json")},
+		}},
+		Vtysh: "/frr/vtysh",
+	})
+	r = call(t, ospf, "routes", map[string]any{"source": "ospf", "prefix": "", "protocol": "", "table": ""})
+	rows, _ = r.GetFacts().AsMap()["routes"].([]any)
+	wantOSPF := []any{
+		map[string]any{"prefix": "198.18.0.0/24", "installed": "*", "metric": "20", "nextHops": "192.0.2.2 on veth0"},
+		map[string]any{"prefix": "2001:db8:18::/64", "installed": "*", "metric": "20", "nextHops": "fe80::9c5f:a0ff:fef2:99cc on veth0"},
+	}
+	if r.GetResult() != hookv1.RunResponse_RESULT_OK || !reflect.DeepEqual(rows, wantOSPF) {
+		t.Errorf("ospf routes = %v", r)
+	}
+	if r := call(t, New(Options{}), "routes", map[string]any{"source": "ospf", "prefix": "", "protocol": "", "table": ""}); r.GetResult() != hookv1.RunResponse_RESULT_OK || r.GetMessage() != "the image runs no OSPF" {
+		t.Errorf("ospf routes without FRR = %v", r)
+	}
+
 	for _, args := range []map[string]any{
-		{"source": "ospf", "prefix": "", "protocol": "", "table": ""},
+		{"source": "rip", "prefix": "", "protocol": "", "table": ""},
 		{"source": "kernel", "prefix": "2001:db8::", "protocol": "", "table": ""},
 		{"source": "kernel", "prefix": "", "protocol": "", "table": "mine"},
 	} {

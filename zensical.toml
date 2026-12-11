@@ -19,6 +19,7 @@ nav = [
     { "Set up" = "configure/set-up.md" },
     { "Firewall and NAT" = "configure/firewall-and-nat.md" },
     { "BGP" = "configure/bgp.md" },
+    { "OSPF" = "configure/ospf.md" },
     { "VRFs" = "configure/vrfs.md" },
     { "Policy routing" = "configure/policy-routing.md" },
     { "NAT64 and DNS" = "configure/nat64-and-dns.md" },

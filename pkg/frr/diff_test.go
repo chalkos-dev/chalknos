@@ -437,7 +437,7 @@ func TestCommunityListShift(t *testing.T) {
 func TestParseRefusesUnknownCommands(t *testing.T) {
 	for _, text := range []string{
 		"router bgp 1\n neighbor x ebgp-multihop 2\nexit\n",
-		"router ospf\nexit\n",
+		"router rip\nexit\n",
 		"route-map x permit 10\n set tag 5\nexit\n",
 		"ip route 0.0.0.0/0 192.0.2.1\n",
 	} {
@@ -452,5 +452,31 @@ func TestStringHidesPasswords(t *testing.T) {
 	p := Diff(mustParse(t, base), mustParse(t, edit(t, " neighbor peer-a password one", " neighbor peer-a password secret")))
 	if s := p.String(); strings.Contains(s, "secret") || !strings.Contains(s, "password <hidden>") {
 		t.Errorf("String() = %q", s)
+	}
+	keys := func(key string) *Config {
+		return mustParse(t, "interface eth1\n ip ospf message-digest-key 1 md5 "+key+"\n ipv6 ospf6 authentication key-id 1 hash-algo hmac-sha-256 key "+key+"\nexit\n")
+	}
+	p = Diff(keys("old"), keys("secret"))
+	if s := p.String(); strings.Contains(s, "secret") || strings.Contains(s, "old") || !strings.Contains(s, "md5 <hidden>") || !strings.Contains(s, "key <hidden>") {
+		t.Errorf("String() of OSPF keys = %q", s)
+	}
+}
+
+// An interface's new area and MD5 key replace the old ones after them, which ospfd and ospf6d
+// keep until they are gone; a new cost replaces the old in place.
+func TestDiffOSPFInterface(t *testing.T) {
+	iface := func(area, cost, key string) *Config {
+		return mustParse(t, "interface eth1\n ip ospf area "+area+"\n ip ospf cost "+cost+"\n ip ospf message-digest-key 1 md5 "+key+
+			"\n ipv6 ospf6 area "+area+"\nexit\nrouter ospf\n ospf router-id 192.0.2.1\nexit\n")
+	}
+	got := Diff(iface("0.0.0.0", "10", "one"), iface("0.0.0.1", "20", "two")).Script()
+	want := "interface eth1\n" +
+		" no ipv6 ospf6 area 0.0.0.0\n no ip ospf message-digest-key 1 md5 one\n no ip ospf area 0.0.0.0\n" +
+		" ip ospf area 0.0.0.1\n ip ospf cost 20\n ip ospf message-digest-key 1 md5 two\n ipv6 ospf6 area 0.0.0.1\nexit\n"
+	if got != want {
+		t.Errorf("plan:\n%s\nwant:\n%s", got, want)
+	}
+	if got, want := Diff(iface("0.0.0.0", "10", "one"), mustParse(t, "")).Script(), "interface eth1\n no ipv6 ospf6 area 0.0.0.0\n no ip ospf message-digest-key 1 md5 one\n no ip ospf cost 10\n no ip ospf area 0.0.0.0\nexit\nno router ospf\n"; got != want {
+		t.Errorf("plan without OSPF:\n%s\nwant:\n%s", got, want)
 	}
 }

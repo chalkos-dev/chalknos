@@ -36,7 +36,7 @@
           },
           "protocol": {
             "default": "",
-            "description": "Only the kernel's routes of this protocol, such as kernel, static, ra, dhcp or bgp.",
+            "description": "Only the kernel's routes of this protocol, such as kernel, static, ra, dhcp, bgp or ospf.",
             "type": "string"
           },
           "table": {
@@ -47,7 +47,7 @@
         },
         "type": "object"
       },
-      "help": "List a router's routes: the kernel's and the paths BGP selected",
+      "help": "List a router's routes: the kernel's, the paths BGP selected and OSPF's",
       "steps": [
         {
           "args": {
@@ -80,6 +80,23 @@
           },
           "output": {
             "name": "bgp",
+            "type": "table"
+          }
+        },
+        {
+          "args": {
+            "prefix": "args.prefix",
+            "protocol": "args.protocol",
+            "source": "\"ospf\"",
+            "table": "args.table"
+          },
+          "hook": "routes",
+          "name": "ospf",
+          "on": {
+            "anyOf": "node.name == args.node"
+          },
+          "output": {
+            "name": "ospf",
             "type": "table"
           }
         }

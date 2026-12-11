@@ -8,6 +8,9 @@ let
   inherit (chalkosLib) cel;
   # The documents of a router kind in the delivered config, by name.
   delivered = kind: cel.documents "config" "router.chalkos.dev/v1alpha1" kind;
+  # An IPv4 address in decimal without leading zeros, as router IDs and OSPF areas are written.
+  octet = "25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9]";
+  dottedQuad = types.strMatching "(${octet})([.](${octet})){3}";
   family = types.enum [
     "ipv4"
     "ipv6"
@@ -65,8 +68,34 @@ in
     group = "router.chalkos.dev";
     version = "v1alpha1";
   };
-  inherit delivered family;
+  inherit delivered dottedQuad family;
   inherit (cel) matchNames;
+  # Whether the RoutingPolicy p matches PrefixLists of the family f: the first it names is of f, as
+  # the policy's other lists are by a rule of its own. The reference check has found the policy
+  # and its lists, so document() returns them.
+  policyOfFamily =
+    p: f:
+    ''cel.bind(named, document("RoutingPolicy", ${p}).spec.terms.filter(t, t.match.prefixList != null), size(named) == 0 || document("PrefixList", named[0].match.prefixList).spec.family == ${f})'';
+  # The router ID of a BGP or an OSPF instance, an IPv4 unicast address, with the rules given
+  # besides.
+  routerID =
+    {
+      description,
+      rules ? [ ],
+    }:
+    chalkosLib.mkOption {
+      type = dottedQuad;
+      example = "192.0.2.1";
+      inherit description;
+      rules = [
+        {
+          description = "A router ID is an IPv4 unicast address: not 0.0.0.0, multicast or 255.255.255.255.";
+          rule = ''cel.bind(a, ip(self), a != ip("0.0.0.0") && !cidr("224.0.0.0/4").contains(a) && a != ip("255.255.255.255"))'';
+          messageExpression = ''"the router ID " + self + " is no IPv4 unicast address; give one that is neither 0.0.0.0, multicast nor 255.255.255.255"'';
+        }
+      ]
+      ++ rules;
+    };
   # An interface's name, or a glob of names: a prefix and `*`, the one wildcard nftables matches.
   interface = types.strMatching "[A-Za-z0-9_.:@-]{1,15}|[A-Za-z0-9_.:@-]{0,14}[*]";
   interfaceText = "by name or glob, a glob being a prefix followed by `*`";

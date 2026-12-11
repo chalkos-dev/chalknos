@@ -1,0 +1,16 @@
+# OSPF on a core link with a key and on a passive LAN, whose router ID a later delivery may not
+# change.
+apiVersion: router.chalkos.dev/v1alpha1
+kind: OSPF
+metadata: {name: ospf}
+spec:
+  routerID: 192.0.2.1
+  interfaces:
+    - {name: eth1, pointToPoint: true, authentication: {secretRef: {name: ospf, key: core}}}
+    - {name: lan0, passive: true}
+---
+apiVersion: chalkos.dev/v1alpha1
+kind: Secret
+metadata: {name: ospf}
+spec:
+  data: {core: example-key}

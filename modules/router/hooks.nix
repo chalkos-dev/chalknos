@@ -119,9 +119,9 @@ in
     status.hook = config.chalkos.hooks.status;
     commands.names = [ "router" ];
     # chalkctl router routes --node r1: the kernel's routes of the main table, then the paths BGP
-    # selected, each a table.
+    # selected and the routes OSPF gave zebra, each a table.
     operations.routes = chalkosLib.operation {
-      help = "List a router's routes: the kernel's and the paths BGP selected";
+      help = "List a router's routes: the kernel's, the paths BGP selected and OSPF's";
       args = {
         node = lib.mkOption {
           type = lib.types.str;
@@ -135,7 +135,7 @@ in
         protocol = lib.mkOption {
           type = lib.types.str;
           default = "";
-          description = "Only the kernel's routes of this protocol, such as kernel, static, ra, dhcp or bgp.";
+          description = "Only the kernel's routes of this protocol, such as kernel, static, ra, dhcp, bgp or ospf.";
         };
         table = lib.mkOption {
           type = lib.types.str;
@@ -164,6 +164,7 @@ in
           [
             "kernel"
             "bgp"
+            "ospf"
           ];
     };
   };

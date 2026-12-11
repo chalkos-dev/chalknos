@@ -1,0 +1,16 @@
+# The OSPF document of base.yaml under another name, with another router ID, which FRR would not
+# take while the instance runs.
+apiVersion: router.chalkos.dev/v1alpha1
+kind: OSPF
+metadata: {name: core}
+spec:
+  routerID: 192.0.2.2
+  interfaces:
+    - {name: eth1, pointToPoint: true, authentication: {secretRef: {name: ospf, key: core}}}
+    - {name: lan0, passive: true}
+---
+apiVersion: chalkos.dev/v1alpha1
+kind: Secret
+metadata: {name: ospf}
+spec:
+  data: {core: example-key}

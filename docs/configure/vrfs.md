@@ -7,7 +7,9 @@ description: "Put a router's links into VRFs, run a BGP instance in each and imp
 
 A VRF gives a set of links a routing table of their own. The router routes a packet that arrives
 on a VRF's link by that table alone, so two VRFs may use the same addresses. This page puts links
-into VRFs, runs BGP in each, imports routes from one VRF into another and checks the result.
+into VRFs, runs BGP in each, imports routes from one VRF into another and checks the result. An
+`OSPF` document with `vrf` runs OSPF in a VRF too, as [Route with OSPF](ospf.md#run-ospf-in-a-vrf)
+shows.
 [VRFs on a router](../how-it-works/vrfs.md) explains how chalkos-router renders them.
 
 ## Before you begin

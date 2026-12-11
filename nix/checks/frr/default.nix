@@ -5,7 +5,9 @@
 # one FRR shows when it starts on the second, and for which the reload plans nothing. Then FRR
 # runs a BGP session with a password to a peer in a network namespace: after bgpd is killed, and
 # after zebra is killed, which stops its clients, systemd starts the daemons again, they load
-# their config again and the session, its route and a static route come back.
+# their config again and the session, its route and a static route come back. Last, FRR forms
+# OSPFv2 and OSPFv3 adjacencies with keys to the peer and installs the routes it learns, announces
+# its kernel's routes and a default route, and forms the adjacencies in a VRF.
 {
   pkgs,
   lib,
@@ -23,6 +25,8 @@ let
     "staticd"
     "bfdd"
     "bgpd"
+    "ospfd"
+    "ospf6d"
   ];
   # The rendered config, which frr.service fills in.
   rendered = "/run/frr-test/frr.conf";
@@ -58,14 +62,75 @@ let
      exit-address-family
     exit
   '';
+  # OSPF on veth0 with the key of a credential, which the fill fills in, and the peer's OSPF with
+  # the same key, which announces the prefixes of its link lan.
+  ospfInterface = name: key: ''
+    interface ${name}
+     ip ospf area 0.0.0.0
+     ip ospf network point-to-point
+     ip ospf authentication message-digest
+     ip ospf message-digest-key 1 md5 ${key}
+     ipv6 ospf6 area 0.0.0.0
+     ipv6 ospf6 network point-to-point
+     ipv6 ospf6 authentication key-id 1 hash-algo hmac-sha-256 key ${key}
+    exit
+  '';
+  # The instances of both families in the VRF vrf, " vrf <name>" or "" for the default one, with
+  # the lines given.
+  ospfRouters = vrf: id: lines: ''
+    router ospf${vrf}
+     ospf router-id ${id}
+    ${lines}exit
+    router ospf6${vrf}
+     ospf6 router-id ${id}
+    ${lines}exit
+  '';
+  # The node announces its kernel's routes and a default route, in the default VRF and in tenant.
+  announce = " redistribute kernel\n default-information originate always\n";
+  adjacency = pkgs.writeText "adjacency.conf" (
+    "frr defaults traditional\nlog syslog informational\n"
+    + ospfInterface "veth0" "@secret_ospf.core@"
+    + ospfRouters "" "192.0.2.1" announce
+  );
+  # Besides, the VRF tenant's instance on veth2, with a router ID of its own.
+  adjacencyVRF = pkgs.writeText "adjacency-vrf.conf" (
+    "frr defaults traditional\nlog syslog informational\n"
+    + ospfInterface "veth0" "@secret_ospf.core@"
+    + ospfInterface "veth2" "@secret_ospf.core@"
+    + ospfRouters "" "192.0.2.1" announce
+    + ospfRouters " vrf tenant" "192.0.2.3" announce
+  );
+  peerOSPF = pkgs.writeText "peer-ospf.conf" (
+    "frr defaults traditional\nhostname peer\n"
+    + ospfInterface "veth1" "example-key"
+    + ospfInterface "veth3" "example-key"
+    + ''
+      interface lan
+       ip ospf area 0.0.0.0
+       ip ospf passive
+       ipv6 ospf6 area 0.0.0.0
+       ipv6 ospf6 passive
+      exit
+    ''
+    + ospfRouters "" "192.0.2.2" ""
+  );
   testdata = ../../../pkg/frr/testdata;
   edge = testdata + "/edge.conf";
+  ospf = testdata + "/ospf.conf";
   goldens = {
     router-none = testdata + "/none.conf";
     router-leaf = testdata + "/leaf.conf";
     router-edge = edge;
     router-vrf = testdata + "/vrf.conf";
     router-tracked = testdata + "/tracked.conf";
+    router-ospf = ospf;
+    # Another area and cost, the core links without their keys, the kernel's routes announced
+    # without a policy and the default route always.
+    router-ospf-changed = pkgs.runCommand "ospf-changed.conf" { } ''
+      sed -e 's/ 0\.0\.0\.1$/ 0.0.0.2/' -e 's/cost 10$/cost 20/' \
+        -e '/authentication/d' -e '/message-digest-key/d' -e 's/ route-map rp-statics$//' \
+        -e 's/^ default-information originate$/ default-information originate always/' ${ospf} >$out
+    '';
     # A peer's new password and a route-map entry less.
     router-edge-changed = pkgs.runCommand "edge-changed.conf" { } ''
       sed -e 's/^\( neighbor peer-fabric password\) .*/\1 rotated/' \
@@ -159,6 +224,30 @@ let
       "router-vrf"
       "router-none"
     ]
+    [
+      "router-none"
+      "router-ospf"
+    ]
+    [
+      "router-ospf"
+      "router-ospf-changed"
+    ]
+    [
+      "router-ospf-changed"
+      "router-ospf"
+    ]
+    [
+      "router-ospf"
+      "router-edge"
+    ]
+    [
+      "router-edge"
+      "router-ospf"
+    ]
+    [
+      "router-ospf"
+      "router-none"
+    ]
   ];
   # FRR's running config as lines that each name their contexts, sorted: FRR orders some
   # commands by when they were given. The hostname, which a plan sets and a start leaves as the
@@ -194,9 +283,12 @@ pkgs.testers.runNixOSTest {
         chalkos.router.frr = {
           enable = true;
           inherit rendered;
+          ospf = true;
           fallback = goldens.router-none;
         };
         environment.systemPackages = [ pkgs.jq ];
+        # NixOS's firewall drops OSPF, IP protocol 89, which a router's own ruleset accepts.
+        networking.firewall.enable = false;
         # The test starts FRR on each config, with the credentials chalkd's grant would load.
         systemd.services = {
           frr = {
@@ -237,6 +329,7 @@ pkgs.testers.runNixOSTest {
         machine.succeed("mkdir -p /run/frr-test /run/chalkos/credentials/frr")
         machine.succeed("printf example-password >/run/chalkos/credentials/frr/bgp.fabric")
         machine.succeed("printf example-password >/run/chalkos/credentials/frr/bgp.password")
+        machine.succeed("printf example-key >/run/chalkos/credentials/frr/ospf.core")
 
     fresh = {}
     for name in goldens:
@@ -316,5 +409,59 @@ pkgs.testers.runNixOSTest {
         session()
         if (got := machine.succeed("${running}")) != before:
             raise Exception(f"after zebra's restart, FRR runs:\n{got}")
+
+    with subtest("FRR forms OSPF adjacencies with keys and learns the peer's routes"):
+        machine.succeed(
+            "ip -n peer link add lan type dummy && ip -n peer link set lan up",
+            "ip -n peer address add 198.18.0.1/24 dev lan && ip -n peer address add 2001:db8:18::1/64 dev lan nodad",
+            "systemd-run --unit=peer-ospfd ip netns exec peer ${frr}/libexec/frr/ospfd -N peer -f ${peerOSPF}"
+            + " -i /run/peer/ospfd.pid -z /run/peer/zserv.api --vty_socket /run/peer -A 127.0.0.1",
+            "systemd-run --unit=peer-ospf6d ip netns exec peer ${frr}/libexec/frr/ospf6d -N peer -f ${peerOSPF}"
+            + " -i /run/peer/ospf6d.pid -z /run/peer/zserv.api --vty_socket /run/peer -A 127.0.0.1",
+        )
+        machine.succeed("install -m 644 ${adjacency} ${rendered} && systemctl restart frr")
+        try:
+            machine.wait_until_succeeds("ip route show 198.18.0.0/24 proto ospf | grep -q 'via 192.0.2.2 dev veth0'", timeout=90)
+            machine.wait_until_succeeds("ip -6 route show 2001:db8:18::/64 proto ospf | grep -q 'via fe80::.* dev veth0'", timeout=90)
+        except Exception:
+            print(machine.execute("vtysh -c 'show running-config'; vtysh -c 'show ip ospf neighbor'; vtysh -c 'show ipv6 ospf6 neighbor'; ip netns exec peer vtysh --vty_socket /run/peer -c 'show ip ospf neighbor' -c 'show ipv6 ospf6 neighbor'; journalctl -u frr-ospfd.service -u frr-ospf6d.service -u peer-ospfd.service -u peer-ospf6d.service")[1])
+            raise
+        # What the routes hook reads, for its tests' recordings.
+        print(machine.succeed("vtysh -c 'show ip route ospf json'"))
+        print(machine.succeed("vtysh -c 'show ipv6 route ospf6 json'"))
+
+    # The node's kernel routes a prefix of each family through a link of its own, which OSPF
+    # announces, and its default route.
+    def announced():
+        for family, prefix in [("", "198.19.0.0/24"), ("", "default"), ("-6", "2001:db8:19::/64"), ("-6", "default")]:
+            machine.wait_until_succeeds(f"ip -n peer {family} route show {prefix} proto ospf | grep -q 'dev veth1'", timeout=60)
+
+    with subtest("OSPF announces the kernel's routes and a default route"):
+        machine.succeed(
+            "ip link add stub type dummy && ip link set stub up",
+            "ip address add 198.19.1.1/24 dev stub && ip -6 address add 2001:db8:19:1::1/64 dev stub nodad",
+            "ip route add 198.19.0.0/24 via 198.19.1.254 dev stub && ip -6 route add 2001:db8:19::/64 via 2001:db8:19:1::fe dev stub",
+        )
+        announced()
+
+    # The VRF tenant holds veth2, a second link to the peer, on which its own instance forms the
+    # adjacencies while the default VRF's stay.
+    with subtest("FRR forms OSPF adjacencies in a VRF"):
+        machine.succeed(
+            "ip link add tenant type vrf table 100 && ip link set tenant up",
+            "ip link add veth2 type veth peer name veth3 netns peer && ip link set veth2 master tenant",
+            "ip address add 100.64.0.1/24 dev veth2 && ip link set veth2 up",
+            "ip -n peer address add 100.64.0.2/24 dev veth3 && ip -n peer link set veth3 up",
+        )
+        machine.succeed("install -m 644 ${adjacencyVRF} ${rendered} && systemctl reload frr")
+        try:
+            machine.wait_until_succeeds("ip route show vrf tenant 198.18.0.0/24 proto ospf | grep -q 'via 100.64.0.2 dev veth2'", timeout=90)
+            machine.wait_until_succeeds("ip -6 route show vrf tenant 2001:db8:18::/64 proto ospf | grep -q 'dev veth2'", timeout=90)
+            machine.wait_until_succeeds("ip route show 198.18.0.0/24 proto ospf | grep -q 'via 192.0.2.2 dev veth0'", timeout=30)
+        except Exception:
+            print(machine.execute("vtysh -c 'show running-config'; vtysh -c 'show ip ospf vrf all neighbor'; vtysh -c 'show ipv6 ospf6 vrf all neighbor'; ip netns exec peer vtysh --vty_socket /run/peer -c 'show ip ospf neighbor' -c 'show ipv6 ospf6 neighbor'; journalctl -u frr-ospfd.service -u frr-ospf6d.service -u peer-ospf6d.service")[1])
+            raise
+        if p := plan():
+            raise Exception(f"in the VRF, the reload plans:\n{p}")
   '';
 }

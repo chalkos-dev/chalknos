@@ -32,7 +32,8 @@ func TestConform(t *testing.T) {
 			{Hook: "bgp-restore", Want: "RESULT_OK"},
 			{Hook: "routes", Args: none, Want: "RESULT_OK"},
 			{Hook: "routes", Args: map[string]any{"source": "bgp", "prefix": "", "protocol": "", "table": ""}, Want: "RESULT_OK"},
-			{Hook: "routes", Args: map[string]any{"source": "ospf", "prefix": "", "protocol": "", "table": ""}, Want: "RESULT_DENIED"},
+			{Hook: "routes", Args: map[string]any{"source": "ospf", "prefix": "", "protocol": "", "table": ""}, Want: "RESULT_OK"},
+			{Hook: "routes", Args: map[string]any{"source": "rip", "prefix": "", "protocol": "", "table": ""}, Want: "RESULT_DENIED"},
 		},
 	})
 }

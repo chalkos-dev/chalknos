@@ -246,9 +246,10 @@ runs `chalkos-router-frr fill`, which writes `/run/frr/frr.conf` with each passw
 placeholder replaced by its credential. Only root reads the file, mode 0600, and
 `/etc/frr/frr.conf` links to it.
 
-`chalkos-router-frr fill` fills in the password lines alone. A placeholder elsewhere stays as
-written, and a description cannot hold one, as it holds no `@`. A password that is empty, longer
-than 80 characters, or holds white space, a line break or anything but printable ASCII fails the
+`chalkos-router-frr fill` fills in the password lines alone, and the key lines of the `OSPF`
+interfaces, which take keys of 16 characters at most. A placeholder elsewhere stays as written,
+and a description cannot hold one, as it holds no `@`. A password that is empty, longer than 80
+characters, or holds white space, a line break or anything but printable ASCII fails the
 unit and leaves the file as it was. So does a placeholder whose credential the unit lacks.
 
 A rotated password changes no rendered file. The effect of `frr` fires all the same, because the
@@ -296,7 +297,8 @@ has config: the unit's condition is the directory `/run/chalkos/credentials/frr`
 
 ## systemd runs FRR's daemons
 
-FRR runs as five daemons: mgmtd, zebra, staticd, bfdd and bgpd. Each has a unit of its own,
+FRR runs as five daemons: mgmtd, zebra, staticd, bfdd and bgpd, and on a router image ospfd and
+ospf6d for [OSPF](../configure/ospf.md) besides. Each has a unit of its own,
 `frr-mgmtd.service`, `frr-zebra.service` and so on, which starts after `frr.service` has filled in
 the config. FRR's watchfrr and its start scripts are not in the image: they start daemons through
 `/bin/sh`, which the images lack. `frr.service` is a oneshot unit that writes the config, wants the
@@ -307,8 +309,8 @@ unit then runs `vtysh -b -d <daemon>`, which loads the daemon's commands of `/et
 into it. A config that `vtysh` cannot load fails the unit. Each daemon loads its own part of the
 config at boot and again when it restarts, since a daemon starts without config.
 
-systemd restarts a daemon that fails, one second later. staticd, bfdd and bgpd are clients of
-zebra and are bound to its unit, so a zebra that fails stops them too. As with FRR's watchfrr,
+systemd restarts a daemon that fails, one second later. staticd, bfdd, bgpd, ospfd and ospf6d are
+clients of zebra and are bound to its unit, so a zebra that fails stops them too. As with FRR's watchfrr,
 `frr.service` starts them again once zebra runs, and each loads its config again. mgmtd holds the config of staticd and zebra and keeps running, and sends that config to
 each of them when it connects again. The logs of each daemon are in the journal of its own unit,
 such as `chalkctl logs <node> --unit=frr-bgpd.service`, and those of a reload in the journal of

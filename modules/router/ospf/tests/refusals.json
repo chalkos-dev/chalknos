@@ -1,0 +1,468 @@
+{
+  "about": "A valid OSPF document, and per case one that its schema or rules refuse.",
+  "base": [
+    {
+      "apiVersion": "router.chalkos.dev/v1alpha1",
+      "kind": "OSPF",
+      "metadata": {
+        "name": "ospf"
+      },
+      "spec": {
+        "routerID": "192.0.2.1",
+        "interfaces": [
+          {
+            "name": "eth1"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "networkd.chalkos.dev/v1alpha1",
+      "kind": "Network",
+      "metadata": {
+        "name": "10-eth0"
+      },
+      "spec": {
+        "match": {
+          "name": "eth0"
+        }
+      }
+    }
+  ],
+  "cases": {
+    "router-id-224.0.0.5": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "OSPF",
+          "metadata": {
+            "name": "ospf"
+          },
+          "spec": {
+            "routerID": "224.0.0.5",
+            "interfaces": [
+              {
+                "name": "eth1"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "OSPF",
+          "name": "ospf",
+          "path": "spec.routerID",
+          "message": "the router ID 224.0.0.5 is no IPv4 unicast address; give one that is neither 0.0.0.0, multicast nor 255.255.255.255"
+        }
+      ]
+    },
+    "key-no-credential": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "OSPF",
+          "metadata": {
+            "name": "ospf"
+          },
+          "spec": {
+            "routerID": "192.0.2.1",
+            "interfaces": [
+              {
+                "name": "eth1",
+                "authentication": {
+                  "secretRef": {
+                    "name": "ospf",
+                    "key": "core link"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "chalkos.dev/v1alpha1",
+          "kind": "Secret",
+          "metadata": {
+            "name": "ospf"
+          },
+          "spec": {
+            "data": {
+              "core link": "example-key"
+            }
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "OSPF",
+          "name": "ospf",
+          "path": "spec.interfaces",
+          "message": "the Secret's name and key hold letters, digits, '.', '_' and '-' alone, as the names of frr.service's credentials do"
+        }
+      ]
+    },
+    "interface-twice": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "OSPF",
+          "metadata": {
+            "name": "ospf"
+          },
+          "spec": {
+            "routerID": "192.0.2.1",
+            "interfaces": [
+              {
+                "name": "eth1"
+              },
+              {
+                "name": "eth1",
+                "passive": true
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "OSPF/ospf: spec.interfaces[0].name, spec.interfaces[1].name: \"eth1\" is not unique; give each interface one entry"
+        }
+      ]
+    },
+    "no-family": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "OSPF",
+          "metadata": {
+            "name": "ospf"
+          },
+          "spec": {
+            "routerID": "192.0.2.1",
+            "families": {
+              "ipv4": null,
+              "ipv6": null
+            },
+            "interfaces": [
+              {
+                "name": "eth1"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "OSPF",
+          "name": "ospf",
+          "path": "spec.families",
+          "message": "OSPF carries the routes of no family; give families.ipv4 or families.ipv6, an empty one announcing the interfaces' prefixes alone"
+        }
+      ]
+    },
+    "present-in-a-vrf": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "table": 100,
+            "interfaces": [
+              "tenant0"
+            ]
+          }
+        },
+        {
+          "apiVersion": "networkd.chalkos.dev/v1alpha1",
+          "kind": "Network",
+          "metadata": {
+            "name": "20-tenant0"
+          },
+          "spec": {
+            "match": {
+              "name": "tenant0"
+            }
+          }
+        },
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "OSPF",
+          "metadata": {
+            "name": "tenant"
+          },
+          "spec": {
+            "vrf": "tenant",
+            "routerID": "192.0.2.1",
+            "families": {
+              "ipv4": {
+                "defaultOriginate": "present"
+              }
+            },
+            "interfaces": [
+              {
+                "name": "tenant0"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "OSPF",
+          "message": "OSPF tenant announces a default route while the table of a VRF other than the default one holds one, which it always does, as the table ends in an unreachable default route; use defaultOriginate: always"
+        }
+      ]
+    },
+    "policy-of-the-other-family": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "PrefixList",
+          "metadata": {
+            "name": "v6"
+          },
+          "spec": {
+            "family": "ipv6",
+            "entries": [
+              {
+                "prefix": "2001:db8::/32"
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "RoutingPolicy",
+          "metadata": {
+            "name": "statics"
+          },
+          "spec": {
+            "terms": [
+              {
+                "match": {
+                  "prefixList": "v6"
+                },
+                "then": {
+                  "action": "accept"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "OSPF",
+          "metadata": {
+            "name": "ospf"
+          },
+          "spec": {
+            "routerID": "192.0.2.1",
+            "families": {
+              "ipv4": {
+                "redistribute": [
+                  {
+                    "from": "kernel",
+                    "policy": "statics"
+                  }
+                ]
+              }
+            },
+            "interfaces": [
+              {
+                "name": "eth1"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "OSPF",
+          "name": "ospf",
+          "path": "spec.families",
+          "message": "the ipv4 family redistributes through the RoutingPolicy statics, which matches a PrefixList of another family"
+        }
+      ]
+    },
+    "policy-of-bgp-alone": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "CommunityList",
+          "metadata": {
+            "name": "blackhole"
+          },
+          "spec": {
+            "communities": [
+              "64512:666"
+            ]
+          }
+        },
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "RoutingPolicy",
+          "metadata": {
+            "name": "statics"
+          },
+          "spec": {
+            "terms": [
+              {
+                "match": {
+                  "communityList": "blackhole"
+                },
+                "then": {
+                  "action": "reject"
+                }
+              }
+            ],
+            "default": "accept"
+          }
+        },
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "OSPF",
+          "metadata": {
+            "name": "ospf"
+          },
+          "spec": {
+            "routerID": "192.0.2.1",
+            "families": {
+              "ipv4": {
+                "redistribute": [
+                  {
+                    "from": "bgp",
+                    "policy": "statics"
+                  }
+                ]
+              }
+            },
+            "interfaces": [
+              {
+                "name": "eth1"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "OSPF",
+          "name": "ospf",
+          "path": "spec.families",
+          "message": "the ipv4 family redistributes through the RoutingPolicy statics, whose terms match communities or AS paths, set local preference, communities or a prepend, which OSPF knows nothing of, or set a med outside 1 to 16777214, which OSPF cannot announce; give OSPF a policy of PrefixLists and a med in that range alone"
+        }
+      ]
+    },
+    "policy-metric-0": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "RoutingPolicy",
+          "metadata": {
+            "name": "statics"
+          },
+          "spec": {
+            "terms": [
+              {
+                "then": {
+                  "action": "accept",
+                  "med": 0
+                }
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "OSPF",
+          "metadata": {
+            "name": "ospf"
+          },
+          "spec": {
+            "routerID": "192.0.2.1",
+            "families": {
+              "ipv4": {
+                "redistribute": [
+                  {
+                    "from": "kernel",
+                    "policy": "statics"
+                  }
+                ]
+              }
+            },
+            "interfaces": [
+              {
+                "name": "eth1"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "OSPF",
+          "name": "ospf",
+          "path": "spec.families",
+          "message": "the ipv4 family redistributes through the RoutingPolicy statics, whose terms match communities or AS paths, set local preference, communities or a prepend, which OSPF knows nothing of, or set a med outside 1 to 16777214, which OSPF cannot announce; give OSPF a policy of PrefixLists and a med in that range alone"
+        }
+      ]
+    },
+    "vrf-all": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "VRF",
+          "metadata": {
+            "name": "all"
+          },
+          "spec": {
+            "table": 101,
+            "interfaces": [
+              "all0"
+            ]
+          }
+        },
+        {
+          "apiVersion": "networkd.chalkos.dev/v1alpha1",
+          "kind": "Network",
+          "metadata": {
+            "name": "20-all0"
+          },
+          "spec": {
+            "match": {
+              "name": "all0"
+            }
+          }
+        },
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "OSPF",
+          "metadata": {
+            "name": "all"
+          },
+          "spec": {
+            "vrf": "all",
+            "routerID": "192.0.2.1",
+            "interfaces": [
+              {
+                "name": "all0"
+              }
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "OSPF",
+          "name": "all",
+          "path": "spec.vrf",
+          "message": "FRR reads the VRF all as every VRF, so OSPF cannot run in it; give the VRF another name"
+        }
+      ]
+    }
+  }
+}

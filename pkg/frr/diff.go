@@ -17,7 +17,8 @@ type Op struct {
 // A Plan is what turns FRR's running config into frr.conf, in the order vtysh runs it.
 type Plan struct {
 	// Remove deletes commands frr.conf lacks from contexts, then the neighbours and peer groups
-	// it lacks, then the BGP instances it lacks or has with another AS number.
+	// it lacks, then the BGP instances it lacks or has with another AS number, and the OSPF
+	// instances it lacks.
 	Remove []Op
 	// Add creates the contexts and commands FRR lacks, in frr.conf's order, which defines what
 	// a command names before the command.
@@ -57,12 +58,13 @@ func (p Plan) Script() string {
 	return b.String()
 }
 
-var password = regexp.MustCompile(`( password )\S+`)
+var password = regexp.MustCompile(`( password | md5 | key )\S+`)
 
-// hide replaces the passwords of the peers' password lines in s.
+// hide replaces the passwords of the peers' password lines and the keys of the OSPF interfaces'
+// key lines in s.
 func hide(s string) string { return password.ReplaceAllString(s, "${1}<hidden>") }
 
-// String is the script without the peers' passwords, for the log.
+// String is the script without the peers' passwords and the OSPF keys, for the log.
 func (p Plan) String() string { return hide(p.Script()) }
 
 func negate(cmd string) string {
@@ -169,7 +171,7 @@ func Diff(running, target *Config) Plan {
 		tc := target.byID[rc.id]
 		if tc == nil {
 			switch rc.kind {
-			case bgp:
+			case bgp, ospfRouter, ospf6Router:
 				if strings.Contains(rc.Keys[0], " vrf ") {
 					vrfInstances = append(vrfInstances, rc.parentOp(negate(rc.Keys[0])))
 				} else {

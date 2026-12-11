@@ -1,0 +1,108 @@
+# A site router on OSPF: point-to-point links into the backbone on each core link, with BFD and a
+# key, a link into area 0.0.0.1, which makes the router an area border router, and the LAN, whose
+# prefixes OSPF announces without forming adjacencies on it. It announces the statics of its
+# Network documents that a policy lets through, at a metric of its own, and a default route while
+# its table holds one. A second instance runs OSPFv2 alone in the VRF tenant, where it announces a
+# default route always. The firewall accepts OSPF and BFD on the links that form adjacencies.
+apiVersion: router.chalkos.dev/v1alpha1
+kind: Router
+metadata: {name: router}
+spec:
+  management: {interfaces: [mgmt0]}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 10-mgmt}
+spec:
+  match: {name: mgmt0}
+  network: {dhcp: "yes"}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 20-core0}
+spec:
+  match: {name: core0}
+  network: {address: ["198.51.100.0/31"]}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 20-core1}
+spec:
+  match: {name: core1}
+  network: {address: ["198.51.100.2/31"]}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 21-area1}
+spec:
+  match: {name: area1}
+  network: {address: ["198.51.100.4/31"]}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 30-lan}
+spec:
+  match: {name: lan0}
+  network: {address: ["192.0.2.1/24", "2001:db8:1::1/64"]}
+  route: [{destination: 203.0.113.0/24, gateway: 192.0.2.254}]
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 40-tenant}
+spec:
+  match: {name: tenant0}
+  network: {address: ["198.51.100.6/31"]}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: VRF
+metadata: {name: tenant}
+spec: {table: 100, interfaces: [tenant0]}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: OSPF
+metadata: {name: ospf}
+spec:
+  routerID: 192.0.2.1
+  families:
+    ipv4:
+      redistribute: [{from: kernel, policy: statics}]
+      defaultOriginate: present
+    ipv6: {defaultOriginate: present}
+  bfd: {receiveMs: 100, transmitMs: 100}
+  interfaces:
+    - name: "core*"
+      pointToPoint: true
+      cost: 10
+      bfd: true
+      authentication: {secretRef: {name: ospf, key: core}}
+    - {name: area1, area: 0.0.0.1, pointToPoint: true}
+    - {name: lan0, passive: true}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: OSPF
+metadata: {name: tenant}
+spec:
+  vrf: tenant
+  routerID: 192.0.2.1
+  families:
+    ipv4: {defaultOriginate: always}
+  interfaces: [{name: tenant0, pointToPoint: true}]
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: PrefixList
+metadata: {name: statics}
+spec:
+  family: ipv4
+  entries: [{prefix: 203.0.113.0/24}]
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: RoutingPolicy
+metadata: {name: statics}
+spec:
+  terms: [{match: {prefixList: statics}, then: {action: accept, med: 20}}]
+---
+apiVersion: chalkos.dev/v1alpha1
+kind: Secret
+metadata: {name: ospf}
+spec:
+  data: {core: example-key}
