@@ -602,7 +602,18 @@ func (h *Hooks) PeerCarries(ctx context.Context, c hook.Call, a PeerCarriesArgs)
 
 // shutdown reports whether the marker of a graceful shutdown exists.
 func (h *Hooks) shutdown() (bool, error) {
-	_, err := os.Stat(h.o.Marker)
+	return exists(h.o.Marker)
+}
+
+// restoring is the file Restore renames the marker to until the reload that ends the shutdown
+// succeeds, so that a Restore after a failed reload reloads again.
+func (h *Hooks) restoring() string {
+	return h.o.Marker + ".restoring"
+}
+
+// exists reports whether the file at path exists.
+func exists(path string) (bool, error) {
+	_, err := os.Stat(path)
 	switch {
 	case err == nil:
 		return true, nil
@@ -640,21 +651,31 @@ func (h *Hooks) Shutdown(ctx context.Context, c hook.Call, _ hook.None) hook.Res
 }
 
 // Restore ends a graceful shutdown that Shutdown announced and no reboot cleared, as after a run
-// stopped before the reboot: it removes the marker and reloads frr.service. Without the marker it
-// changes nothing.
+// stopped before the reboot: it renames the marker to restoring, which fill does not read, reloads
+// frr.service and removes restoring once the reload succeeded, so a Restore after a failed reload
+// reloads again. Without either file it changes nothing.
 func (h *Hooks) Restore(ctx context.Context, c hook.Call, _ hook.None) hook.Result[hook.None] {
 	shutdown, err := h.shutdown()
 	if err != nil {
 		return hook.Retry[hook.None](retryAfter, "%v", err)
 	}
-	if !shutdown {
+	restoring, err := exists(h.restoring())
+	if err != nil {
+		return hook.Retry[hook.None](retryAfter, "%v", err)
+	}
+	if !shutdown && !restoring {
 		return hook.OK(hook.None{}, "%s announces no graceful shutdown", c.Self)
 	}
-	if err := os.Remove(h.o.Marker); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return hook.Retry[hook.None](retryAfter, "%v", err)
+	if shutdown {
+		if err := os.Rename(h.o.Marker, h.restoring()); err != nil {
+			return hook.Retry[hook.None](retryAfter, "%v", err)
+		}
 	}
 	if err := h.reload(ctx); err != nil {
 		return hook.Retry[hook.None](retryAfter, "reload frr.service: %v", err)
+	}
+	if err := os.Remove(h.restoring()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return hook.Retry[hook.None](retryAfter, "%v", err)
 	}
 	return hook.OK(hook.None{}, "%s ends its graceful shutdown", c.Self)
 }

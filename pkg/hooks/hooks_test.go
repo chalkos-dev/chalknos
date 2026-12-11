@@ -323,6 +323,20 @@ func TestShutdownAndRestore(t *testing.T) {
 	if r := call(t, failing, "bgp-shutdown", nil); r.GetResult() != hookv1.RunResponse_RESULT_RETRY {
 		t.Errorf("bgp-shutdown with a failing reload = %v", r)
 	}
+	// A bgp-restore whose reload failed reloads again when asked again, the marker gone or not.
+	if r := call(t, failing, "bgp-restore", nil); r.GetResult() != hookv1.RunResponse_RESULT_RETRY {
+		t.Errorf("bgp-restore with a failing reload = %v", r)
+	}
+	if r := call(t, failing, "bgp-restore", nil); r.GetResult() != hookv1.RunResponse_RESULT_RETRY {
+		t.Errorf("bgp-restore after a failed reload = %v", r)
+	}
+	recovered := New(Options{Run: &tooltest.Runner{}, Vtysh: "/frr/vtysh", Systemctl: "/bin/systemctl", Marker: failing.o.Marker})
+	if r := call(t, recovered, "bgp-restore", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK || r.GetMessage() != "r1 ends its graceful shutdown" {
+		t.Errorf("bgp-restore after a failed reload, reloading = %v", r)
+	}
+	if r := call(t, recovered, "bgp-restore", nil); r.GetMessage() != "r1 announces no graceful shutdown" {
+		t.Errorf("bgp-restore after the restore = %v", r)
+	}
 }
 
 // joolRecording is an answer of Jool 4.1.15, of pkg/nat64's recordings.
