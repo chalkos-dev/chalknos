@@ -189,6 +189,17 @@ func notRunning(routers []*status.VRRPRouter) []string {
 	return out
 }
 
+// shutDown are the virtual routers that are shut down, as "vrid on interface (family)".
+func shutDown(routers []*status.VRRPRouter) []string {
+	var out []string
+	for _, r := range routers {
+		if r.Shutdown {
+			out = append(out, fmt.Sprintf("%d on %s (%s)", r.VRID, r.Interface, r.Family))
+		}
+	}
+	return out
+}
+
 // notUp are the OSPF neighbours whose adjacency is not up, as "router ID on interface (vrf,
 // family) state".
 func notUp(neighbours []*status.OSPFNeighbor) []string {
@@ -601,12 +612,18 @@ func (h *Hooks) Routing(ctx context.Context, _ hook.Call, _ hook.None) hook.Resu
 	return hook.OK(hook.None{}, "%d BGP sessions established%s%s", len(peers), adjacencies(neighbours), running(routers))
 }
 
-// running counts the virtual routers for a message, which leaves them out without any.
+// running counts the virtual routers that run for a message, which leaves them out without any.
 func running(routers []*status.VRRPRouter) string {
-	if len(routers) == 0 {
+	n := 0
+	for _, r := range routers {
+		if r.Running() {
+			n++
+		}
+	}
+	if n == 0 {
 		return ""
 	}
-	return fmt.Sprintf(", %d virtual routers running", len(routers))
+	return fmt.Sprintf(", %d virtual routers running", n)
 }
 
 // adjacencies counts the OSPF adjacencies for a message, which leaves them out without any.
@@ -625,8 +642,8 @@ type PeerCarriesArgs struct {
 // PeerCarries answers, on another router than away, whether it carries the routes while away
 // reboots: OK while every session of its own is established, every OSPF neighbour it has is Full or
 // 2-Way, every virtual router of its own runs as master or backup, ready to take away's addresses,
-// and it announces no graceful shutdown of its own; DENIED PEER_DOWN or SHUT_DOWN otherwise, which
-// a gate asks again until its timeout.
+// and neither it nor a virtual router of its own is shut down; DENIED PEER_DOWN or SHUT_DOWN
+// otherwise, which a gate asks again until its timeout.
 func (h *Hooks) PeerCarries(ctx context.Context, c hook.Call, a PeerCarriesArgs) hook.Result[hook.None] {
 	if h.o.Vtysh == "" {
 		return hook.OK(hook.None{}, "%s runs no BGP", c.Self)
@@ -655,6 +672,10 @@ func (h *Hooks) PeerCarries(ctx context.Context, c hook.Call, a PeerCarriesArgs)
 	routers, err := h.virtualRouters(ctx)
 	if err != nil {
 		return hook.Retry[hook.None](retryAfter, "FRR did not answer: %v", err)
+	}
+	// FRR keeps a hold's shutdown when bgp-restore removed the marker but its reload failed.
+	if d := shutDown(routers); len(d) > 0 {
+		return hook.Denied[hook.None](ShutDown, "%s cannot take the virtual addresses while %s reboots: virtual routers shut down: %s", c.Self, a.Away, strings.Join(d, ", "))
 	}
 	if d := notRunning(routers); len(d) > 0 {
 		return hook.Denied[hook.None](PeerDown, "%s cannot take the virtual addresses while %s reboots: virtual routers not running: %s", c.Self, a.Away, strings.Join(d, ", "))

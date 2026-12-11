@@ -398,7 +398,7 @@ func vrrpRouter(t *testing.T, edit func(string) string) *Hooks {
 
 // The status shows the virtual routers of each family, a problem while one that is not shut down
 // runs neither as master nor as backup; routing waits for such a virtual router, and peer-carries
-// denies. A virtual router shut down for a hold is none.
+// denies. A virtual router shut down for a hold is none, but peer-carries denies it too.
 func TestVirtualRouters(t *testing.T) {
 	same := func(s string) string { return s }
 	h := vrrpRouter(t, same)
@@ -434,8 +434,12 @@ func TestVirtualRouters(t *testing.T) {
 	if len(s.Blocks) != 1 || s.Blocks[0].Problem || s.Blocks[0].Table.Rows[0][3] != "Initialize (shut down)" {
 		t.Errorf("status with a virtual router shut down = %+v", s)
 	}
-	if r := call(t, shut, "routing", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK {
+	if r := call(t, shut, "routing", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK || r.GetMessage() != "0 BGP sessions established, 2 virtual routers running" {
 		t.Errorf("routing with a virtual router shut down = %v", r)
+	}
+	if r := call(t, shut, "peer-carries", map[string]any{"away": "r2"}); r.GetResult() != hookv1.RunResponse_RESULT_DENIED || r.GetReason().GetReason() != ShutDown ||
+		!strings.HasSuffix(r.GetMessage(), "virtual routers shut down: 2 on guest0 (ipv4)") {
+		t.Errorf("peer-carries with a virtual router shut down = %v", r)
 	}
 
 	// An image whose FRR runs no vrrpd asks it nothing.
