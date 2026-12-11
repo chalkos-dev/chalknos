@@ -1,0 +1,12 @@
+# The vulnix matches that do not apply to chalkos-router's release images, which the nightly run's
+# vulnix job leaves out of its report, besides those of chalkos's .github/vulnix-whitelist.toml,
+# which the job reads from the chalkos release the flake pins. This file holds the matches of the
+# packages chalkos-router adds, such as FRR and Kea. Each section names a package, as <pname> or
+# <pname>-<version>, with the CVEs that do not apply to it, the reason, and an issue that tracks it
+# where one exists:
+#
+#   ["frr-10.5.1"]
+#   cve = ["CVE-2026-00000"]
+#   comment = "The NVD's entry names 10.0 to 10.4; the images ship the fixed 10.5.1"
+#
+# See https://github.com/nix-community/vulnix#whitelisting for the format.
