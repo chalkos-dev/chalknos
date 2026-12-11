@@ -51,7 +51,7 @@ r2's document is the same without `priority`, which is 100 by default.
 - `advertisementIntervalMs`, 1000 by default, a multiple of 10, is how often the master advertises
   the virtual router. The others take over about three intervals after the last advertisement.
 - `addresses` are the virtual addresses with the prefix length of the link's network. No `Network`
-  gives them to a link.
+  gives them to a link, and no `WireGuard` has them.
 
 For each family of its addresses, the router creates a device `vrrp4-<vrid>` or `vrrp6-<vrid>` on
 the link: a macvlan of the family's virtual MAC address that holds the addresses. vrrpd keeps the

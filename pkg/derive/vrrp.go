@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
 	"github.com/chalkos-dev/chalkos/pkg/refusals"
@@ -47,9 +48,10 @@ func vrrpMAC(f Family, vrid int) string {
 }
 
 // VRRPRouters returns the VRRP documents with their VRFs and devices. It refuses each fault
-// once: a link that is a VRF's device, a virtual router's or a WireGuard's, which has no MAC
-// address, an address a Network gives a link, an address two virtual routers hold, and a device
-// that takes the name of a VRF or a WireGuard. It guards a link that is no interface name, which
+// once: a link that is a VRF's device, a virtual router's, a WireGuard's, which has no MAC
+// address, or a NAT64's, which networkd leaves alone, an address a Network gives a link or a
+// WireGuard has, an address two virtual routers hold, and a device that takes the name of a VRF
+// or a WireGuard. It guards a link that is no interface name, which
 // frr.conf writes unquoted.
 func (d Model) VRRPRouters() ([]VRRPRouter, error) {
 	devices := d.Devices()
@@ -71,6 +73,9 @@ func (d Model) VRRPRouters() ([]VRRPRouter, error) {
 		case slices.ContainsFunc(d.WireGuards, func(w Named[WireGuardSpec]) bool { return w.Name == link }):
 			errs = append(errs, refusals.Errorf("VRRP", v.Name, "spec.interface", "%s is the link of WireGuard %s, which has no MAC address for a virtual router; give an Ethernet link", link, link))
 			continue
+		case slices.ContainsFunc(d.NAT64, func(n Named[NAT64Spec]) bool { return NAT64LinkPrefix+n.Name == link }):
+			errs = append(errs, refusals.Errorf("VRRP", v.Name, "spec.interface", "%s is the link of NAT64 %s, which networkd leaves alone; give a link of a Network", link, strings.TrimPrefix(link, NAT64LinkPrefix)))
+			continue
 		}
 		vrf, err := d.Membership.LinkVRF(link)
 		if err != nil {
@@ -82,6 +87,11 @@ func (d Model) VRRPRouters() ([]VRRPRouter, error) {
 			for _, n := range d.Addresses {
 				if n.Prefix.Addr() == a.Addr() {
 					errs = append(errs, refusals.Errorf("VRRP", v.Name, field, "Network %s gives a link the address %s, which the virtual router holds; drop it from the Network", n.Network, a.Addr()))
+				}
+			}
+			for _, w := range d.WireGuards {
+				if slices.ContainsFunc(w.Spec.Addresses, func(p netip.Prefix) bool { return p.Addr() == a.Addr() }) {
+					errs = append(errs, refusals.Errorf("VRRP", v.Name, field, "WireGuard %s has the address %s, which the virtual router holds; drop it from the WireGuard", w.Name, a.Addr()))
 				}
 			}
 			if other, ok := held[a.Addr()]; ok {
@@ -113,8 +123,8 @@ func (d Model) VRRPRouters() ([]VRRPRouter, error) {
 	return out, nil
 }
 
-// vrrpDevice matches the names VRRPDeviceName gives.
-var vrrpDevice = regexp.MustCompile(`^vrrp[46]-[0-9]+$`)
+// vrrpDevice matches the names VRRPDeviceName gives the VRIDs 1 to 255.
+var vrrpDevice = regexp.MustCompile(`^vrrp[46]-(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]?)$`)
 
 // IsVRRPDevice reports whether name is one VRRPDeviceName gives.
 func IsVRRPDevice(name string) bool { return vrrpDevice.MatchString(name) }
