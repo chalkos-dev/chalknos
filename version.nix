@@ -1,2 +1,2 @@
 # The version of chalkos-router, which release-please sets on a release.
-"0.12.0" # x-release-please-version
+"0.12.1" # x-release-please-version
