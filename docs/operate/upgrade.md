@@ -63,7 +63,8 @@ For each router, the run does this:
    announces its links at the highest cost: `max-metric router-lsa administrative` (RFC 6987) in
    OSPFv2, and the cost 65535 of each interface in OSPFv3. Its neighbours route through it only while
    no other path is left.
-   Routes the router announces itself, such as redistributed ones, keep their metric.
+   External routes the router announces, redistributed ones and its default route, keep their
+   metric. In OSPFv3 the prefixes of its own interfaces, passive ones included, take the cost 65535.
 4. The run activates the image and reboots the router. The reboot ends the graceful shutdown.
 5. The router's sessions come back. The `routing` hook, the ready gate, answers OK once every
    session is established and each OSPF neighbour the router has is in state Full or 2-Way. A

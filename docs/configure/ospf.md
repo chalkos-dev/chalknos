@@ -173,9 +173,11 @@ Before a router reboots in an upgrade, it announces its OSPF links at the highes
 `max-metric router-lsa administrative` (RFC 6987) in OSPFv2 and the cost 65535 of each interface in
 OSPFv3. Its neighbours route through it only while no other path is left, and another router's
 neighbours must be Full or 2-Way. [Upgrade routers](../operate/upgrade.md) describes the run.
-The hold moves the traffic that passes through the router. A route the router announces itself,
-such as a redistributed one or its default route, keeps its metric, so its neighbours keep
-preferring it over another router's of the same metric until the reboot ends the adjacencies.
+The hold moves the traffic that passes through the router. An external route the router announces,
+a redistributed one or its default route, keeps its metric, so its neighbours keep preferring it
+over another router's of the same metric until the reboot ends the adjacencies. In OSPFv3 the
+prefixes of the router's own interfaces take the interface's cost, so those of a passive interface
+are announced at 65535 too.
 
 ## Change the router ID
 
