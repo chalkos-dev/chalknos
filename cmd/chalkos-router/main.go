@@ -330,10 +330,13 @@ func leases(args []string) error {
 	return dhcp.Leases("/run/kea", *subnet, *mac, dhcp.AskTimeout, time.Now().Add(dhcp.Budget), os.Stdout, os.Stderr)
 }
 
+// trackRetry is how long vrrp track waits before it tries a failed reload of FRR again.
+const trackRetry = 5 * time.Second
+
 // trackVRRP lowers the priorities of the virtual routers of the file config whose tracked links or
 // routes are down, through the state file state, which frr.service fills into FRR's config: at
-// start, and whenever the kernel announces a link or a tracked route. Without a tracked virtual
-// router it clears the state and ends.
+// start, whenever the kernel announces a link or a tracked route, and again after a failure.
+// Without a tracked virtual router it clears the state and ends.
 func trackVRRP(ctx context.Context, config, state string) error {
 	var routers []track.Router
 	data, err := os.ReadFile(config)
@@ -367,6 +370,20 @@ func trackVRRP(ctx context.Context, config, state string) error {
 	if err != nil {
 		return err
 	}
+	// A failed reload of FRR leaves vrrpd at the priority it had, so the tracker tries again on its own.
+	retries := make(chan string)
+	retried := func(ctx context.Context) error {
+		err := reload(ctx)
+		if err != nil {
+			time.AfterFunc(trackRetry, func() {
+				select {
+				case retries <- "retry":
+				case <-ctx.Done():
+				}
+			})
+		}
+		return err
+	}
 	changes := make(chan string)
 	go func() {
 		defer close(changes)
@@ -376,6 +393,7 @@ func trackVRRP(ctx context.Context, config, state string) error {
 			select {
 			case name, ok = <-links:
 			case name, ok = <-routes:
+			case name, ok = <-retries:
 			}
 			if !ok {
 				return
@@ -389,7 +407,7 @@ func trackVRRP(ctx context.Context, config, state string) error {
 	}()
 	// Any link's carrier may decide a tracked route, whose next hop the kernel marks linkdown without
 	// announcing the route.
-	return vrrp.Watch(ctx, changes, func(string) bool { return true }, vrrpSettle, reload)
+	return vrrp.Watch(ctx, changes, func(string) bool { return true }, vrrpSettle, retried)
 }
 
 // kernelView answers the tracker's questions from the kernel.

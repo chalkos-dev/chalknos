@@ -26,22 +26,35 @@ func LinkUp(name string) (bool, error) {
 }
 
 // HasRoute reports whether the table holds a unicast route of the prefix with a next hop that
-// is neither dead nor on a link without a carrier.
+// is neither dead nor on a link without a carrier. A dump the kernel interrupts because the routes
+// changed proves no absence, so it asks again, and fails after dumpTries interrupted dumps.
+// The next hops' flags are in the dump while net.ipv4.nexthop_compat_mode is 1, its default, also
+// for zebra's routes of nexthop objects.
 func HasRoute(table uint32, p netip.Prefix) (bool, error) {
 	family := netlink.FAMILY_V4
 	if p.Addr().Is6() {
 		family = netlink.FAMILY_V6
 	}
-	found := false
-	err := netlink.RouteListFilteredIter(family, &netlink.Route{Table: int(table)}, netlink.RT_FILTER_TABLE, func(r netlink.Route) bool {
-		found = r.Type == unix.RTN_UNICAST && prefixOf(r.Dst) == p && usable(r)
-		return !found
-	})
-	if err != nil && !errors.Is(err, netlink.ErrDumpInterrupted) {
-		return false, fmt.Errorf("list the routes of table %d: %w", table, err)
+	for range dumpTries {
+		found := false
+		err := netlink.RouteListFilteredIter(family, &netlink.Route{Table: int(table)}, netlink.RT_FILTER_TABLE, func(r netlink.Route) bool {
+			found = r.Type == unix.RTN_UNICAST && prefixOf(r.Dst) == p && usable(r)
+			return !found
+		})
+		switch {
+		case found:
+			return true, nil
+		case err == nil:
+			return false, nil
+		case !errors.Is(err, netlink.ErrDumpInterrupted):
+			return false, fmt.Errorf("list the routes of table %d: %w", table, err)
+		}
 	}
-	return found, nil
+	return false, fmt.Errorf("list the routes of table %d: the kernel interrupted %d dumps", table, dumpTries)
 }
+
+// dumpTries is how often HasRoute dumps a table that changes meanwhile.
+const dumpTries = 3
 
 // unusable are the flags of a next hop that carries no traffic.
 const unusable = unix.RTNH_F_DEAD | unix.RTNH_F_LINKDOWN
