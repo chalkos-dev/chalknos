@@ -45,6 +45,9 @@ in
         # routers that track from the output frr when it starts, and restarts when the output
         # changes.
         chalkos.router.frr.vrrpTrack = "/run/router-vrrp-track/state";
+        # The tracker judges a route by its next hops' flags, which the kernel's dumps of zebra's
+        # routes of nexthop objects carry only in this mode, the kernel's default.
+        boot.kernel.sysctl."net.ipv4.nexthop_compat_mode" = 1;
         systemd.services.router-vrrp-track = {
           description = "Lower the priority of the virtual routers whose tracked links or routes are down";
           after = [ "frr.service" ];

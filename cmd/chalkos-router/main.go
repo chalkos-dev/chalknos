@@ -351,6 +351,10 @@ func trackVRRP(ctx context.Context, config, state string) error {
 	}
 	reload := vrrp.Tracker(tool.ExecRunner{}, kernelView{}, routers, state)
 	if len(routers) == 0 {
+		// A state left from tracking before still lowers priorities, which the reload restores.
+		if old, err := os.ReadFile(state); errors.Is(err, fs.ErrNotExist) || err == nil && len(old) == 0 {
+			return nil
+		}
 		return reload(ctx)
 	}
 	onError := func(err error) {
@@ -372,15 +376,19 @@ func trackVRRP(ctx context.Context, config, state string) error {
 	}
 	// A failed reload of FRR leaves vrrpd at the priority it had, so the tracker tries again on its own.
 	retries := make(chan string)
+	retry := time.AfterFunc(trackRetry, func() {
+		select {
+		case retries <- "retry":
+		case <-ctx.Done():
+		}
+	})
+	retry.Stop()
 	retried := func(ctx context.Context) error {
 		err := reload(ctx)
 		if err != nil {
-			time.AfterFunc(trackRetry, func() {
-				select {
-				case retries <- "retry":
-				case <-ctx.Done():
-				}
-			})
+			retry.Reset(trackRetry)
+		} else {
+			retry.Stop()
 		}
 		return err
 	}
