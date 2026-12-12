@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.13.0](https://github.com/chalkos-dev/chalkos-router/compare/v0.12.1...v0.13.0) (2026-12-12)
+
+
+### Features
+
+* DHCP servers on the virtual router's master alone ([#92](https://github.com/chalkos-dev/chalkos-router/issues/92)) ([542fc03](https://github.com/chalkos-dev/chalkos-router/commit/542fc0340a460bd2953ad78e158bff84f46d5d68))
+* synchronise the connection tracking with another router ([#94](https://github.com/chalkos-dev/chalkos-router/issues/94)) ([c6dcd39](https://github.com/chalkos-dev/chalkos-router/commit/c6dcd395b503ba06475fe1be940983b0fd8dbc06))
+* VRRP ([#90](https://github.com/chalkos-dev/chalkos-router/issues/90)) ([d171d75](https://github.com/chalkos-dev/chalkos-router/commit/d171d755d72891011fed9706887b11c8215021c9))
+* VRRP in the status, diagnostics and upgrades ([#91](https://github.com/chalkos-dev/chalkos-router/issues/91)) ([83d23f1](https://github.com/chalkos-dev/chalkos-router/commit/83d23f16b8ebe7463ae73a76065669a3d99aee81))
+
+
+### Dependencies
+
+* update chalkos to v0.34.0 ([#93](https://github.com/chalkos-dev/chalkos-router/issues/93)) ([ba9e781](https://github.com/chalkos-dev/chalkos-router/commit/ba9e781bb0c9e3afa416a8ccb5674869a2311ad6))
+
 ## [0.12.1](https://github.com/chalkos-dev/chalkos-router/compare/v0.12.0...v0.12.1) (2026-12-11)
 
 
