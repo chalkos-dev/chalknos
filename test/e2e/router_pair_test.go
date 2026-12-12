@@ -135,6 +135,18 @@ func (p *routerPair) status(t *testing.T) {
 // Each router's section of chalkctl status shows the state and the priority, which the status hook
 // reads from vrrpd.
 func (p *routerPair) vrrp(t *testing.T) {
+	// A failure logs each router's status and the journals of the tracker and FRR.
+	defer func() {
+		if !t.Failed() {
+			return
+		}
+		for _, name := range []string{"r1", "r2"} {
+			_, _ = p.ctl(t, "status", name)
+			for _, unit := range []string{"router-vrrp-track.service", "frr.service"} {
+				_, _ = p.ctl(t, "logs", name, "--unit", unit, "--lines", "40")
+			}
+		}
+	}()
 	for _, step := range []struct {
 		node, file string
 		// want is each router's state and priority.
