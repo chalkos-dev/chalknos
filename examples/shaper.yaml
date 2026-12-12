@@ -1,0 +1,48 @@
+# A home router behind a cable modem: CAKE shapes its uplink wan0 below the line's rates, 40
+# Mbit/s up and 250 Mbit/s down, with the overhead of DOCSIS framing and four tins of DSCP marks,
+# so the queues build up on the router and not in the modem. The firewall forwards from the LAN
+# to the uplink and masquerades.
+apiVersion: router.chalkos.dev/v1alpha1
+kind: Router
+metadata: {name: router}
+spec:
+  management: {interfaces: [lan0]}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 10-wan0}
+spec:
+  match: {name: wan0}
+  network: {dhcp: ipv4}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 20-lan0}
+spec:
+  match: {name: lan0}
+  network: {address: [192.168.1.1/24]}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: FirewallZone
+metadata: {name: wan}
+spec: {interfaces: [wan0]}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: FirewallZone
+metadata: {name: lan}
+spec: {interfaces: [lan0]}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: FirewallPolicy
+metadata: {name: lan-wan}
+spec: {from: lan, to: wan, default: accept}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: NATRule
+metadata: {name: masquerade}
+spec: {type: masquerade, out: {zone: wan}}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: Shaper
+metadata: {name: wan}
+spec: {interface: wan0, upload: 40M, download: 250M, overhead: docsis, diffserv: diffserv4}

@@ -330,6 +330,16 @@ type VRRPTrack struct {
 	Priority int            `json:"priority"`
 }
 
+// ShaperSpec is a Shaper document's spec. Upload and Download are rates of bits per second with
+// the suffix K, M or G, as networkd's Bandwidth= takes them.
+type ShaperSpec struct {
+	Interface string  `json:"interface"`
+	Upload    string  `json:"upload"`
+	Download  string  `json:"download"`
+	Overhead  *string `json:"overhead"`
+	Diffserv  string  `json:"diffserv"`
+}
+
 // ConntrackSyncSpec is a ConntrackSync document's spec.
 type ConntrackSyncSpec struct {
 	Interface string     `json:"interface"`

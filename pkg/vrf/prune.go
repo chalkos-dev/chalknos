@@ -68,8 +68,10 @@ func readNetdev(data []byte) (netdev, bool) {
 // went, with its keys and peers, which would keep the tunnel up, and a virtual router's device,
 // with its addresses. networkd takes a unit of a name from the first of netdevDirs that holds one;
 // an empty unit or a link to /dev/null masks those of the later ones. links lists the kernel's
-// devices, and run runs ip.
-func Prune(ctx context.Context, run tool.Runner, links func() ([]kernel.Link, error), netdevDirs []string, stderr io.Writer) error {
+// devices, and run runs ip. unshape tells whether an IFB device is a Shaper's, of its CAKE, and unshapes
+// the links that redirect to it before it goes, as a redirect to a deleted device drops every
+// packet; one that fails keeps the device, and another IFB device stays.
+func Prune(ctx context.Context, run tool.Runner, links func() ([]kernel.Link, error), unshape func(device string) (bool, error), netdevDirs []string, stderr io.Writer) error {
 	vrfs, others, seen := map[string]string{}, map[string]bool{}, map[string]bool{}
 	for _, dir := range netdevDirs {
 		files, _ := filepath.Glob(filepath.Join(dir, "*.netdev"))
@@ -121,6 +123,17 @@ func Prune(ctx context.Context, run tool.Runner, links func() ([]kernel.Link, er
 		if l.Kind == "vrf" || !pruned(l.Kind, l.Name) || others[l.Kind+" "+l.Name] {
 			continue
 		}
+		if l.Kind == "ifb" {
+			owned, err := unshape(l.Name)
+			if err != nil {
+				fmt.Fprintf(stderr, "chalkos-router vrf prune: %v\n", err)
+				failed = append(failed, l.Name)
+				continue
+			}
+			if !owned {
+				continue
+			}
+		}
 		if _, err := tool.Run(ctx, run, "ip", "link", "delete", l.Name); err != nil {
 			failed = append(failed, l.Name)
 		}
@@ -135,13 +148,16 @@ func Prune(ctx context.Context, run tool.Runner, links func() ([]kernel.Link, er
 }
 
 // pruned reports whether Prune removes a device of the kind and name that no unit declares: a VRF,
-// a WireGuard device, or a macvlan of a virtual router, by the name router-networkd gives it.
+// a WireGuard device, a macvlan of a virtual router or a Shaper's IFB device, by the name
+// router-networkd gives it.
 func pruned(kind, name string) bool {
 	switch kind {
 	case "vrf", "wireguard":
 		return name != ""
 	case "macvlan":
 		return derive.IsVRRPDevice(name)
+	case "ifb":
+		return strings.HasPrefix(name, derive.ShaperDevicePrefix)
 	}
 	return false
 }

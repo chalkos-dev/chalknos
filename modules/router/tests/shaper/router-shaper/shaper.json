@@ -1,0 +1,6 @@
+[
+  {
+    "interface": "wan0",
+    "device": "ifb-wan"
+  }
+]

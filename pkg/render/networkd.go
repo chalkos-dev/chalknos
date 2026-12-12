@@ -39,6 +39,9 @@ func RouterNetworkd(schemas string, in derive.Input, out string) error {
 	if docs, err = withVRRPUnits(d, byKind, docs); err != nil {
 		return err
 	}
+	if docs, err = withShaperUnits(d, byKind, docs); err != nil {
+		return err
+	}
 	if docs, err = withPolicyRoutes(d, docs); err != nil {
 		return err
 	}

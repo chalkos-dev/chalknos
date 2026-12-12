@@ -73,6 +73,7 @@ type Model struct {
 	VRRP []Named[VRRPSpec]
 	// ConntrackSyncs are the ConntrackSync documents, one at most.
 	ConntrackSyncs []Named[ConntrackSyncSpec]
+	Shapers        []Named[ShaperSpec]
 	// Links are the interface names the Network documents' [Match] sections name and the
 	// WireGuards' links, sorted.
 	Links []string
@@ -157,6 +158,9 @@ func Build(in Input) (Model, error) {
 		return m, err
 	}
 	if m.ConntrackSyncs, err = decodeKind[ConntrackSyncSpec](in, "ConntrackSync"); err != nil {
+		return m, err
+	}
+	if m.Shapers, err = decodeKind[ShaperSpec](in, "Shaper"); err != nil {
 		return m, err
 	}
 	if m.networkDocs, err = networkDocs(in); err != nil {
