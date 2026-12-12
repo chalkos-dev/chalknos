@@ -382,9 +382,10 @@ your policies' `addCommunities`. When a peer sends it, remove it in the import p
 ## Send routes only while another route exists
 
 A router that announces a service's block should stop once no server of the service is left.
-Here the hosts of `hosts` announce the anycast address `2001:db8:53::1/128`, and the edge sends
-the fabric the block `2001:db8:53::/48`, a network of its `BGP` document, only while one of them
-does:
+Here the hosts of `hosts` announce the anycast address `2001:db8:ffff:53::1/128`. The edge sends
+the fabric the block `2001:db8:ffff:53::/64` only while one of them does. Add the block to the
+edge's `networks`; `to-fabric` permits it, as `edge-originated` holds `2001:db8:ffff::/48` up to
+`/128`:
 
 ```yaml
 apiVersion: router.chalkos.dev/v1alpha1
@@ -392,14 +393,14 @@ kind: PrefixList
 metadata: {name: dns-block}
 spec:
   family: ipv6
-  entries: [{prefix: "2001:db8:53::/48"}]
+  entries: [{prefix: "2001:db8:ffff:53::/64"}]
 ---
 apiVersion: router.chalkos.dev/v1alpha1
 kind: PrefixList
 metadata: {name: dns-anycast}
 spec:
   family: ipv6
-  entries: [{prefix: "2001:db8:53::1/128"}]
+  entries: [{prefix: "2001:db8:ffff:53::1/128"}]
 ---
 apiVersion: router.chalkos.dev/v1alpha1
 kind: BGPPeer
@@ -420,10 +421,12 @@ the peer's VRF holds a route of its list, and `unless` while it holds none. The 
 BGP's paths alone: the routes that peers send and the instance's `networks`. Kernel routes and
 links' prefixes, which `defaultOriginateWhen` tracks, do not count. bgpd checks the condition
 once a minute, so the routes follow it within about a minute. Until its first check after the
-session comes up, the peer gets the routes whatever the condition says.
+session comes up, the peer gets the routes whatever the condition says. A host's route goes when
+its session does, so `bfd: true` on `hosts` shortens the wait for a host that fails.
 
 The lists are of the family of the block that names them. The rules refuse a list of the other
-family, a list the config lacks and a `conditional` with both `when` and `unless`, or neither:
+family, a list the config lacks, a `conditional` with both `when` and `unless`, or neither, and a
+`conditional` of a peer with `listen`:
 
 ```text
 chalkctl: r1: the config is refused: BGPPeer/fabric: spec.families.ipv6.conditional: the conditional names when and unless, or neither; give when to send the routes while a route of its list exists, or unless to send them while none does

@@ -439,9 +439,9 @@ simulates it. [Upgrade routers](../operate/upgrade.md) shows a run from the oper
   document of another name replaces the old one, AS number included.
 - The condition of `defaultOriginateWhen` counts BGP's paths too. A list that matches a prefix of
   the instance's `networks`, a peer's route or an imported route holds while BGP holds that path.
-- The condition counts every path that passes the route-map. That includes an invalid path, such
-  as one whose next hop does not resolve, and a stale path that graceful restart keeps after its
-  session went down. Each check, up to every 5 seconds, walks the family's whole BGP table. That
+- The condition of `defaultOriginateWhen` or a `conditional` counts every path that passes the
+  route-map. That includes an invalid path, such as one whose next hop does not resolve, and a
+  stale path that graceful restart keeps after its session went down. Each check, up to every 5 seconds, walks the family's whole BGP table. That
   costs CPU when the instance holds a full Internet table in that family.
 - Blackhole, unreachable and prohibit routes never satisfy `defaultOriginateWhen`.
 - bgpd sends a peer the routes of a `conditional` when the session comes up or the delivery adds
@@ -451,6 +451,11 @@ simulates it. [Upgrade routers](../operate/upgrade.md) shows a run from the oper
   eBGP peer. Its scanner strips it after `am-<peer>-<family>` ran the export policy, so a `med` of
   that policy stays off the learned routes of a `conditional` that the scanner sends to an eBGP
   peer. The routes of the instance's `networks` keep it.
+- bgpd counts the advertise-maps of a peer group's sessions to know whether it still needs its
+  scanner, but it misses the sessions that join the group after its `conditional`. The rules
+  refuse a `conditional` of a peer with `listen`, whose sessions all join later. A delivery that
+  adds a session to a peer with a `conditional`, and a later one that removes that `conditional`,
+  can still stop the checks of the instance's other conditionals until FRR restarts.
 - The default route of `defaultOriginate` follows `defaultOriginateWhen` alone. bgpd never
   withdraws it for a `conditional` whose routes include the default.
 

@@ -402,6 +402,11 @@ in
         rule = "documents.all(n, ${nextHopFits "documents[n].spec"})";
         messageExpression = ''documents.filter(n, !${nextHopFits "documents[n].spec"}).map(n, "BGPPeer " + n + " exchanges IPv4 routes " + (documents[n].spec.address != null ? "at the IPv6 address " + documents[n].spec.address : "from the IPv6 listen range " + documents[n].spec.listen.range)).join(", ") + " without extendedNextHop: true; the routes' next hops are IPv6 addresses, which a session carries with extendedNextHop alone"'';
       }
+      {
+        description = "A BGPPeer with listen has no family conditional.";
+        rule = "documents.all(n, documents[n].spec.listen == null || [documents[n].spec.families.ipv4, documents[n].spec.families.ipv6].all(f, f == null || f.conditional == null))";
+        messageExpression = ''documents.filter(n, documents[n].spec.listen != null && ![documents[n].spec.families.ipv4, documents[n].spec.families.ipv6].all(f, f == null || f.conditional == null)).map(n, "BGPPeer " + n).join(", ") + " names a conditional with a listen range; bgpd miscounts the advertise-maps of the sessions it accepts, and removing one can stop its checks of the others. Give the conditional to a peer of address, interface or interfaces"'';
+      }
     ];
     spec = {
       vrf = mkOption {
