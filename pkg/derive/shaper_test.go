@@ -37,8 +37,8 @@ func TestShapedLinks(t *testing.T) {
 	}
 }
 
-// A Shaper's link whose Network leaves it unmanaged, and a device that takes a VRF's or a
-// WireGuard's name, are refused.
+// A Shaper's link whose Network leaves it unmanaged or that is a Shaper's device, and a device
+// that takes a VRF's or a WireGuard's name, are refused.
 func TestShapedLinksRefusals(t *testing.T) {
 	shaper := routerDoc(t, "Shaper", "wan", `{"interface": "wan0", "upload": "40M", "download": "250M", "diffserv": "diffserv3"}`)
 	for want, docs := range map[string]map[string][]any{
@@ -48,8 +48,11 @@ func TestShapedLinksRefusals(t *testing.T) {
 		"the Shaper's device ifb-wan takes the name of a VRF or WireGuard ifb-wan": {
 			"VRF": {routerDoc(t, "VRF", "ifb-wan", `{"table": 100, "interfaces": []}`)},
 		},
+		"ifb-lte is a Shaper's IFB device, which takes what arrives on its link; give the uplink": {
+			"Shaper": {routerDoc(t, "Shaper", "lte", `{"interface": "ifb-lte", "upload": "5M", "download": "20M", "diffserv": "diffserv3"}`)},
+		},
 	} {
-		docs["Shaper"] = []any{shaper}
+		docs["Shaper"] = append(docs["Shaper"], shaper)
 		m, err := Build(inputOf(docs))
 		if err != nil {
 			t.Fatal(err)

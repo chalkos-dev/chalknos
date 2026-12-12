@@ -37,8 +37,8 @@ type ShapedLink struct {
 
 // ShapedLinks returns the Shaper documents with their devices. It refuses a link whose Network,
 // the one networkd picks for it, sets a cake or a qDisc of its own, as the Shaper sets the link's
-// queueing disciplines, or leaves the link unmanaged, so networkd sets none, and a device that
-// takes the name of a VRF or a WireGuard.
+// queueing disciplines, or leaves the link unmanaged, so networkd sets none, a link that is a
+// Shaper's IFB device, and a device that takes the name of a VRF or a WireGuard.
 func (d Model) ShapedLinks() ([]ShapedLink, error) {
 	if len(d.Shapers) == 0 {
 		return nil, nil
@@ -63,6 +63,9 @@ func (d Model) ShapedLinks() ([]ShapedLink, error) {
 			}
 		}
 		l := ShapedLink{Name: s.Name, Spec: s.Spec, Device: ShaperDevicePrefix + s.Name}
+		if slices.ContainsFunc(d.Shapers, func(o Named[ShaperSpec]) bool { return ShaperDevicePrefix+o.Name == s.Spec.Interface }) {
+			errs = append(errs, refusals.Errorf("Shaper", s.Name, "spec.interface", "%s is a Shaper's IFB device, which takes what arrives on its link; give the uplink", s.Spec.Interface))
+		}
 		if slices.Contains(devices, l.Device) || slices.ContainsFunc(d.WireGuards, func(w Named[WireGuardSpec]) bool { return w.Name == l.Device }) {
 			errs = append(errs, refusals.Errorf("Shaper", s.Name, "metadata.name", "the Shaper's device %s takes the name of a VRF or WireGuard %s; give the Shaper another name or the other device another", l.Device, l.Device))
 		}

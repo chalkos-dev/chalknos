@@ -277,7 +277,7 @@ func run(args []string) error {
 	case len(args) == 4 && args[0] == "firewall" && args[1] == "load":
 		return firewall.Load(context.Background(), tool.ExecRunner{}, args[2], args[3], os.Stderr)
 	case len(args) >= 3 && args[0] == "vrf" && args[1] == "prune":
-		return vrf.Prune(context.Background(), tool.ExecRunner{}, kernel.Links, kernel.Shaper{}.UnredirectTo, args[2:], os.Stderr)
+		return vrf.Prune(context.Background(), tool.ExecRunner{}, kernel.Links, kernel.Shaper{}.UnshapeTo, args[2:], os.Stderr)
 	case len(args) == 4 && args[0] == "vrf" && args[1] == "record-device":
 		return services.RecordDevice(netDir, args[2], args[3], os.Getenv("RUNTIME_DIRECTORY"))
 	case len(args) == 4 && args[0] == "resolver" && args[1] == "vrfs-ready":

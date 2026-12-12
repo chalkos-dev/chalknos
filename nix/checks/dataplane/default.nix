@@ -335,9 +335,9 @@ pkgs.testers.runNixOSTest {
         assert lldp, out
         assert lldp[0]["table"]["rows"][0][:3] == ["lldp1", "machine", "lldp0"], out
 
-    # A delivery without the Shaper takes ifb-wan out of networkd's units: router-vrf removes the
-    # redirect to it, and then the device, before router-shaper may run again.
-    with subtest("router-vrf removes the redirects to a Shaper's device before the device"):
+    # A delivery without the Shaper takes ifb-wan out of networkd's units: router-vrf unshapes wan0,
+    # its redirect and its CAKE, and then removes the device, before router-shaper may run again.
+    with subtest("router-vrf unshapes the link of a Shaper's device before it removes the device"):
         machine.succeed(
             "systemctl stop router-shaper",
             "mkdir -p /run/netdev-kept && cp ${outputs}/networkd/*.netdev /run/netdev-kept/ && rm /run/netdev-kept/00-ifb-wan.netdev",
@@ -345,14 +345,18 @@ pkgs.testers.runNixOSTest {
         )
         machine.fail("tc filter show dev wan0 ingress | grep -q mirred")
         machine.fail("ip link show dev ifb-wan")
+        machine.fail("tc qdisc show dev wan0 | grep -q 'qdisc cake'")
 
-    # Without a Shaper, router-shaper removes the redirect it left on wan0.
+    # Without a Shaper, router-shaper removes the redirect it left on wan0, and wan0's CAKE, which
+    # networkd keeps once [CAKE] goes from the unit.
     with subtest("router-shaper removes the redirect of a link no longer shaped"):
-        machine.succeed("networkctl reload")
+        machine.succeed("networkctl reload", "networkctl reconfigure wan0")
         machine.wait_until_succeeds("ip link show dev ifb-wan up")
+        machine.wait_until_succeeds("tc qdisc show dev wan0 | grep -q 'qdisc cake'", timeout=30)
         machine.succeed("systemctl start router-shaper")
         machine.wait_until_succeeds("tc filter show dev wan0 ingress | grep -q mirred", timeout=30)
         machine.succeed("rm ${shaperDir}/shaper.json", "systemctl restart router-shaper")
         machine.wait_until_fails("tc filter show dev wan0 ingress | grep -q mirred", timeout=30)
+        machine.wait_until_fails("tc qdisc show dev wan0 | grep -q 'qdisc cake'", timeout=30)
   '';
 }
