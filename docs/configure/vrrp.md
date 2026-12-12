@@ -104,13 +104,22 @@ spec:
 Both routers serve the link's subnet with a `DHCPSubnet` of their own. A router runs the VRF's
 DHCPv4 servers only while it is the virtual router's IPv4 master, and its DHCPv6 servers only
 while it is its IPv6 master, as the families elect their masters apart: the backup stops them, and
-the master that takes over starts them. One virtual router of a VRF at most has
-`dhcp`, and it covers each of the VRF's servers, also those of its other links.
+the master that takes over starts them. A virtual router with addresses of one family runs both
+families' servers on that family's master. One virtual router of a VRF at most has `dhcp`, and it
+covers each of the VRF's servers, also those of its other links.
 
 Each router keeps the leases it gave. The master that takes over knows none of the other's, so
 it may offer an address that a client of the other router still holds: give each router's
 `DHCPSubnet` a pool of its own. The pools keep the clients apart also around a takeover, while the
 old master serves until it has stopped its servers.
+
+Separate pools renumber the clients after each change of master, a takeover or a preemption back:
+the new master cannot extend a lease from the other router's pool, so each client takes a new
+address when it rebinds or its lease ends. Delegated prefixes fare worse. A router routes only the
+prefixes its own server delegated, so after a takeover the new master has no route to the
+prefixes the old one delegated. The downstream routers' networks are unreachable, or their traffic
+follows the default route, until each client rebinds, which may take hours, and then gets a prefix
+of the new master's pool.
 
 VRRP authenticates no router: a host on the link that advertises the virtual router with a higher
 priority becomes its master, and both routers stop the VRF's DHCP servers, also those of its other
@@ -188,10 +197,6 @@ The renderers check the link and the addresses:
 - No VRRPv2, and no authentication, which VRRPv3 does not know.
 - A backup still takes the frames to the virtual MAC address that a switch floods to it, until the
   switch learns where the master is.
-- A router whose devices come up, at boot or when a virtual router is added, holds them up until
-  vrrpd takes them over and holds a backup's down. In that window the router may answer ARP and
-  neighbour solicitations from the virtual MAC address, and the switch may send the hosts' frames
-  to it, until the master's next advertisement, at most one interval later.
 - Removing a virtual router, one of its families, or changing its `vrid` deletes its devices before
   FRR reloads. The master's vrrpd cannot send its last advertisement, of priority 0, through a
   deleted device, so the backup takes over after about three intervals, not at once. To hand over
