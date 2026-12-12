@@ -24,9 +24,9 @@ func TestShaperUnits(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		"20-wan0.network":    "[Match]\nName=wan0\n\n[CAKE]\nBandwidth=40M\nCompensationMode=none\nFlowIsolationMode=dual-src-host\nMPUBytes=64\nNAT=yes\nOverheadBytes=18\nPriorityQueueingPreset=diffserv4\n\n[Network]\nDHCP=ipv4\n\n",
+		"20-wan0.network":    "[Match]\nName=wan0\n\n[CAKE]\nBandwidth=40M\nCompensationMode=none\nFlowIsolationMode=dual-src-host\nHandle=cafe\nMPUBytes=64\nNAT=yes\nOverheadBytes=18\nPriorityQueueingPreset=diffserv4\n\n[Network]\nDHCP=ipv4\n\n",
 		"00-ifb-wan.netdev":  "[NetDev]\nKind=ifb\nName=ifb-wan\n\n",
-		"00-ifb-wan.network": "[Match]\nName=ifb-wan\n\n[CAKE]\nBandwidth=250M\nCompensationMode=none\nFlowIsolationMode=dual-dst-host\nMPUBytes=64\nNAT=yes\nOverheadBytes=18\nPriorityQueueingPreset=diffserv4\n\n[Link]\nRequiredForOnline=no\n\n[Network]\nIPv6AcceptRA=no\nLinkLocalAddressing=no\n\n",
+		"00-ifb-wan.network": "[Match]\nName=ifb-wan\n\n[CAKE]\nBandwidth=250M\nCompensationMode=none\nFlowIsolationMode=dual-dst-host\nHandle=caff\nMPUBytes=64\nNAT=yes\nOverheadBytes=18\nPriorityQueueingPreset=diffserv4\n\n[Link]\nRequiredForOnline=no\n\n[Network]\nIPv6AcceptRA=no\nLinkLocalAddressing=no\n\n",
 	}
 	for name, w := range want {
 		if got := units[name]; got != w {

@@ -252,8 +252,8 @@ pkgs.testers.runNixOSTest {
             "systemctl start router-shaper",
         )
         machine.wait_until_succeeds("tc filter show dev wan0 ingress | grep -q 'mirred (Egress Redirect to device ifb-wan)'", timeout=30)
-        machine.succeed("tc qdisc show dev wan0 | grep -q 'qdisc cake .* root .*bandwidth 100Mbit'")
-        machine.succeed("tc qdisc show dev ifb-wan | grep -q 'qdisc cake .* root .*bandwidth 100Mbit'")
+        machine.succeed("tc qdisc show dev wan0 | grep -q 'qdisc cake cafe: root .*bandwidth 100Mbit'")
+        machine.succeed("tc qdisc show dev ifb-wan | grep -q 'qdisc cake caff: root .*bandwidth 100Mbit'")
         sent = lambda: int(machine.succeed("cat /sys/class/net/ifb-wan/statistics/tx_packets"))
         before = sent()
         machine.execute("ip netns exec wan ping -c 20 -i 0.05 -W 1 203.0.113.1")
@@ -336,16 +336,19 @@ pkgs.testers.runNixOSTest {
         assert lldp[0]["table"]["rows"][0][:3] == ["lldp1", "machine", "lldp0"], out
 
     # A delivery without the Shaper takes ifb-wan out of networkd's units: router-vrf unshapes wan0,
-    # its redirect and its CAKE, and then removes the device, before router-shaper may run again.
+    # its redirect and its CAKE, and then removes the device, before router-shaper may run again. It
+    # leaves ifb-foreign, which has no Shaper's CAKE.
     with subtest("router-vrf unshapes the link of a Shaper's device before it removes the device"):
         machine.succeed(
             "systemctl stop router-shaper",
+            "ip link add ifb-foreign type ifb",
             "mkdir -p /run/netdev-kept && cp ${outputs}/networkd/*.netdev /run/netdev-kept/ && rm /run/netdev-kept/00-ifb-wan.netdev",
             "${chalkos-router} vrf prune /run/netdev-kept",
         )
         machine.fail("tc filter show dev wan0 ingress | grep -q mirred")
         machine.fail("ip link show dev ifb-wan")
         machine.fail("tc qdisc show dev wan0 | grep -q 'qdisc cake'")
+        machine.succeed("ip link show dev ifb-foreign")
 
     # Without a Shaper, router-shaper removes the redirect it left on wan0, and wan0's CAKE, which
     # networkd keeps once [CAKE] goes from the unit.

@@ -53,10 +53,12 @@ redirects what arrives on the uplink to the device, whose CAKE sends it on into 
 keeps the redirect when the link comes back or networkd creates the device again. Both CAKEs tell
 the LAN's hosts apart by their addresses before NAT, so each host gets its share of the line.
 
-A delivery without the `Shaper` unshapes the link: `router-shaper` removes the redirect and the
-link's CAKE, which networkd keeps once `[CAKE]` goes from the unit. The devices' names, `ifb-<name>`,
-are the router's: `router-vrf` removes one that no unit declares, once it unshaped the links that
-redirect to it, as a redirect to a deleted device drops every packet that arrives.
+A delivery without the `Shaper` unshapes the link: `router-shaper` removes the link's CAKE, which
+networkd keeps once `[CAKE]` goes from the unit, and the redirect. The CAKEs' handles, `cafe:` on
+the link and `caff:` on the device, mark them as the `Shaper`'s: `router-vrf` removes an IFB device
+`ifb-<name>` that no unit declares and that has the `Shaper`'s CAKE, once it unshaped the links
+that redirect to it, as a redirect to a deleted device drops every packet that arrives. Another
+IFB device stays.
 
 ## Deliver and check
 

@@ -21,7 +21,7 @@ func (k *fakeKernel) Redirect(link, device string) error {
 	return nil
 }
 
-func (k *fakeKernel) Redirects() (map[string]string, error) { return maps.Clone(k.redirects), nil }
+func (k *fakeKernel) Shaped() (map[string]string, error) { return maps.Clone(k.redirects), nil }
 
 func (k *fakeKernel) Unshape(link string) error {
 	delete(k.redirects, link)

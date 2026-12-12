@@ -10,6 +10,8 @@ import (
 
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
+
+	"github.com/chalkos-dev/chalkos-router/pkg/shaper"
 )
 
 // ingress is the handle of a link's ingress queueing discipline, ffff:, which its filters take as
@@ -28,8 +30,9 @@ type Shaper struct{}
 
 // Redirect gives the link an ingress queueing discipline and its owned matchall filter, whose
 // mirred action redirects every packet to the device's egress. It does nothing while the link is
-// missing, and removes the redirect while the device is. A filter of another target, as of a device
-// created again, is replaced: matchall takes no change of a filter in place.
+// missing, and removes the redirect while the device is, or is no IFB device, as one of a VRF or
+// WireGuard whose name a Shaper takes next. A filter of another target, as of a device created
+// again, is replaced: matchall takes no change of a filter in place.
 func (Shaper) Redirect(link, device string) error {
 	l, err := byName(link)
 	if l == nil || err != nil {
@@ -39,7 +42,7 @@ func (Shaper) Redirect(link, device string) error {
 	if err != nil {
 		return err
 	}
-	if d == nil {
+	if d == nil || d.Type() != "ifb" {
 		// A redirect to a device that is gone drops every packet; without one the link passes them.
 		return dropRedirect(l)
 	}
@@ -72,9 +75,9 @@ func (Shaper) Redirect(link, device string) error {
 	})
 }
 
-// Redirects are the links' owned redirects, by link, with the name of the device each redirects
-// to, empty for one that is gone.
-func (Shaper) Redirects() (map[string]string, error) {
+// Shaped are the links of an owned redirect or of the Shaper's upload CAKE, by link, with the name
+// of the device each redirects to, empty for none or one that is gone.
+func (Shaper) Shaped() (map[string]string, error) {
 	links, err := netlink.LinkList()
 	if err != nil {
 		return nil, fmt.Errorf("list the node's links: %w", err)
@@ -89,16 +92,20 @@ func (Shaper) Redirects() (map[string]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if owned != nil {
+		cake, err := ownedCAKE(l, shaper.UploadHandle)
+		if err != nil {
+			return nil, err
+		}
+		if owned != nil || cake != nil {
 			out[l.Attrs().Name] = names[target]
 		}
 	}
 	return out, nil
 }
 
-// Unshape removes the link's owned redirect and its CAKE, which the Shaper set through networkd and
-// networkd leaves on the link once [CAKE] goes from its unit. It leaves the ingress queueing
-// discipline, which networkd may have set too.
+// Unshape removes the link's upload CAKE, which networkd leaves on the link once [CAKE] goes from
+// its unit, and then its owned redirect, which marks the link for a retry until both went. It
+// leaves the ingress queueing discipline, which networkd may have set too.
 func (Shaper) Unshape(link string) error {
 	l, err := byName(link)
 	if l == nil || err != nil {
@@ -107,23 +114,32 @@ func (Shaper) Unshape(link string) error {
 	return unshape(l)
 }
 
-// unshape removes the link's owned redirect and its root CAKE.
+// unshape removes the link's upload CAKE and then its owned redirect.
 func unshape(l netlink.Link) error {
-	if err := dropRedirect(l); err != nil {
+	cake, err := ownedCAKE(l, shaper.UploadHandle)
+	if err != nil {
 		return err
 	}
-	qdiscs, err := netlink.QdiscList(l)
-	if err != nil {
-		return fmt.Errorf("list the queueing disciplines of %s: %w", l.Attrs().Name, err)
-	}
-	for _, q := range qdiscs {
-		if q.Attrs().Parent == netlink.HANDLE_ROOT && q.Type() == "cake" {
-			if err := netlink.QdiscDel(q); err != nil {
-				return fmt.Errorf("remove the CAKE of %s: %w", l.Attrs().Name, err)
-			}
+	if cake != nil {
+		if err := netlink.QdiscDel(cake); err != nil {
+			return fmt.Errorf("remove the CAKE of %s: %w", l.Attrs().Name, err)
 		}
 	}
-	return nil
+	return dropRedirect(l)
+}
+
+// ownedCAKE is the link's root CAKE of the handle, which marks it as a Shaper's; nil without one.
+func ownedCAKE(l netlink.Link, handle uint16) (netlink.Qdisc, error) {
+	qdiscs, err := netlink.QdiscList(l)
+	if err != nil {
+		return nil, fmt.Errorf("list the queueing disciplines of %s: %w", l.Attrs().Name, err)
+	}
+	for _, q := range qdiscs {
+		if a := q.Attrs(); a.Parent == netlink.HANDLE_ROOT && a.Handle == netlink.MakeHandle(handle, 0) && q.Type() == "cake" {
+			return q, nil
+		}
+	}
+	return nil, nil
 }
 
 // dropRedirect removes the link's owned redirect.
@@ -211,28 +227,32 @@ func WriteQdiscs(w io.Writer, names []string) error {
 	return tw.Flush()
 }
 
-// UnshapeTo unshapes every link whose owned redirect goes to the device, as before the device is
-// deleted: a redirect to a deleted device drops every packet that arrives. A device that is
-// missing has none.
-func (Shaper) UnshapeTo(device string) error {
+// UnshapeTo reports whether the device is a Shaper's IFB device, of the Shaper's download CAKE, and
+// then unshapes every link whose owned redirect goes to it, as before it is deleted: a redirect to
+// a deleted device drops every packet that arrives. Another device, and one that is missing, it
+// leaves alone.
+func (Shaper) UnshapeTo(device string) (bool, error) {
 	d, err := byName(device)
 	if d == nil || err != nil {
-		return err
+		return false, err
+	}
+	if cake, err := ownedCAKE(d, shaper.DownloadHandle); cake == nil || err != nil {
+		return false, err
 	}
 	links, err := netlink.LinkList()
 	if err != nil {
-		return fmt.Errorf("list the node's links: %w", err)
+		return true, fmt.Errorf("list the node's links: %w", err)
 	}
 	for _, l := range links {
 		owned, target, err := ownedRedirect(l)
 		if err != nil {
-			return err
+			return true, err
 		}
 		if owned != nil && target == d.Attrs().Index {
 			if err := unshape(l); err != nil {
-				return err
+				return true, err
 			}
 		}
 	}
-	return nil
+	return true, nil
 }

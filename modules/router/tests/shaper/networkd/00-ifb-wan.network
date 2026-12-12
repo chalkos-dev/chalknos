@@ -5,6 +5,7 @@ Name=ifb-wan
 Bandwidth=250M
 CompensationMode=none
 FlowIsolationMode=dual-dst-host
+Handle=caff
 MPUBytes=64
 NAT=yes
 OverheadBytes=18

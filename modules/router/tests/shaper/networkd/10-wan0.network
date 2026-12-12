@@ -5,6 +5,7 @@ Name=wan0
 Bandwidth=40M
 CompensationMode=none
 FlowIsolationMode=dual-src-host
+Handle=cafe
 MPUBytes=64
 NAT=yes
 OverheadBytes=18

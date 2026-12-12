@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 
 	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 	"github.com/chalkos-dev/chalkos-router/pkg/shaper"
@@ -82,7 +83,7 @@ func withShaperUnits(d derive.Model, byKind, docs map[string]any) (map[string]an
 		if name, _, at, ok := netDevCreating(byKind, func(device string) bool { return device == l.Device }); ok {
 			return nil, refusals.Errorf("NetDev", name, at, "NetDev %s creates the device %s, which Shaper %s creates; give the device another name", name, l.Device, l.Name)
 		}
-		uploads[cs[0].Name] = cake(l, l.Spec.Upload, "dual-src-host")
+		uploads[cs[0].Name] = cake(l, l.Spec.Upload, "dual-src-host", shaper.UploadHandle)
 		meta := map[string]any{"name": unit}
 		netdevs = append(netdevs, map[string]any{"metadata": meta, "spec": map[string]any{
 			"netDev": map[string]any{"kind": "ifb", "name": l.Device},
@@ -91,7 +92,7 @@ func withShaperUnits(d derive.Model, byKind, docs map[string]any) (map[string]an
 			"match":   map[string]any{"name": l.Device},
 			"network": map[string]any{"linkLocalAddressing": "no", "ipv6AcceptRA": "no"},
 			"link":    map[string]any{"requiredForOnline": "no"},
-			"cake":    cake(l, l.Spec.Download, "dual-dst-host"),
+			"cake":    cake(l, l.Spec.Download, "dual-dst-host", shaper.DownloadHandle),
 		}})
 		own = append(own, derive.Unit{Name: unit, Match: derive.NameMatch{Words: []derive.NameWord{{Glob: l.Device, Text: l.Device}}}, Device: true})
 	}
@@ -120,9 +121,11 @@ func withShaperUnits(d derive.Model, byKind, docs map[string]any) (map[string]an
 	return out, nil
 }
 
-// cake is a [CAKE] section of the Shaper's at the rate, which tells hosts apart by isolation.
-func cake(l derive.ShapedLink, rate, isolation string) map[string]any {
+// cake is a [CAKE] section of the Shaper's at the rate, which tells hosts apart by isolation, of
+// the handle that marks it as the Shaper's.
+func cake(l derive.ShapedLink, rate, isolation string, handle int) map[string]any {
 	c := map[string]any{
+		"handle":                 strconv.FormatInt(int64(handle), 16),
 		"bandwidth":              rate,
 		"priorityQueueingPreset": l.Spec.Diffserv,
 		"nat":                    "yes",
