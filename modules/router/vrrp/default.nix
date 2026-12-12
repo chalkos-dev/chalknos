@@ -26,6 +26,9 @@ in
   config = lib.mkIf (config.chalkos.router.bgp.enable && config.chalkos.router.vrrp.enable) {
     chalkos.kinds = kinds;
     chalkos.router.frr.vrrp = true;
+    # bgp-shutdown writes it before a reboot, which keeps it, and bgp-restore removes it once the
+    # router routes again (hooks.nix).
+    chalkos.router.frr.vrrpHold = "/var/lib/router/vrrp-hold";
     chalkos.outputs.frr.inputs = lib.attrNames kinds;
     chalkos.outputs.networkd.inputs = lib.attrNames kinds;
     chalkos.outputs.router-nftables.inputs = lib.attrNames kinds;

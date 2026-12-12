@@ -13,7 +13,7 @@ runs:
   - {name: allowed, cluster: home, kind: reboot, nodes: [gw], at: 10m, flags: {allowDisruption: true}}
 golden: lone-router.golden
 expect:
-  - trail: {run: refused, has: ["plan refused: no other router carries the routes while gw reboots"]}
+  - trail: {run: refused, has: ["plan refused: no other router carries the routes and virtual addresses while gw reboots"]}
   - notCalled: {hook: peer-carries}
   - called: {hook: bgp-shutdown, on: gw, times: 1}
   - run: {name: allowed, state: Succeeded}

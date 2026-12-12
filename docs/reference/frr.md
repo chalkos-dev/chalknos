@@ -15,8 +15,8 @@ The module brings:
 - `chalkos-router-frr fill`, which fills the peers' passwords into the config from the unit's
   credentials;
 - `chalkos-router-frr reload`, which applies a changed config without a restart;
-- the diagnostics `bgp-summary`, `bgp-neighbor`, `bgp-route` and `bfd-peers`, and with `ospf`
-  `ospf-neighbors` and `ospf6-neighbors`, which
+- the diagnostics `bgp-summary`, `bgp-neighbor`, `bgp-route` and `bfd-peers`, with `ospf`
+  `ospf-neighbors` and `ospf6-neighbors`, and with `vrrp` `vrrp`, which
   [Operations and diagnostics](operations.md#the-routers-own) lists.
 
 ## Use it in an image
@@ -64,7 +64,8 @@ It fills the key lines of an OSPF interface the same way, with keys of 16 charac
 | `chalkos.router.frr.ospf` | `false` | Whether FRR runs ospfd and ospf6d besides, for OSPFv2 and OSPFv3. |
 | `chalkos.router.frr.vrrp` | `false` | Whether FRR runs vrrpd besides, for VRRP. |
 | `chalkos.router.frr.marker` | `null` | Path of a file, an output's, without which FRR's units do not start, so a node whose config holds no BGP runs no FRR. `null` starts FRR on every node with config. |
-| `chalkos.router.frr.shutdownMarker` | `null` | Path of a file in `/run` while which exists the fill adds `bgp graceful-shutdown` to each BGP instance (RFC 8326), `max-metric router-lsa administrative` to each OSPFv2 instance and the cost 65535 to each OSPFv3 interface. A hook writes it before a reboot, which clears it. |
+| `chalkos.router.frr.vrrpHold` | `null` | Path of a file on storage that outlives a reboot, while which exists the fill adds `vrrp <vrid> shutdown` to each virtual router. A hook writes it with the shutdown marker before a reboot and removes it once the node routes again. |
+| `chalkos.router.frr.shutdownMarker` | `null` | Path of a file in `/run` while which exists the fill adds `bgp graceful-shutdown` to each BGP instance (RFC 8326), `max-metric router-lsa administrative` to each OSPFv2 instance, the cost 65535 to each OSPFv3 interface and `vrrp <vrid> shutdown` to each virtual router. A hook writes it before a reboot, which clears it. |
 | `chalkos.router.frr.package` | read-only | The FRR the module runs. |
 | `chalkos.router.frr.check` | read-only | The check of an output that renders `frr.conf`: vtysh parses it as the daemons would. |
 
@@ -76,8 +77,9 @@ These packages of `github.com/chalkos-dev/chalkos-router` are public:
 | --- | --- |
 | `pkg/frr` | FRR's config, its diff and the reload |
 | `pkg/frr/credentials` | the fill of the passwords and OSPF keys |
-| `pkg/frr/status` | the sessions FRR runs and the routes of BGP and OSPF, as the hooks and the status read them |
+| `pkg/frr/status` | the sessions FRR runs, the routes of BGP and OSPF and the virtual routers, as the hooks and the status read them |
 | `pkg/frr/render` | what every `frr.conf` renderer shares: its head, peer groups, password placeholders, BFD profiles and the check of AS path expressions |
 
 `nix build .#vmChecks.frr` runs FRR's units in a VM: fills, reloads between configs in one pass,
-and daemons that restart after a crash with their config, and forms OSPF adjacencies with keys.
+and daemons that restart after a crash with their config, forms OSPF adjacencies with keys, and
+runs a virtual router, which the hold of a reboot shuts down.

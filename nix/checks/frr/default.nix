@@ -2,8 +2,10 @@
 # scripts and watchfrr would run. For pairs of the configs of pkg/frr/testdata, frr.service starts
 # FRR on one and its reload, chalkos-router-frr reload,
 # applies the other in one pass that vtysh takes whole, after which FRR's running config is the
-# one FRR shows when it starts on the second, and for which the reload plans nothing. Then FRR
-# runs a BGP session with a password to a peer in a network namespace: after bgpd is killed, and
+# one FRR shows when it starts on the second, and for which the reload plans nothing. FRR runs a
+# virtual router alone on a dummy link, master of both families, which the hold of a reboot shuts
+# down and holds down until it ends, as the VRRP hold alone does, and its show vrrp json is the status tests' recording. Then
+# FRR runs a BGP session with a password to a peer in a network namespace: after bgpd is killed, and
 # after zebra is killed, which stops its clients, systemd starts the daemons again, they load
 # their config again and the session, its route and a static route come back. Last, FRR forms
 # OSPFv2 and OSPFv3 adjacencies with keys to the peer and installs the routes it learns, announces
@@ -320,6 +322,7 @@ pkgs.testers.runNixOSTest {
           ospf = true;
           vrrp = true;
           shutdownMarker = "/run/frr-test/shutdown";
+          vrrpHold = "/run/frr-test/vrrp-hold";
           fallback = goldens.router-none;
         };
         environment.systemPackages = [ pkgs.jq ];
@@ -392,6 +395,40 @@ pkgs.testers.runNixOSTest {
                 raise Exception(f"{a} reloaded to {b} differs from {b} loaded fresh:\n{diff}")
             if p := plan():
                 raise Exception(f"after the reload to {b}, the reload plans:\n{p}")
+
+    # lan0, a dummy link, has the devices of the virtual router 1, as router-networkd creates them:
+    # alone on its link, the router becomes master of both families, holds the devices down while
+    # the hold of a reboot shuts the virtual router down, and becomes master again after it.
+    with subtest("FRR runs a virtual router, which the hold shuts down"):
+        machine.succeed(
+            "ip link add lan0 type dummy && ip address add 192.0.2.2/24 dev lan0 && ip address add 2001:db8:1::2/64 dev lan0 && ip link set lan0 up",
+            "ip link add vrrp4-1 link lan0 address 00:00:5e:00:01:01 type macvlan mode bridge && ip address add 192.0.2.1/24 dev vrrp4-1",
+            "ip link add vrrp6-1 link lan0 address 00:00:5e:00:02:01 type macvlan mode bridge && ip link set vrrp6-1 addrgenmode random",
+            "ip address add 2001:db8:1::1/64 dev vrrp6-1 nodad",
+            "ip link set vrrp4-1 up && ip link set vrrp6-1 up",
+        )
+        start("router-vrrp")
+        states = "vtysh -c 'show vrrp json' | jq -r '.[] | select(.vrid == 1) | .v4.status + \" \" + .v6.status'"
+        machine.wait_until_succeeds(f"test \"$({states})\" = 'Master Master'", timeout=30)
+        # What the status reads, for its tests' recordings.
+        print(machine.succeed("vtysh -c 'show vrrp json'"))
+        machine.succeed("touch /run/frr-test/shutdown && systemctl reload frr")
+        machine.succeed("vtysh -c 'show running-config' | grep -qx ' vrrp 1 shutdown'")
+        if p := plan():
+            raise Exception(f"while the hold lasts, the reload plans:\n{p}")
+        machine.wait_until_succeeds(f"test \"$({states})\" = 'Initialize Initialize'", timeout=30)
+        machine.succeed("ip -d link show vrrp4-1 | grep -q 'protodown on'")
+        machine.succeed("rm /run/frr-test/shutdown && systemctl reload frr")
+        machine.fail("vtysh -c 'show running-config' | grep -q 'vrrp 1 shutdown'")
+        machine.wait_until_succeeds(f"test \"$({states})\" = 'Master Master'", timeout=30)
+        # The VRRP hold, which outlives a reboot, shuts the virtual router down alone.
+        machine.succeed("touch /run/frr-test/vrrp-hold && systemctl reload frr")
+        machine.succeed("vtysh -c 'show running-config' | grep -qx ' vrrp 1 shutdown'")
+        machine.fail("vtysh -c 'show running-config' | grep -q 'graceful-shutdown'")
+        machine.succeed("rm /run/frr-test/vrrp-hold && systemctl reload frr")
+        machine.fail("vtysh -c 'show running-config' | grep -q 'vrrp 1 shutdown'")
+        machine.wait_until_succeeds(f"test \"$({states})\" = 'Master Master'", timeout=30)
+        machine.succeed("ip link delete vrrp4-1 && ip link delete vrrp6-1 && ip link delete lan0")
 
     # The status hook reads these on every router: without an instance, ospfd answers no neighbour
     # and ospf6d nothing at all.

@@ -155,6 +155,8 @@ var (
 		r(`no vrrp \d+ preempt`),
 		r(`vrrp \d+ ip \S+`),
 		r(`vrrp \d+ ipv6 \S+`),
+		// chalkos-router-frr fill adds it while a reboot's hold is under way.
+		r(`vrrp \d+ shutdown`),
 	}}
 	// ospfd and ospf6d take a new router ID only once their instance restarts; the OSPF kind keeps
 	// it.

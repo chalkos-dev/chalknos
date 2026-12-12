@@ -1,6 +1,6 @@
 # FRR's diagnostics on images that run it: its BGP sessions, neighbours and paths, its OSPF
-# neighbours and its BFD peers of a VRF, which vtysh asks FRR for as a member of frrvty, the group of
-# FRR's sockets.
+# neighbours and its BFD peers of a VRF, and its virtual routers, which vtysh asks FRR for as a
+# member of frrvty, the group of FRR's sockets.
 {
   config,
   lib,
@@ -40,6 +40,13 @@ in
           vtysh "One VRF's OSPFv3 neighbours and their state, as show ipv6 ospf6 neighbor prints them."
             "show ipv6 ospf6 vrf {vrf} neighbor"
             { inherit vrf; };
+      }
+      // lib.optionalAttrs config.chalkos.router.frr.vrrp {
+        vrrp =
+          vtysh
+            "The virtual routers of every VRF in detail, as show vrrp prints them: each family's state, priorities, timers, addresses and counters."
+            "show vrrp"
+            { };
       }
       // {
         bgp-summary =

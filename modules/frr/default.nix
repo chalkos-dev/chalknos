@@ -43,6 +43,10 @@ let
       "-shutdown-marker"
       cfg.shutdownMarker
     ]
+    ++ lib.optionals (cfg.vrrpHold != null) [
+      "-vrrp-hold"
+      cfg.vrrpHold
+    ]
     ++ [
       cfg.rendered
       "${cfg.fallback}"
@@ -167,7 +171,13 @@ in
       type = lib.types.nullOr lib.types.str;
       default = null;
       example = "/run/router/bgp-shutdown";
-      description = "Path of a file while which exists the fill adds `bgp graceful-shutdown` to each BGP instance (RFC 8326), `max-metric router-lsa administrative` to each OSPFv2 instance and the cost 65535 to each OSPFv3 interface, so the peers and neighbours prefer other paths before the node reboots; a hook writes it and reloads frr.service. A file in /run, which the reboot clears. null announces no shutdown.";
+      description = "Path of a file while which exists the fill adds `bgp graceful-shutdown` to each BGP instance (RFC 8326), `max-metric router-lsa administrative` to each OSPFv2 instance, the cost 65535 to each OSPFv3 interface and `vrrp <vrid> shutdown` to each virtual router, so the peers and neighbours prefer other paths and another router of each link takes the virtual addresses before the node reboots; a hook writes it and reloads frr.service. A file in /run, which the reboot clears. null announces no shutdown.";
+    };
+    vrrpHold = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "/var/lib/router/vrrp-hold";
+      description = "Path of a file on storage that outlives a reboot, while which exists the fill adds `vrrp <vrid> shutdown` to each virtual router: a hook writes it with the shutdown marker before the node reboots and removes it once the node routes again, so the node takes no virtual addresses back before then. null holds no virtual router through a reboot.";
     };
     ospf = lib.mkOption {
       type = lib.types.bool;

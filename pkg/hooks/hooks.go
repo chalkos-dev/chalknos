@@ -39,6 +39,8 @@ type Options struct {
 	KernelRoutes func(f kernel.Filter, limit int) ([]*kernel.KernelRoute, error)
 	// OSPF tells whether FRR runs ospfd and ospf6d, whose neighbours the hooks ask about.
 	OSPF bool
+	// VRRP tells whether FRR runs vrrpd, whose virtual routers the hooks ask about.
+	VRRP bool
 	// Links lists the node's network devices, whose VRF devices name the VRFs OSPF may run in; nil
 	// reads them through netlink.
 	Links func() ([]kernel.Link, error)
@@ -48,6 +50,10 @@ type Options struct {
 	// Marker is the file whose presence has chalkos-router-frr fill announce a graceful shutdown;
 	// DefaultMarker when empty.
 	Marker string
+	// VRRPHold is the file, on storage that outlives a reboot, whose presence has chalkos-router-frr
+	// fill keep each virtual router shut down; Shutdown writes it with the marker, and Restore
+	// removes it once the router routes again after its reboot. Empty without vrrpd.
+	VRRPHold string
 	// Jool is Jool's tool, run in each NAT64 instance's namespace through Nsenter, and NAT64Dir the
 	// output jool's directory, which holds <name>.json per NAT64 document; empty on an image
 	// without NAT64, whose status shows none.
@@ -88,7 +94,8 @@ func New(o Options) *Hooks {
 
 // Reasons a hook denies with.
 const (
-	// PeerDown: a BGP session is not established, or an OSPF adjacency is not up.
+	// PeerDown: a BGP session is not established, an OSPF adjacency is not up, or a virtual router
+	// is not running.
 	PeerDown = "PEER_DOWN"
 	// ShutDown: the router announces a graceful shutdown of its own, so it carries no routes for
 	// another router.
@@ -162,6 +169,41 @@ func (h *Hooks) ospfNeighbors(ctx context.Context) ([]*status.OSPFNeighbor, erro
 	return neighbours, nil
 }
 
+// virtualRouters are the router's virtual routers of each family; nil without FRR or vrrpd.
+func (h *Hooks) virtualRouters(ctx context.Context) ([]*status.VRRPRouter, error) {
+	if h.o.Vtysh == "" || !h.o.VRRP {
+		return nil, nil
+	}
+	out, err := status.Query(ctx, h.o.Run, h.o.Vtysh, status.VRRPCommand)
+	if err != nil {
+		return nil, err
+	}
+	return status.ParseVRRP(out)
+}
+
+// notRunning are the virtual routers vrrpd runs neither as master nor as backup, though they are
+// not shut down, as "vrid on interface (family) state".
+func notRunning(routers []*status.VRRPRouter) []string {
+	var out []string
+	for _, r := range routers {
+		if !r.Shutdown && !r.Running() {
+			out = append(out, fmt.Sprintf("%d on %s (%s) %s", r.VRID, r.Interface, r.Family, r.State))
+		}
+	}
+	return out
+}
+
+// shutDown are the virtual routers that are shut down, as "vrid on interface (family)".
+func shutDown(routers []*status.VRRPRouter) []string {
+	var out []string
+	for _, r := range routers {
+		if r.Shutdown {
+			out = append(out, fmt.Sprintf("%d on %s (%s)", r.VRID, r.Interface, r.Family))
+		}
+	}
+	return out
+}
+
 // notUp are the OSPF neighbours whose adjacency is not up, as "router ID on interface (vrf,
 // family) state".
 func notUp(neighbours []*status.OSPFNeighbor) []string {
@@ -178,10 +220,22 @@ func notUp(neighbours []*status.OSPFNeighbor) []string {
 type Facts struct {
 	// BGP tells whether the image runs FRR.
 	BGP bool `json:"bgp"`
-	// Shutdown tells whether the router announces a graceful shutdown, as before its reboot.
+	// Shutdown tells whether the router announces a graceful shutdown, as before its reboot, or
+	// ends one whose reload has not succeeded yet.
 	Shutdown bool `json:"shutdown"`
 	// Peers are the BGP sessions.
 	Peers []PeerFact `json:"peers"`
+	// VRRP are the virtual routers of each family.
+	VRRP []VRRPFact `json:"vrrp"`
+}
+
+// VRRPFact is a virtual router of one family as the facts give it.
+type VRRPFact struct {
+	Interface string `json:"interface"`
+	VRID      int    `json:"vrid"`
+	Family    string `json:"family"`
+	// State is Master, Backup or Initialize, as while it is shut down.
+	State string `json:"state"`
 }
 
 // PeerFact is a BGP session as the facts give it, with the router it is a session of.
@@ -197,21 +251,29 @@ type PeerFact struct {
 	EverEstablished bool `json:"everEstablished"`
 }
 
-// Facts reads the router's BGP sessions. While FRR does not answer, it answers RETRY.
+// Facts reads the router's BGP sessions and virtual routers. While FRR does not answer, it
+// answers RETRY.
 func (h *Hooks) Facts(ctx context.Context, c hook.Call, _ hook.None) hook.Result[Facts] {
 	peers, err := h.peers(ctx)
 	if err != nil {
 		return hook.Retry[Facts](retryAfter, "FRR did not answer: %v", err)
 	}
-	shutdown, err := h.shutdown()
+	routers, err := h.virtualRouters(ctx)
+	if err != nil {
+		return hook.Retry[Facts](retryAfter, "FRR did not answer: %v", err)
+	}
+	shutdown, err := h.holding()
 	if err != nil {
 		return hook.Retry[Facts](retryAfter, "%v", err)
 	}
-	f := Facts{BGP: h.o.Vtysh != "", Shutdown: shutdown, Peers: []PeerFact{}}
+	f := Facts{BGP: h.o.Vtysh != "", Shutdown: shutdown, Peers: []PeerFact{}, VRRP: []VRRPFact{}}
 	for _, p := range peers {
 		f.Peers = append(f.Peers, PeerFact{Node: c.Self, VRF: p.VRF, Name: p.Name, Neighbor: p.Neighbor, State: p.State, Established: p.State == "Established", EverEstablished: p.Connections > 0})
 	}
-	return hook.OK(f, "%d BGP sessions, %d established", len(f.Peers), established(peers))
+	for _, r := range routers {
+		f.VRRP = append(f.VRRP, VRRPFact{Interface: r.Interface, VRID: r.VRID, Family: r.Family, State: r.State})
+	}
+	return hook.OK(f, "%d BGP sessions, %d established%s", len(f.Peers), established(peers), running(routers))
 }
 
 func established(peers []*status.Peer) int {
@@ -225,10 +287,12 @@ func established(peers []*status.Peer) int {
 }
 
 // Status is the router's section of a node's status: its BGP sessions, a problem while one is not
-// established, its OSPF neighbours, a problem while one is neither Full nor 2-Way, its NAT64
-// instances' sessions, bindings and pools, its DHCP servers' leases, its DHCP relays' units and its
-// LLDP neighbours. An image without FRR, NAT64, DHCP or relays, or a router without sessions,
-// neighbours, instances, subnets or relays, shows none of them.
+// established, its OSPF neighbours, a problem while one is neither Full nor 2-Way, its virtual
+// routers, a problem while one that is not shut down runs neither as master nor as backup or one is
+// shut down while no hold is under way, its
+// NAT64 instances' sessions, bindings and pools, its DHCP servers' leases, its DHCP relays' units
+// and its LLDP neighbours. An image without FRR, NAT64, DHCP or relays, or a router without
+// sessions, neighbours, virtual routers, instances, subnets or relays, shows none of them.
 func (h *Hooks) Status(ctx context.Context, _ hook.Call, _ hook.None) hook.Result[display.Status] {
 	s := display.Status{Blocks: []display.Block{}}
 	peers, err := h.peers(ctx)
@@ -256,6 +320,23 @@ func (h *Hooks) Status(ctx context.Context, _ hook.Call, _ hook.None) hook.Resul
 			t.Rows = append(t.Rows, []string{n.VRF, n.Family, n.RouterID, n.Interface, n.State})
 		}
 		s.Blocks = append(s.Blocks, display.Block{Line: "ospf:", Table: t, Problem: len(notUp(neighbours)) > 0})
+	}
+	switch routers, err := h.virtualRouters(ctx); {
+	case err != nil:
+		s.Blocks = append(s.Blocks, display.Block{Line: "vrrp: unknown: " + err.Error(), Problem: true})
+	case len(routers) > 0:
+		t := &display.Table{Columns: []string{"INTERFACE", "VRID", "FAMILY", "STATE", "PRIORITY"}}
+		for _, r := range routers {
+			state := r.State
+			if r.Shutdown {
+				state += " (shut down)"
+			}
+			t.Rows = append(t.Rows, []string{r.Interface, strconv.Itoa(r.VRID), r.Family, state, strconv.Itoa(r.Priority)})
+		}
+		// A virtual router stays shut down while a hold is under way, and after a restore whose
+		// reload failed, which is a problem.
+		held, err := h.held()
+		s.Blocks = append(s.Blocks, display.Block{Line: "vrrp:", Table: t, Problem: len(notRunning(routers)) > 0 || err != nil || (!held && len(shutDown(routers)) > 0)})
 	}
 	switch instances, err := h.nat64(ctx); {
 	case err != nil:
@@ -528,10 +609,11 @@ func down(peers []*status.Peer) []string {
 	return out
 }
 
-// Routing answers OK once every BGP session is established and every OSPF neighbour the router has
-// is Full or 2-Way, and RETRY while one is not, as after a boot until the sessions and adjacencies
-// come up: a boot's health check and a run's ready gate wait for it. A neighbour OSPF has not met
-// yet holds nothing. A router without FRR, sessions or neighbours routes as its kernel does, and
+// Routing answers OK once every BGP session is established, every OSPF neighbour the router has
+// is Full or 2-Way and every virtual router that is not shut down runs as master or backup, and
+// RETRY while one does not, as after a boot until the sessions and adjacencies come up: a boot's
+// health check and a run's ready gate wait for it. A neighbour OSPF has not met yet holds nothing.
+// A router without FRR, sessions, neighbours or virtual routers routes as its kernel does, and
 // passes.
 func (h *Hooks) Routing(ctx context.Context, _ hook.Call, _ hook.None) hook.Result[hook.None] {
 	peers, err := h.peers(ctx)
@@ -548,7 +630,28 @@ func (h *Hooks) Routing(ctx context.Context, _ hook.Call, _ hook.None) hook.Resu
 	if d := notUp(neighbours); len(d) > 0 {
 		return hook.Retry[hook.None](sessionsWait, "OSPF adjacencies not up: %s", strings.Join(d, ", "))
 	}
-	return hook.OK(hook.None{}, "%d BGP sessions established%s", len(peers), adjacencies(neighbours))
+	routers, err := h.virtualRouters(ctx)
+	if err != nil {
+		return hook.Retry[hook.None](retryAfter, "FRR did not answer: %v", err)
+	}
+	if d := notRunning(routers); len(d) > 0 {
+		return hook.Retry[hook.None](sessionsWait, "virtual routers not running: %s", strings.Join(d, ", "))
+	}
+	return hook.OK(hook.None{}, "%d BGP sessions established%s%s", len(peers), adjacencies(neighbours), running(routers))
+}
+
+// running counts the virtual routers that run for a message, which leaves them out without any.
+func running(routers []*status.VRRPRouter) string {
+	n := 0
+	for _, r := range routers {
+		if r.Running() {
+			n++
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", %d virtual routers running", n)
 }
 
 // adjacencies counts the OSPF adjacencies for a message, which leaves them out without any.
@@ -559,25 +662,44 @@ func adjacencies(neighbours []*status.OSPFNeighbor) string {
 	return fmt.Sprintf(", %d OSPF adjacencies up", len(neighbours))
 }
 
-// PeerCarriesArgs name the router that is to reboot.
+// PeerCarriesArgs name the router that is to reboot, the virtual routers it is master of, and
+// those each other router runs as backup, by the cluster's facts, as "vrid (family)".
 type PeerCarriesArgs struct {
-	Away string `json:"away"`
+	Away    string     `json:"away"`
+	Masters []string   `json:"masters"`
+	Backups [][]string `json:"backups"`
+}
+
+// uncovered are the virtual routers away is master of that no other router runs as backup.
+func (a PeerCarriesArgs) uncovered() []string {
+	var out []string
+	for _, m := range a.Masters {
+		if !slices.ContainsFunc(a.Backups, func(b []string) bool { return slices.Contains(b, m) }) {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // PeerCarries answers, on another router than away, whether it carries the routes while away
 // reboots: OK while every session of its own is established, every OSPF neighbour it has is Full or
-// 2-Way and it announces no graceful shutdown of its own; DENIED PEER_DOWN or SHUT_DOWN otherwise,
-// which a gate asks again until its timeout.
+// 2-Way, every virtual router of its own runs as master or backup, ready to take away's addresses,
+// another router runs each virtual router away is master of as backup, and neither it nor a
+// virtual router of its own is shut down; DENIED PEER_DOWN or SHUT_DOWN otherwise, which a gate
+// asks again until its timeout. A graceful shutdown whose end did not reload yet counts as one.
 func (h *Hooks) PeerCarries(ctx context.Context, c hook.Call, a PeerCarriesArgs) hook.Result[hook.None] {
 	if h.o.Vtysh == "" {
 		return hook.OK(hook.None{}, "%s runs no BGP", c.Self)
 	}
-	shutdown, err := h.shutdown()
+	shutdown, err := h.holding()
 	if err != nil {
 		return hook.Retry[hook.None](retryAfter, "%v", err)
 	}
 	if shutdown {
 		return hook.Denied[hook.None](ShutDown, "%s announces a graceful shutdown of its own, so it carries no routes while %s reboots", c.Self, a.Away)
+	}
+	if u := a.uncovered(); len(u) > 0 {
+		return hook.Denied[hook.None](PeerDown, "no other router runs as backup the virtual routers %s is master of: %s", a.Away, strings.Join(u, ", "))
 	}
 	peers, err := h.peers(ctx)
 	if err != nil {
@@ -593,16 +715,48 @@ func (h *Hooks) PeerCarries(ctx context.Context, c hook.Call, a PeerCarriesArgs)
 	if d := notUp(neighbours); len(d) > 0 {
 		return hook.Denied[hook.None](PeerDown, "%s cannot carry the routes while %s reboots: OSPF adjacencies not up: %s", c.Self, a.Away, strings.Join(d, ", "))
 	}
+	routers, err := h.virtualRouters(ctx)
+	if err != nil {
+		return hook.Retry[hook.None](retryAfter, "FRR did not answer: %v", err)
+	}
+	// FRR keeps a hold's shutdown when bgp-restore removed the marker but its reload failed.
+	if d := shutDown(routers); len(d) > 0 {
+		return hook.Denied[hook.None](ShutDown, "%s cannot take the virtual addresses while %s reboots: virtual routers shut down: %s", c.Self, a.Away, strings.Join(d, ", "))
+	}
+	if d := notRunning(routers); len(d) > 0 {
+		return hook.Denied[hook.None](PeerDown, "%s cannot take the virtual addresses while %s reboots: virtual routers not running: %s", c.Self, a.Away, strings.Join(d, ", "))
+	}
 	received := uint32(0)
 	for _, p := range peers {
 		received += p.PrefixesReceived
 	}
-	return hook.OK(hook.None{}, "%s carries the routes: %d BGP sessions established, %d prefixes received%s", c.Self, len(peers), received, adjacencies(neighbours))
+	return hook.OK(hook.None{}, "%s carries the routes: %d BGP sessions established, %d prefixes received%s%s", c.Self, len(peers), received, adjacencies(neighbours), running(routers))
 }
 
 // shutdown reports whether the marker of a graceful shutdown exists.
 func (h *Hooks) shutdown() (bool, error) {
 	return exists(h.o.Marker)
+}
+
+// holding reports whether the marker of a graceful shutdown exists, or the file of a Restore whose
+// reload has not succeeded yet, after which FRR may still hold the sessions.
+func (h *Hooks) holding() (bool, error) {
+	if shutdown, err := h.shutdown(); shutdown || err != nil {
+		return shutdown, err
+	}
+	return exists(h.restoring())
+}
+
+// held reports whether a hold of the virtual routers is under way: the marker of a graceful
+// shutdown or the VRRP hold exists.
+func (h *Hooks) held() (bool, error) {
+	if shutdown, err := h.shutdown(); shutdown || err != nil {
+		return shutdown, err
+	}
+	if h.o.VRRPHold == "" {
+		return false, nil
+	}
+	return exists(h.o.VRRPHold)
 }
 
 // restoring is the file Restore renames the marker to until the reload that ends the shutdown
@@ -632,42 +786,71 @@ func (h *Hooks) reload(ctx context.Context) error {
 // Shutdown announces a graceful shutdown of the router's BGP sessions (RFC 8326) before it
 // reboots: it writes the marker and reloads frr.service, whose fill adds bgp graceful-shutdown to
 // each BGP instance and the highest cost to each OSPF link, so its peers and neighbours prefer
-// other paths while the sessions and adjacencies stay up. The marker lives in /run, which the
-// reboot clears. A router without FRR has nothing to shut down.
+// other paths while the sessions and adjacencies stay up, and shuts each virtual router down, so
+// another router of its link takes its addresses. The marker lives in /run, which the reboot
+// clears. The VRRP hold, which it writes first, outlives the reboot and keeps the virtual routers
+// shut down until Restore, after the router routes again, so that a router of a higher priority
+// takes its addresses back only then. A router without FRR has nothing to shut down.
 func (h *Hooks) Shutdown(ctx context.Context, c hook.Call, _ hook.None) hook.Result[hook.None] {
 	if h.o.Vtysh == "" {
 		return hook.OK(hook.None{}, "%s runs no BGP", c.Self)
 	}
-	if err := os.MkdirAll(filepath.Dir(h.o.Marker), 0o755); err != nil {
-		return hook.Retry[hook.None](retryAfter, "%v", err)
-	}
-	if err := os.WriteFile(h.o.Marker, nil, 0o644); err != nil {
-		return hook.Retry[hook.None](retryAfter, "%v", err)
+	for _, file := range []string{h.o.VRRPHold, h.o.Marker} {
+		if file == "" {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			return hook.Retry[hook.None](retryAfter, "%v", err)
+		}
+		if err := os.WriteFile(file, nil, 0o644); err != nil {
+			return hook.Retry[hook.None](retryAfter, "%v", err)
+		}
 	}
 	if err := h.reload(ctx); err != nil {
 		return hook.Retry[hook.None](retryAfter, "reload frr.service: %v", err)
+	}
+	if h.o.VRRP {
+		return hook.OK(hook.None{}, "%s announces a graceful shutdown of its BGP sessions and shuts its virtual routers down", c.Self)
 	}
 	return hook.OK(hook.None{}, "%s announces a graceful shutdown of its BGP sessions", c.Self)
 }
 
 // Restore ends a graceful shutdown that Shutdown announced and no reboot cleared, as after a run
-// stopped before the reboot: it renames the marker to restoring, which fill does not read, reloads
+// stopped before the reboot, and the VRRP hold, which the reboot keeps: it renames the marker to
+// restoring, which fill does not read, or writes restoring in place of the VRRP hold, reloads
 // frr.service and removes restoring once the reload succeeded, so a Restore after a failed reload
-// reloads again. Without either file it changes nothing.
+// reloads again. Without any of the files it changes nothing.
 func (h *Hooks) Restore(ctx context.Context, c hook.Call, _ hook.None) hook.Result[hook.None] {
 	shutdown, err := h.shutdown()
 	if err != nil {
 		return hook.Retry[hook.None](retryAfter, "%v", err)
 	}
+	held := false
+	if h.o.VRRPHold != "" {
+		if held, err = exists(h.o.VRRPHold); err != nil {
+			return hook.Retry[hook.None](retryAfter, "%v", err)
+		}
+	}
 	restoring, err := exists(h.restoring())
 	if err != nil {
 		return hook.Retry[hook.None](retryAfter, "%v", err)
 	}
-	if !shutdown && !restoring {
+	if !shutdown && !held && !restoring {
 		return hook.OK(hook.None{}, "%s announces no graceful shutdown", c.Self)
 	}
 	if shutdown {
 		if err := os.Rename(h.o.Marker, h.restoring()); err != nil {
+			return hook.Retry[hook.None](retryAfter, "%v", err)
+		}
+	}
+	if held {
+		if err := os.MkdirAll(filepath.Dir(h.restoring()), 0o755); err != nil {
+			return hook.Retry[hook.None](retryAfter, "%v", err)
+		}
+		if err := os.WriteFile(h.restoring(), nil, 0o644); err != nil {
+			return hook.Retry[hook.None](retryAfter, "%v", err)
+		}
+		if err := os.Remove(h.o.VRRPHold); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return hook.Retry[hook.None](retryAfter, "%v", err)
 		}
 	}

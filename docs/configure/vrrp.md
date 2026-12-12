@@ -92,12 +92,28 @@ chalkctl config apply r1
 chalkctl config apply r2
 ```
 
-The diagnostic `links` lists the router's devices: the master's are `LOWER_UP`, a backup's
-`NO-CARRIER`, as vrrpd holds them down.
+`chalkctl status r1` lists the router's virtual routers under `vrrp:`, per family, with their link,
+ID, state and priority. It marks the block as a problem while one that is not shut down is neither
+`Master` nor `Backup`, as on a link without a carrier, and while one is shut down outside an
+upgrade's hold. The status leaves the addresses out. The diagnostic `vrrp` prints FRR's view of
+every virtual router, with its timers, addresses and counters:
 
 ```sh
-chalkctl node diag r1 links
+chalkctl node diag r1 vrrp
 ```
+
+## Upgrades hand the addresses over
+
+Before a router reboots in an upgrade, it shuts its virtual routers down, so a master advertises
+priority 0 and the other router takes the addresses within a fraction of a second. The run goes
+ahead only while another router runs each virtual router the rebooting one is master of as
+`Backup`, by the routers' facts, and while each virtual router of the router it asks is `Master` or
+`Backup`. [Upgrade routers](../operate/upgrade.md) describes the run.
+
+The hold outlasts the reboot: the virtual routers stay shut down until the router's BGP sessions
+and OSPF adjacencies are up again and the run's `bgp-restore` ends the hold. Only then does a
+router of a higher priority with `preempt` take its addresses back. The hold lives in
+`/var/lib/router/vrrp-hold`.
 
 ## Move a virtual router to another link
 
