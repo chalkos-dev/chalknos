@@ -17,6 +17,7 @@ refuses its kinds.
 | `chalkos.router.nat64.enable` | Jool, the kernel module and tool of the NAT64 instances | `NAT64` |
 | `chalkos.router.ntp.enable` | an NTP server, the node's chrony | `TimeServer` |
 | `chalkos.router.resolver.enable` | Unbound, the DNS resolvers of the router's VRFs | `Resolver` |
+| `chalkos.router.vrrp.enable` | vrrpd, which FRR runs only with `chalkos.router.bgp.enable` | `VRRP` |
 | `chalkos.router.wireguard.enable` | WireGuard, whose interfaces networkd runs, with wg from wireguard-tools for its diagnostic | `WireGuard`, `WireGuardPeer` |
 
 An image sets them beside its modules. This router runs no DHCP server and no WireGuard:

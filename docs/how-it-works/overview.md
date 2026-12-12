@@ -29,9 +29,10 @@ a renderer, a systemd unit or a hook.
 Every feature except the firewall, VRFs and policy routing has an image option that is on by
 default: `chalkos.router.bgp.enable`, `chalkos.router.nat64.enable`,
 `chalkos.router.resolver.enable`, `chalkos.router.dhcp.enable`, `chalkos.router.dhcpRelay.enable`,
-`chalkos.router.ntp.enable` and `chalkos.router.wireguard.enable`. An image that sets one to `false`
-carries none of that feature's packages, kinds, outputs, effects, units or diagnostics, and refuses
-documents of its kinds:
+`chalkos.router.ntp.enable`, `chalkos.router.vrrp.enable` and `chalkos.router.wireguard.enable`.
+An image that sets one to `false` carries none of that feature's packages, kinds, outputs, effects,
+units or diagnostics, and refuses documents of its kinds. VRRP runs in BGP's FRR, so it needs both
+`chalkos.router.bgp.enable` and its own option:
 
 ```nix
 images = [

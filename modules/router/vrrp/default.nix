@@ -1,9 +1,10 @@
-# VRRP on router images whose chalkos.router.bgp.enable is true: the FRR of the BGP feature runs
-# vrrpd, the output frr renders each VRRP document's virtual router on its link, the output networkd
-# a macvlan device per family of it with its virtual MAC address and its addresses, which vrrpd
-# holds down on a backup, the firewall accepts VRRP on the link and takes the devices into the
-# link's zone, and the kernel settings keep the link from answering ARP for the virtual addresses
-# and a backup from routing through its devices.
+# VRRP on router images whose chalkos.router.vrrp.enable is true, the default, and whose
+# chalkos.router.bgp.enable is true as well: the FRR of the BGP feature runs vrrpd, the output frr
+# renders each VRRP document's virtual router on its link, the output networkd a macvlan device per
+# family of it with its virtual MAC address and its addresses, which vrrpd holds down on a backup,
+# the firewall accepts VRRP on the link and takes the devices into the link's zone, and the kernel
+# settings keep the link from answering ARP for the virtual addresses and a backup from routing
+# through its devices.
 {
   chalkosLib,
   config,
@@ -16,7 +17,13 @@ let
   kinds = import ./kinds.nix { inherit chalkosLib lib routerTypes; };
 in
 {
-  config = lib.mkIf config.chalkos.router.bgp.enable {
+  options.chalkos.router.vrrp.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = "Whether the image's FRR runs vrrpd and the image accepts the kind VRRP. FRR runs VRRP, so this takes effect only where chalkos.router.bgp.enable is true too.";
+  };
+
+  config = lib.mkIf (config.chalkos.router.bgp.enable && config.chalkos.router.vrrp.enable) {
     chalkos.kinds = kinds;
     chalkos.router.frr.vrrp = true;
     chalkos.outputs.frr.inputs = lib.attrNames kinds;
