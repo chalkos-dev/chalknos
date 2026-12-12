@@ -2,7 +2,8 @@
 # gateway of both families, which this router holds while it runs, at a higher priority than the
 # other's, and the guests' gateway in the VRF guest, which stays with whichever router holds it
 # and which the routers advertise twice a second. The firewall accepts VRRP on both links and
-# forwards from the LAN, whose zone takes the virtual router's devices, to the uplink.
+# forwards from the LAN, whose zone takes the virtual router's devices, to the uplink. The LAN's
+# DHCP server runs while this router holds the LAN's gateway alone, from a pool of its own.
 apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
@@ -64,6 +65,7 @@ spec:
   interface: lan0
   vrid: 1
   priority: 200
+  dhcp: true
   addresses: ["192.0.2.1/24", "2001:db8:1::1/64"]
 ---
 apiVersion: router.chalkos.dev/v1alpha1
@@ -75,3 +77,13 @@ spec:
   preempt: false
   advertisementIntervalMs: 500
   addresses: ["198.51.100.1/24"]
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: DHCPSubnet
+metadata: {name: lan}
+spec:
+  interfaces: [lan0]
+  subnet: 192.0.2.0/24
+  pools: [{first: 192.0.2.100, last: 192.0.2.149}]
+  gateway: 192.0.2.1
+  dns: [192.0.2.1]

@@ -5,10 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/chalkos-dev/chalkos/pkg/poll"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 	"github.com/chalkos-dev/chalkos/pkg/tool/systemctl"
+	"golang.org/x/sys/unix"
 )
 
 // Host is what chalkos-router services runs a per-VRF service's instances on: systemctl through
@@ -92,7 +95,7 @@ type instance struct {
 
 // RunServices runs the instances of the service s of the rendered configs: it starts those that
 // do not run once their devices exist, reloads or restarts those that run and stops those without
-// a config; with stop, it stops them all. An instance bound to a device its VRF made anew restarts
+// a config or whose gate is closed; with stop, it stops them all. An instance bound to a device its VRF made anew restarts
 // on the new one. A unit waits for a missing device until the device's job times out, so the run
 // waits deviceWait at most for the devices and startWait for the instances it started, and fails
 // naming those not running then; a queued start goes on once the device appears. The error joins
@@ -100,7 +103,7 @@ type instance struct {
 func (h *Host) RunServices(ctx context.Context, s PerVRF, stop bool) error {
 	var want []instance
 	if !stop {
-		want = wanted(s)
+		want = h.wanted(s)
 	}
 	var errs []error
 	if s.StopFirst {
@@ -129,19 +132,58 @@ func (h *Host) RunServices(ctx context.Context, s PerVRF, stop bool) error {
 	return errors.Join(errs...)
 }
 
-// wanted are the instances of s whose configs its output rendered, by service, then the default
-// VRF's first and then by VRF.
-func wanted(s PerVRF) []instance {
+// wanted are the instances of s whose configs its output rendered and whose gate, if any, is open,
+// by service, then the default VRF's first and then by VRF.
+func (h *Host) wanted(s PerVRF) []instance {
 	var want []instance
 	for _, svc := range s.Units {
 		for _, vrf := range renderedVRFs(s.Dir, svc) {
 			if s.VRFsOnly && vrf == derive.DefaultVRF {
 				continue
 			}
+			if !GateOpen(h.NetDir, filepath.Join(s.Dir, svc.Gate(vrf))) {
+				continue
+			}
 			want = append(want, instance{svc: svc, vrf: vrf, unit: svc.Unit(vrf)})
 		}
 	}
 	return want
+}
+
+// GateOpen reports whether the gate opens, with the devices in netDir: no gate file, or a virtual
+// router's device it names that is up and whose proto_down is 0, as vrrpd keeps a master's
+// devices. networkd brings a device up once udev initialized it, whose rule holds it down first,
+// so a device that networkd just created is none. A device that does not exist is held down, and a
+// gate that cannot be read is closed.
+func GateOpen(netDir, gate string) bool {
+	data, err := os.ReadFile(gate)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	for _, dev := range strings.Fields(string(data)) {
+		if !derive.IsVRRPDevice(dev) {
+			continue
+		}
+		if attribute(netDir, dev, "proto_down") == "0" && isUp(attribute(netDir, dev, "flags")) {
+			return true
+		}
+	}
+	return false
+}
+
+// attribute is the sysfs attribute name of the device in netDir, "" when it cannot be read.
+func attribute(netDir, dev, name string) string {
+	data, err := os.ReadFile(filepath.Join(netDir, dev, name))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(data))
+}
+
+// isUp reports whether a device's flags, as sysfs shows them in hex, hold IFF_UP.
+func isUp(flags string) bool {
+	v, err := strconv.ParseUint(strings.TrimPrefix(flags, "0x"), 16, 32)
+	return err == nil && v&unix.IFF_UP != 0
 }
 
 // stopUnwanted stops and resets the units of s that systemd holds and that are no instance of
@@ -179,6 +221,11 @@ func (h *Host) stopUnwanted(ctx context.Context, s PerVRF, want []instance) []er
 func (h *Host) runInstance(ctx context.Context, s PerVRF, in instance, deadline time.Time) (started bool, err error) {
 	if problem := h.awaitDevices(ctx, s, in, deadline); problem != "" {
 		return false, fmt.Errorf("failed to run %s, %s", in.unit, problem)
+	}
+	// The wait for the devices may outlast the role the gate opened for; the next run stops an
+	// instance whose gate closed while it ran.
+	if !GateOpen(h.NetDir, filepath.Join(s.Dir, in.svc.Gate(in.vrf))) {
+		return false, nil
 	}
 	verb := "reload"
 	if _, err := systemctl.IsActive(ctx, h.Run, in.unit); err != nil {

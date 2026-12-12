@@ -52,6 +52,11 @@ in
         default = true;
         description = "Whether the router takes the addresses over from a master of a lower priority; false leaves them with the master until it fails.";
       };
+      dhcp = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Whether the DHCP servers of the link's VRF run on the master alone: on this router only while it holds the virtual addresses, so the routers of the link serve its subnets one at a time, both briefly around a takeover, while the old master stops its servers. Each router keeps the leases it gave; the master that takes over knows none of the other's, and does not route the prefixes the other delegated. One virtual router of a VRF at most has it.";
+      };
       advertisementIntervalMs = chalkosLib.mkOption {
         type = types.ints.between 10 40950;
         default = 1000;

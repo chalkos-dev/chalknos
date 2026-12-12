@@ -288,9 +288,9 @@ the second case. So no server starts by itself at boot.
 `chalkos-router services kea`, and the effect `dhcp` reloads it whenever the output `kea` or
 `networkd` changes. A start and a reload do the same:
 
-1. It stops and resets the servers that have no config, so that a subnet moved to another VRF
-   leaves its links before that VRF's server starts on them. A router that serves no subnet has
-   no config and runs no server, the default VRF's included.
+1. It stops and resets the servers that have no config, or whose gate, as below, is closed, so
+   that a subnet moved to another VRF leaves its links before that VRF's server starts on them. A
+   router that serves no subnet has no config and runs no server, the default VRF's included.
 2. For each rendered config, it waits up to 30 seconds altogether for the config's links and its
    VRF's device to exist, as networkd creates VLANs and VRFs without waiting. A server whose links
    do not appear is neither started nor reloaded, and the unit fails naming it:
@@ -306,6 +306,15 @@ the second case. So no server starts by itself at boot.
 
 Kea opens the sockets of a link that is down or has no address yet once it is up, trying every
 5 seconds for as long as it runs. A server that stops by itself starts again every 5 seconds.
+
+A VRF whose [virtual router has `dhcp`](../configure/vrrp.md#serve-dhcp-from-the-master-alone)
+gets a gate beside each server's config, such as `kea-dhcp4-guest.vrrp`, which names the virtual
+router's device of the server's family. A server runs only while the device is up and not held
+down, as vrrpd keeps a master's alone; a device starts held down and networkd brings it up only
+after that, so no server runs before vrrpd decided.
+`router-vrrp-roles.service` follows the devices over netlink and reloads `router-dhcp.service`
+once they changed, or restarts it if it failed, so the master that takes over starts the servers
+and the old one stops them.
 
 ## The servers of the VRFs
 

@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 	"github.com/chalkos-dev/chalkos-router/pkg/derive/derivetest"
 	"github.com/chalkos-dev/chalkos-router/pkg/keaconf"
 )
@@ -115,4 +117,46 @@ func decodeKea(t *testing.T, data string) keaconf.Config {
 		t.Fatal(err)
 	}
 	return c
+}
+
+// A server of a VRF whose virtual router has dhcp gets a gate beside its config that names the
+// virtual router's devices, so it runs on the master alone; a server of another VRF gets none. Two
+// virtual routers with dhcp in one VRF are refused.
+func TestKeaGate(t *testing.T) {
+	vrrp := func(name, link string, vrid int, addresses string) any {
+		return derivetest.RouterDoc(t, "VRRP", name, `{"interface": "`+link+`", "vrid": `+strconv.Itoa(vrid)+`, "priority": 100, "preempt": true, "dhcp": true, "advertisementIntervalMs": 1000, "addresses": [`+addresses+`]}`)
+	}
+	docs := derivetest.KeaDocs(t,
+		derivetest.SubnetDoc(t, "office", `{"interfaces": ["lan0"], "subnet": "192.0.2.0/24"}`),
+		derivetest.SubnetDoc(t, "guests", `{"interfaces": ["vlan20"], "subnet": "192.0.2.0/24"}`),
+	)
+	docs["VRRP"] = []any{vrrp("lan", "lan0", 1, `"192.0.2.254/24", "2001:db8::1/64"`)}
+	files, err := unitFiles(t, []string{"kea", testPDHook}, docs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := files["kea-dhcp4.vrrp"]; got != "vrrp4-1\n" {
+		t.Errorf("kea-dhcp4.vrrp = %q", got)
+	}
+	if _, ok := files["kea-dhcp4-guest.vrrp"]; ok {
+		t.Error("the server of the VRF guest got a gate")
+	}
+	docs["VRRP"] = append(docs["VRRP"], vrrp("lan1", "lan1", 2, `"198.51.100.254/24"`))
+	refused(t, []string{"kea", testPDHook}, docs, "VRRP lan runs the DHCP servers of VRF default on its master already; give dhcp to one virtual router of a VRF")
+}
+
+// A server's gate names the virtual router's device of the server's family, or the other's when
+// the virtual router holds addresses of one family alone.
+func TestKeaGateDevice(t *testing.T) {
+	both := derive.VRRPRouter{Devices: []derive.VRRPDevice{{Name: "vrrp4-1", Family: derive.IPv4}, {Name: "vrrp6-1", Family: derive.IPv6}}}
+	v6 := derive.VRRPRouter{Devices: []derive.VRRPDevice{{Name: "vrrp6-2", Family: derive.IPv6}}}
+	for _, c := range []struct {
+		r    derive.VRRPRouter
+		v6   bool
+		want string
+	}{{both, false, "vrrp4-1"}, {both, true, "vrrp6-1"}, {v6, false, "vrrp6-2"}} {
+		if got := gateDevice(c.r, keaServer{v6: c.v6}); got != c.want {
+			t.Errorf("gateDevice(%v, v6 %v) = %s, want %s", c.r.Devices, c.v6, got, c.want)
+		}
+	}
 }

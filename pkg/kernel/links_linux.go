@@ -1,6 +1,7 @@
 package kernel
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -121,4 +122,28 @@ func ProtocolRoutes(family, proto int) ([]TableRoute, error) {
 		return nil, fmt.Errorf("list the node's routes: %w", err)
 	}
 	return out, convErr
+}
+
+// LinkChanges sends the name of each network device of the node's network namespace that the
+// kernel announces anew, as on a change of its state, until ctx ends; the channel closes then, or
+// when the kernel's socket fails, whose error goes to onError first.
+func LinkChanges(ctx context.Context, onError func(error)) (<-chan string, error) {
+	updates := make(chan netlink.LinkUpdate)
+	if err := netlink.LinkSubscribeWithOptions(updates, ctx.Done(), netlink.LinkSubscribeOptions{
+		ErrorCallback: onError,
+	}); err != nil {
+		return nil, fmt.Errorf("subscribe to the node's network devices: %w", err)
+	}
+	names := make(chan string)
+	go func() {
+		defer close(names)
+		for u := range updates {
+			select {
+			case names <- u.Attrs().Name:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return names, nil
 }

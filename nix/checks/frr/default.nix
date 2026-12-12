@@ -396,20 +396,24 @@ pkgs.testers.runNixOSTest {
             if p := plan():
                 raise Exception(f"after the reload to {b}, the reload plans:\n{p}")
 
-    # lan0, a dummy link, has the devices of the virtual router 1, as router-networkd creates them:
-    # alone on its link, the router becomes master of both families, holds the devices down while
-    # the hold of a reboot shuts the virtual router down, and becomes master again after it.
+    # lan0, a dummy link, has the devices of the virtual router 1, as router-networkd creates them,
+    # held down as the image's udev rule leaves them: alone on its link, the router becomes master
+    # of both families and lets the devices up, holds them down while the hold of a reboot shuts
+    # the virtual router down, and becomes master again after it.
     with subtest("FRR runs a virtual router, which the hold shuts down"):
         machine.succeed(
             "ip link add lan0 type dummy && ip address add 192.0.2.2/24 dev lan0 && ip address add 2001:db8:1::2/64 dev lan0 && ip link set lan0 up",
             "ip link add vrrp4-1 link lan0 address 00:00:5e:00:01:01 type macvlan mode bridge && ip address add 192.0.2.1/24 dev vrrp4-1",
             "ip link add vrrp6-1 link lan0 address 00:00:5e:00:02:01 type macvlan mode bridge && ip link set vrrp6-1 addrgenmode random",
             "ip address add 2001:db8:1::1/64 dev vrrp6-1 nodad",
+            "ip link set vrrp4-1 protodown on && ip link set vrrp6-1 protodown on",
             "ip link set vrrp4-1 up && ip link set vrrp6-1 up",
         )
         start("router-vrrp")
         states = "vtysh -c 'show vrrp json' | jq -r '.[] | select(.vrid == 1) | .v4.status + \" \" + .v6.status'"
         machine.wait_until_succeeds(f"test \"$({states})\" = 'Master Master'", timeout=30)
+        for dev in ["vrrp4-1", "vrrp6-1"]:
+            machine.wait_until_fails(f"ip -d link show {dev} | grep -q 'protodown on'", timeout=30)
         # What the status reads, for its tests' recordings.
         print(machine.succeed("vtysh -c 'show vrrp json'"))
         machine.succeed("touch /run/frr-test/shutdown && systemctl reload frr")

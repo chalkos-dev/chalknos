@@ -1,0 +1,86 @@
+{
+  "Dhcp4": {
+    "interfaces-config": {
+      "interfaces": [
+        "lan0"
+      ],
+      "dhcp-socket-type": "raw",
+      "service-sockets-retry-wait-time": 5000,
+      "service-sockets-max-retries": 4294967295
+    },
+    "control-sockets": [
+      {
+        "socket-type": "unix",
+        "socket-name": "/run/kea/dhcp4.sock"
+      }
+    ],
+    "lease-database": {
+      "type": "memfile",
+      "persist": true,
+      "name": "/var/lib/kea/dhcp4.leases",
+      "lfc-interval": 3600
+    },
+    "hooks-libraries": [
+      {
+        "library": "libdhcp_lease_cmds.so"
+      }
+    ],
+    "loggers": [
+      {
+        "name": "kea-dhcp4",
+        "severity": "INFO",
+        "output-options": [
+          {
+            "output": "stdout",
+            "pattern": "%-5p [%c] %m\n"
+          }
+        ]
+      },
+      {
+        "name": "kea-dhcp4.dhcp",
+        "severity": "ERROR",
+        "output-options": [
+          {
+            "output": "stdout",
+            "pattern": "%-5p [%c] %m\n"
+          }
+        ]
+      },
+      {
+        "name": "kea-dhcp4.commands",
+        "severity": "WARN",
+        "output-options": [
+          {
+            "output": "stdout",
+            "pattern": "%-5p [%c] %m\n"
+          }
+        ]
+      }
+    ],
+    "subnet4": [
+      {
+        "id": 3221225984,
+        "subnet": "192.0.2.0/24",
+        "valid-lifetime": 43200,
+        "pools": [
+          {
+            "pool": "192.0.2.100 - 192.0.2.149"
+          }
+        ],
+        "option-data": [
+          {
+            "name": "routers",
+            "data": "192.0.2.1"
+          },
+          {
+            "name": "domain-name-servers",
+            "data": "192.0.2.1"
+          }
+        ],
+        "user-context": {
+          "name": "lan"
+        }
+      }
+    ]
+  }
+}

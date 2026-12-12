@@ -13,6 +13,10 @@
 # DHCPv4 requests on vlan20 to central Kea servers in a namespace of their own, whichever relay
 # starts first, behind the example's firewall; behind the firewall of the none example, which opens
 # no relay's ports, the clients get nothing.
+#
+# Last, a DHCPv4 server of a VRF whose gate names a virtual router's device runs, as chalkos-router
+# services runs it, only while that device is up, as vrrpd keeps a master's, and chalkos-router vrrp
+# watch has it follow each change.
 {
   pkgs,
   lib,
@@ -29,6 +33,8 @@ let
   # The configs' directory, as the output kea's.
   dir = "/run/kea-test";
   records = "/var/lib/router-dhcp6-pd/records";
+  # The configs' directory of the gated server's output.
+  gated = "/run/kea-gated";
   # The dhcp6 example's configs with the hook of this check in place of the golden files', whose
   # store path has its hash written as e's.
   kea6Configs = pkgs.runCommand "kea-dhcp6" { nativeBuildInputs = [ pkgs.jq ]; } ''
@@ -117,6 +123,31 @@ pkgs.testers.runNixOSTest {
     # No network of the test driver's, whose eth1 would hold an address of the dhcp6 example's
     # 2001:db8:1::/64.
     virtualisation.vlans = [ ];
+    # Last, a DHCPv4 server of the VRF gated runs as router-dhcp runs it, through chalkos-router
+    # services, with a gate that names the device of a virtual router: kea-dhcp4@ stands in for
+    # the image's server, router-dhcp and router-dhcp6-routes for its units, and router-vrrp-roles
+    # reloads router-dhcp as the image's does.
+    systemd.services =
+      let
+        reconcile = "${lib.getExe chalkos-router} services kea ${gated}";
+      in
+      {
+        "kea-dhcp4@".serviceConfig = {
+          ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+          ExecReload = "${pkgs.coreutils}/bin/true";
+        };
+        router-dhcp.serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = reconcile;
+          ExecReload = reconcile;
+        };
+        router-dhcp6-routes.serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${pkgs.coreutils}/bin/true";
+        };
+        router-vrrp-roles.serviceConfig.ExecStart = "${lib.getExe chalkos-router} vrrp watch ${gated} router-dhcp.service";
+      };
   };
   testScript = ''
     def ns(name, command):
@@ -308,5 +339,25 @@ pkgs.testers.runNixOSTest {
         machine.succeed("nft -f ${tests}/none/router-nftables/ruleset.nft")
         got = relayed()
         assert got == ("", "", ""), f"the clients took {got} through a firewall without the relays' openings"
+
+    # vrrpd holds a backup's devices down and lets a master's up, as ip link set protodown does
+    # here: router-dhcp runs the gated server only while vrrp4-9 is up, and router-vrrp-roles has
+    # it look again on each change.
+    with subtest("a gated server runs on its virtual router's master alone"):
+        machine.succeed(
+            "ip link add gated type vrf table 700 && ip link set gated up",
+            "ip link add lan9 type dummy && ip link set lan9 master gated && ip link set lan9 up",
+            "ip link add vrrp4-9 link lan9 address 00:00:5e:00:01:09 type macvlan mode bridge",
+            "ip link set vrrp4-9 protodown on && ip link set vrrp4-9 up",
+            "mkdir -p ${gated}",
+            "echo '{\"Dhcp4\": {\"interfaces-config\": {\"interfaces\": [\"lan9\"]}}}' >${gated}/kea-dhcp4-gated.json",
+            "echo vrrp4-9 >${gated}/kea-dhcp4-gated.vrrp",
+            "systemctl start router-dhcp router-vrrp-roles",
+        )
+        machine.fail("systemctl is-active kea-dhcp4@gated.service")
+        machine.succeed("ip link set vrrp4-9 protodown off")
+        machine.wait_until_succeeds("systemctl is-active kea-dhcp4@gated.service", timeout=30)
+        machine.succeed("ip link set vrrp4-9 protodown on")
+        machine.wait_until_fails("systemctl is-active kea-dhcp4@gated.service", timeout=30)
   '';
 }

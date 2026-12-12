@@ -4,11 +4,15 @@
 # family of it with its virtual MAC address and its addresses, which vrrpd holds down on a backup,
 # the firewall accepts VRRP on the link and takes the devices into the link's zone, and the kernel
 # settings keep the link from answering ARP for the virtual addresses and a backup from routing
-# through its devices.
+# through its devices. With DHCP, the output kea gates the DHCP servers of
+# a VRF whose virtual router has dhcp on its master, and router-vrrp-roles has router-dhcp look
+# again whenever vrrpd holds the devices down or lets them up.
 {
+  chalkos-router,
   chalkosLib,
   config,
   lib,
+  pkgs,
   refusalTests,
   routerTypes,
   ...
@@ -23,36 +27,67 @@ in
     description = "Whether the image's FRR runs vrrpd and the image accepts the kind VRRP. FRR runs VRRP, so this takes effect only where chalkos.router.bgp.enable is true too.";
   };
 
-  config = lib.mkIf (config.chalkos.router.bgp.enable && config.chalkos.router.vrrp.enable) {
-    chalkos.kinds = kinds;
-    chalkos.router.frr.vrrp = true;
-    # bgp-shutdown writes it before a reboot, which keeps it, and bgp-restore removes it once the
-    # router routes again (hooks.nix).
-    chalkos.router.frr.vrrpHold = "/var/lib/router/vrrp-hold";
-    chalkos.outputs.frr.inputs = lib.attrNames kinds;
-    chalkos.outputs.networkd.inputs = lib.attrNames kinds;
-    chalkos.outputs.router-nftables.inputs = lib.attrNames kinds;
-    chalkos.outputs.router-sysctl.inputs = lib.attrNames kinds;
+  config = lib.mkIf (config.chalkos.router.bgp.enable && config.chalkos.router.vrrp.enable) (
+    lib.mkMerge [
+      {
+        chalkos.kinds = kinds;
+        chalkos.router.frr.vrrp = true;
+        # bgp-shutdown writes it before a reboot, which keeps it, and bgp-restore removes it once
+        # the router routes again (hooks.nix).
+        chalkos.router.frr.vrrpHold = "/var/lib/router/vrrp-hold";
+        chalkos.outputs.frr.inputs = lib.attrNames kinds;
+        chalkos.outputs.networkd.inputs = lib.attrNames kinds;
+        chalkos.outputs.router-nftables.inputs = lib.attrNames kinds;
+        chalkos.outputs.router-sysctl.inputs = lib.attrNames kinds;
 
-    # The rules of the kind, refusals of the renderers, and a case of the kind's schema or rules
-    # per document of tests/refusals.json.
-    chalkos.tests = refusalTests "vrrp" ./tests/refusals.json // {
-      vrrp-kept = {
-        before = ./tests/base.yaml;
-        config = ./tests/base.yaml;
-        node = "r1";
-      };
-      vrrp-interface-changed = {
-        before = ./tests/base.yaml;
-        config = ./tests/interface-changed.yaml;
-        node = "r1";
-        refusals = [
-          {
-            kind = "VRRP";
-            message = "the virtual router 1 stays on lan0, as networkd moves its devices to no other link; to move it, deliver the config without it and then with the new interface";
-          }
-        ];
-      };
-    };
-  };
+        # networkd brings a device up once udev initialized it, so a virtual router's device starts
+        # held down: no router holds the virtual addresses, and no gated server runs, before vrrpd
+        # made it master.
+        services.udev.extraRules = ''
+          ACTION=="add", SUBSYSTEM=="net", KERNEL=="vrrp[46]-*", RUN+="${lib.getExe pkgs.chalkos.iproute2-ip} link set %k protodown on"
+        '';
+
+        # The rules of the kind, refusals of the renderers, and a case of the kind's schema or rules
+        # per document of tests/refusals.json.
+        chalkos.tests = refusalTests "vrrp" ./tests/refusals.json // {
+          vrrp-kept = {
+            before = ./tests/base.yaml;
+            config = ./tests/base.yaml;
+            node = "r1";
+          };
+          vrrp-interface-changed = {
+            before = ./tests/base.yaml;
+            config = ./tests/interface-changed.yaml;
+            node = "r1";
+            refusals = [
+              {
+                kind = "VRRP";
+                message = "the virtual router 1 stays on lan0, as networkd moves its devices to no other link; to move it, deliver the config without it and then with the new interface";
+              }
+            ];
+          };
+        };
+      }
+      (lib.mkIf config.chalkos.router.dhcp.enable {
+        chalkos.outputs.kea.inputs = lib.attrNames kinds;
+        # router-dhcp starts a gated server only while one of its gate's devices is up, as vrrpd
+        # keeps a master's, and stops it otherwise; this unit has it look again on each change.
+        systemd.services.router-vrrp-roles = {
+          description = "Run the DHCP servers of the virtual routers with dhcp on their masters";
+          after = [ "router-dhcp.service" ];
+          wantedBy = [ "multi-user.target" ];
+          path = [ config.systemd.package ];
+          serviceConfig = chalkosLib.sandbox.hardened // {
+            ExecStart = "${lib.getExe chalkos-router} vrrp watch ${config.chalkos.outputs.kea.dir} router-dhcp.service";
+            Restart = "always";
+            RestartSec = 5;
+            RestrictAddressFamilies = [
+              "AF_UNIX"
+              "AF_NETLINK"
+            ];
+          };
+        };
+      })
+    ]
+  );
 }

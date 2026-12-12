@@ -80,6 +80,24 @@ func TestStatusDHCP(t *testing.T) {
 	}
 }
 
+// A server whose gate is closed, as on a virtual router's backup, runs no socket and is on standby,
+// which is no problem.
+func TestStatusDHCPStandby(t *testing.T) {
+	kea, run, netDir := t.TempDir(), t.TempDir(), t.TempDir()
+	writeFile(t, kea, "kea-dhcp4.json", `{"Dhcp4": {"subnet4": [{"id": 1, "subnet": "192.0.2.0/24", "user-context": {"name": "office"}}]}}`)
+	writeFile(t, kea, "kea-dhcp4.vrrp", "vrrp4-1\n")
+	if err := os.Mkdir(filepath.Join(netDir, "vrrp4-1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(netDir, "vrrp4-1"), "proto_down", "1\n")
+	writeFile(t, filepath.Join(netDir, "vrrp4-1"), "flags", "0x1003\n")
+	s, err := display.Decode(call(t, New(Options{KeaDir: kea, RunDir: run, NetDir: netDir}), "status", nil).GetFacts().AsMap())
+	if err != nil || len(s.Blocks) != 1 || s.Blocks[0].Problem ||
+		!reflect.DeepEqual(s.Blocks[0].Table.Rows, [][]string{{"default", "ipv4", "office", "192.0.2.0/24", "standby", "-"}}) {
+		t.Errorf("status = %+v, %v", s, err)
+	}
+}
+
 // The status shows the relay of each VRF whose config the output dhcp-relay rendered, the default
 // VRF's first, with its unit's state; a relay whose unit is not active is a problem.
 func TestStatusDHCPRelays(t *testing.T) {

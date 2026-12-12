@@ -13,6 +13,7 @@
 //	chalkos-router vrf prune NETDEVDIR...
 //	chalkos-router vrf record-device SERVICE VRF
 //	chalkos-router services NAME DIR [stop]
+//	chalkos-router vrrp watch DIR UNIT...
 //	chalkos-router resolver vrfs-ready RESOLVERDIR NETWORKDDIR
 //	chalkos-router render jool
 //	chalkos-router nat64 apply DIR [stop]
@@ -32,7 +33,10 @@
 // order, declares. vrf record-device keeps the index of the VRF's device in the unit's
 // $RUNTIME_DIRECTORY, as a per-VRF service's ExecStartPre=. services
 // runs the instances of the per-VRF service NAME, one per VRF of the configs its output rendered
-// into DIR, and stops them all with stop. resolver vrfs-ready exits with 75 while a VRF of a
+// into DIR, and stops them all with stop. vrrp watch reloads the reconcilers UNIT... at start and
+// whenever vrrpd holds a virtual router's devices down or lets them up, while their output
+// directory DIR holds a gate, so that the instances whose gate names them follow the virtual
+// router's master. resolver vrfs-ready exits with 75 while a VRF of a
 // resolver of RESOLVERDIR lacks the table its .netdev of NETWORKDDIR gives. nat64 apply brings
 // Jool's instances, their namespaces and links and the routes to them to the output jool's files in
 // DIR, and removes them all with stop. diag nat64-sessions prints a NAT64 instance's sessions.
@@ -68,6 +72,7 @@ import (
 	"github.com/chalkos-dev/chalkos-router/pkg/render"
 	"github.com/chalkos-dev/chalkos-router/pkg/services"
 	"github.com/chalkos-dev/chalkos-router/pkg/vrf"
+	"github.com/chalkos-dev/chalkos-router/pkg/vrrp"
 	"github.com/chalkos-dev/chalkos/pkg/refusals"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
@@ -86,6 +91,7 @@ const usage = `usage:
   chalkos-router vrf prune NETDEVDIR...
   chalkos-router vrf record-device SERVICE VRF
   chalkos-router services NAME DIR [stop]
+  chalkos-router vrrp watch DIR UNIT...
   chalkos-router resolver vrfs-ready RESOLVERDIR NETWORKDDIR
   chalkos-router render jool
   chalkos-router nat64 apply DIR [stop]
@@ -168,6 +174,22 @@ func nftables(closed bool) func([]string, derive.Input, string) error {
 // netDir holds the node's network devices, by name, each with its ifindex.
 const netDir = "/sys/class/net"
 
+// vrrpSettle is how long vrrp watch waits for more announcements after a virtual router's device
+// changed: vrrpd changes both families' devices of a transition within milliseconds.
+const vrrpSettle = 500 * time.Millisecond
+
+// watchVRRP reloads the reconcilers units, whose output directory is dir, whenever the kernel
+// announces a virtual router's devices.
+func watchVRRP(ctx context.Context, dir string, units []string) error {
+	changes, err := kernel.LinkChanges(ctx, func(err error) {
+		fmt.Fprintf(os.Stderr, "chalkos-router: the kernel's announcements of network devices: %v\n", err)
+	})
+	if err != nil {
+		return err
+	}
+	return vrrp.Watch(ctx, changes, vrrpSettle, vrrp.Reloader(tool.ExecRunner{}, dir, units))
+}
+
 // main prints the refusals of a refused config as a report on standard output, which chalkd reads,
 // and every error on standard error, which only the journal sees, since it can echo the documents.
 // Either fails the command, and so the output. Run as chalkos-router-dhcp6-pd, it is Kea's hook.
@@ -244,6 +266,8 @@ func run(args []string) error {
 		s.Dir = args[2]
 		h := &services.Host{Run: tool.ExecRunner{}, NetDir: netDir, RunDir: "/run"}
 		return h.RunServices(context.Background(), s, len(args) == 4)
+	case len(args) >= 4 && args[0] == "vrrp" && args[1] == "watch":
+		return watchVRRP(context.Background(), args[2], args[3:])
 	case len(args) == 4 && args[0] == "check" && args[1] == "kea":
 		out := os.Getenv("OUT")
 		if out == "" {

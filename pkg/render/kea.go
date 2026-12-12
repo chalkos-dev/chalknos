@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 	"github.com/chalkos-dev/chalkos-router/pkg/keaconf"
+	"github.com/chalkos-dev/chalkos-router/pkg/services"
 	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
 	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )
@@ -49,6 +52,14 @@ func (s keaServer) stem() string {
 // File is the server's config file: kea-dhcp4.json for the default VRF's DHCPv4 server,
 // kea-dhcp6-<vrf>.json for a VRF's DHCPv6 server.
 func (s keaServer) file() string { return s.stem() + ".json" }
+
+// service is the per-VRF service the server is an instance of.
+func (s keaServer) service() services.Service {
+	if s.v6 {
+		return services.Kea6
+	}
+	return services.Kea4
+}
 
 // instance names the server's control socket and leases, as dhcp4 or dhcp6-<vrf>.
 func (s keaServer) instance() string { return strings.TrimPrefix(s.stem(), "kea-") }
@@ -96,8 +107,10 @@ func (s servedSubnet) server() keaServer {
 
 // Kea writes the configs of Kea's DHCPv4 and DHCPv6 servers of each VRF whose links DHCPSubnet
 // documents serve: out/kea-dhcp4.json and out/kea-dhcp6.json for the default VRF,
-// out/kea-dhcp4-<vrf>.json and out/kea-dhcp6-<vrf>.json for a VRF. Without a DHCPSubnet it writes
-// nothing.
+// out/kea-dhcp4-<vrf>.json and out/kea-dhcp6-<vrf>.json for a VRF. Beside the config of each server
+// of a VRF whose virtual router has dhcp, the server's gate, as kea-dhcp4.vrrp, names the virtual
+// router's device of its family, so it runs on that family's master alone. Without a DHCPSubnet it
+// writes nothing.
 // pdHook is the program Kea's run_script hook runs for an IPv6 server that delegates prefixes.
 func Kea(pdHook string, in derive.Input, out string) error {
 	if !strings.HasPrefix(pdHook, "/") {
@@ -124,6 +137,10 @@ func Kea(pdHook string, in derive.Input, out string) error {
 		}
 		byServer[sub.server()] = append(byServer[sub.server()], sub)
 	}
+	gates, err := dhcpGates(d)
+	if err != nil {
+		return err
+	}
 	servers := slices.Collect(maps.Keys(byServer))
 	slices.SortFunc(servers, func(a, b keaServer) int {
 		return strings.Compare(derive.VRFDevice(a.vrf)+" "+a.family(), derive.VRFDevice(b.vrf)+" "+b.family())
@@ -138,8 +155,49 @@ func Kea(pdHook string, in derive.Input, out string) error {
 		if err := writeJSON(out, srv.file(), config); err != nil {
 			return err
 		}
+		if r, ok := gates[srv.vrf]; ok {
+			if err := os.WriteFile(filepath.Join(out, srv.service().Gate(srv.vrf)), []byte(gateDevice(r, srv)+"\n"), 0o644); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
+}
+
+// dhcpGates are the virtual routers with dhcp, by VRF, whose master alone runs the VRF's servers.
+// It refuses two such virtual routers of a VRF.
+func dhcpGates(d derive.Model) (map[string]derive.VRRPRouter, error) {
+	routers, err := d.VRRPRouters()
+	if err != nil {
+		return nil, err
+	}
+	gates := map[string]derive.VRRPRouter{}
+	for _, r := range routers {
+		if !r.Spec.DHCP {
+			continue
+		}
+		if other, ok := gates[r.VRF]; ok {
+			return nil, refusals.Errorf("VRRP", r.Name, "spec.dhcp", "VRRP %s runs the DHCP servers of VRF %s on its master already; give dhcp to one virtual router of a VRF", other.Name, r.VRF)
+		}
+		gates[r.VRF] = r
+	}
+	return gates, nil
+}
+
+// gateDevice is the device of the virtual router r that gates the server: that of the server's
+// family, as IPv4 and IPv6 elect their masters apart, and the other family's when r holds
+// addresses of one family alone.
+func gateDevice(r derive.VRRPRouter, srv keaServer) string {
+	family := derive.IPv4
+	if srv.v6 {
+		family = derive.IPv6
+	}
+	for _, dev := range r.Devices {
+		if dev.Family == family {
+			return dev.Name
+		}
+	}
+	return r.Devices[0].Name
 }
 
 // numberedApart refuses b, a subnet of the server of a, whose number in Kea is a's, as two hashes
