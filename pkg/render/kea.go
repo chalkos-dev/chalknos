@@ -53,6 +53,14 @@ func (s keaServer) stem() string {
 // kea-dhcp6-<vrf>.json for a VRF's DHCPv6 server.
 func (s keaServer) file() string { return s.stem() + ".json" }
 
+// service is the per-VRF service the server is an instance of.
+func (s keaServer) service() services.Service {
+	if s.v6 {
+		return services.Kea6
+	}
+	return services.Kea4
+}
+
 // instance names the server's control socket and leases, as dhcp4 or dhcp6-<vrf>.
 func (s keaServer) instance() string { return strings.TrimPrefix(s.stem(), "kea-") }
 
@@ -101,7 +109,8 @@ func (s servedSubnet) server() keaServer {
 // documents serve: out/kea-dhcp4.json and out/kea-dhcp6.json for the default VRF,
 // out/kea-dhcp4-<vrf>.json and out/kea-dhcp6-<vrf>.json for a VRF. Beside the config of each server
 // of a VRF whose virtual router has dhcp, the server's gate, as kea-dhcp4.vrrp, names the virtual
-// router's device of its family, so it runs on that family's master alone. Without a DHCPSubnet it writes nothing.
+// router's device of its family, so it runs on that family's master alone. Without a DHCPSubnet it
+// writes nothing.
 // pdHook is the program Kea's run_script hook runs for an IPv6 server that delegates prefixes.
 func Kea(pdHook string, in derive.Input, out string) error {
 	if !strings.HasPrefix(pdHook, "/") {
@@ -147,7 +156,7 @@ func Kea(pdHook string, in derive.Input, out string) error {
 			return err
 		}
 		if r, ok := gates[srv.vrf]; ok {
-			if err := os.WriteFile(filepath.Join(out, srv.stem()+services.GateExt), []byte(gateDevice(r, srv)+"\n"), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(out, srv.service().Gate(srv.vrf)), []byte(gateDevice(r, srv)+"\n"), 0o644); err != nil {
 				return err
 			}
 		}
