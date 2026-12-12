@@ -4,6 +4,7 @@
 # and which the routers advertise twice a second. The firewall accepts VRRP on both links and
 # forwards from the LAN, whose zone takes the virtual router's devices, to the uplink. The LAN's
 # DHCP server runs while this router holds the LAN's gateway alone, from a pool of its own.
+# conntrackd synchronises the connections with the other router over sync0.
 apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
@@ -87,3 +88,15 @@ spec:
   pools: [{first: 192.0.2.100, last: 192.0.2.149}]
   gateway: 192.0.2.1
   dns: [192.0.2.1]
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 50-sync0}
+spec:
+  match: {name: sync0}
+  network: {address: ["2001:db8:ff::1/64"]}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: ConntrackSync
+metadata: {name: sync}
+spec: {interface: sync0, peer: "2001:db8:ff::2"}

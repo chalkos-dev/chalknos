@@ -3,7 +3,8 @@
 # wg0, whose peer, a site, reaches it over site0, and lldp1, which learns the LLDP neighbour that
 # its veth peer lldp0 stands in for. The firewall forwards from the LAN, the tenant, the IPv6-only
 # LAN and the tunnel to the WAN, and nothing back, behind the strict reverse-path filter. The
-# virtual routers lan, on lan0, and tenant, on ten0, give the LAN and the tenant a second gateway.
+# virtual routers lan, on lan0, and tenant, on ten0, give the LAN and the tenant a second gateway,
+# and conntrackd synchronises the connections with a peer on sync0.
 apiVersion: router.chalkos.dev/v1alpha1
 kind: Router
 metadata: {name: router}
@@ -137,6 +138,18 @@ apiVersion: router.chalkos.dev/v1alpha1
 kind: VRRP
 metadata: {name: tenant}
 spec: {interface: ten0, vrid: 2, addresses: [198.51.100.254/24]}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 80-sync}
+spec:
+  match: {name: sync0}
+  network: {address: [100.65.0.1/30], ipv6AcceptRA: false}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: ConntrackSync
+metadata: {name: sync}
+spec: {interface: sync0, peer: 100.65.0.2}
 ---
 # The router's key, for this check alone; default.nix gives it to networkd as chalkd would.
 apiVersion: chalkos.dev/v1alpha1

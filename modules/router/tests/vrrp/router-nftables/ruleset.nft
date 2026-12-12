@@ -22,6 +22,7 @@ table inet router {
 		iifname { "mgmt0" } tcp dport 50000 accept
 		iifname "guest" meta sdifname { "guest0" } meta nfproto ipv4 meta l4proto 112 accept comment "VRRP guest"
 		iifname { "lan0" } meta l4proto 112 accept comment "VRRP lan"
+		iifname { "sync0" } ip6 saddr { 2001:db8:ff::2/128 } udp dport { 3780 } accept comment "ConntrackSync sync"
 	}
 	chain forward {
 		type filter hook forward priority filter; policy drop;

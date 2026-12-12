@@ -71,6 +71,8 @@ type Model struct {
 	OSPF []Named[OSPFSpec]
 	// VRRP are the VRRP documents, one per virtual router.
 	VRRP []Named[VRRPSpec]
+	// ConntrackSyncs are the ConntrackSync documents, one at most.
+	ConntrackSyncs []Named[ConntrackSyncSpec]
 	// Links are the interface names the Network documents' [Match] sections name and the
 	// WireGuards' links, sorted.
 	Links []string
@@ -152,6 +154,9 @@ func Build(in Input) (Model, error) {
 		return m, err
 	}
 	if m.VRRP, err = decodeKind[VRRPSpec](in, "VRRP"); err != nil {
+		return m, err
+	}
+	if m.ConntrackSyncs, err = decodeKind[ConntrackSyncSpec](in, "ConntrackSync"); err != nil {
 		return m, err
 	}
 	if m.networkDocs, err = networkDocs(in); err != nil {

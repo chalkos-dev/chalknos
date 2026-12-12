@@ -1,0 +1,78 @@
+{
+  "about": "A valid ConntrackSync document, and per case one that its schema or rules refuse.",
+  "base": [
+    {
+      "apiVersion": "router.chalkos.dev/v1alpha1",
+      "kind": "ConntrackSync",
+      "metadata": {
+        "name": "sync"
+      },
+      "spec": {
+        "interface": "sync0",
+        "peer": "192.0.2.254"
+      }
+    },
+    {
+      "apiVersion": "networkd.chalkos.dev/v1alpha1",
+      "kind": "Network",
+      "metadata": {
+        "name": "80-sync0"
+      },
+      "spec": {
+        "match": {
+          "name": "sync0"
+        },
+        "network": {
+          "address": [
+            "192.0.2.253/30"
+          ]
+        }
+      }
+    }
+  ],
+  "cases": {
+    "two": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "ConntrackSync",
+          "metadata": {
+            "name": "sync2"
+          },
+          "spec": {
+            "interface": "sync0",
+            "peer": "192.0.2.254"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "more than one ConntrackSync: the image accepts one ConntrackSync per node"
+        }
+      ]
+    },
+    "peer-224.0.0.1": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "ConntrackSync",
+          "metadata": {
+            "name": "sync"
+          },
+          "spec": {
+            "interface": "sync0",
+            "peer": "224.0.0.1"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "ConntrackSync",
+          "name": "sync",
+          "path": "spec.peer",
+          "message": "the address 224.0.0.1 is no unicast address of another router"
+        }
+      ]
+    }
+  }
+}

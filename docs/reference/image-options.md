@@ -12,6 +12,7 @@ refuses its kinds.
 | Option | What images carry | Kinds an image accepts only with it |
 | --- | --- | --- |
 | `chalkos.router.bgp.enable` | FRR, which runs BGP, BFD, OSPF and VRRP | `BGP`, `BGPPeer`, `CommunityList`, `OSPF`, `PrefixList`, `RoutingPolicy`, `VRRP` |
+| `chalkos.router.conntrackSync.enable` | conntrackd, which synchronises the connection tracking with another router | `ConntrackSync` |
 | `chalkos.router.dhcp.enable` | the DHCP server, Kea, which chalkos-router builds from source | `DHCPSubnet` |
 | `chalkos.router.dhcpRelay.enable` | the DHCP relay, dnsmasq | `DHCPRelay` |
 | `chalkos.router.nat64.enable` | Jool, the kernel module and tool of the NAT64 instances | `NAT64` |

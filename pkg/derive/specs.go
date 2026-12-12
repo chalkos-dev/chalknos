@@ -321,6 +321,12 @@ type VRRPSpec struct {
 	Addresses               []netip.Prefix `json:"addresses"`
 }
 
+// ConntrackSyncSpec is a ConntrackSync document's spec.
+type ConntrackSyncSpec struct {
+	Interface string     `json:"interface"`
+	Peer      netip.Addr `json:"peer"`
+}
+
 // SecretRef names a key of a Secret, which a unit reads as its credential secret_<name>.<key>.
 type SecretRef struct {
 	SecretRef struct {

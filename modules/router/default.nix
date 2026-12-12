@@ -3,8 +3,8 @@
 # below; sysctl.nix renders the Router's kernel settings, firewall/ the zone firewall, bgp/ BGP
 # with FRR of ../frr, ospf/ OSPF and vrrp/ VRRP with the same FRR, vrf/ and policy-routing/ VRFs
 # and policy routing, resolver/ the DNS resolvers, nat64/ NAT64, dhcp/ the DHCP servers,
-# dhcp-relay/ the DHCP relays, ntp/ the time server, wireguard/ WireGuard, and diagnostics.nix adds
-# the router's diagnostics.
+# dhcp-relay/ the DHCP relays, ntp/ the time server, wireguard/ WireGuard, conntrack-sync/ the
+# synchronisation of the connection tracking, and diagnostics.nix adds the router's diagnostics.
 {
   chalkosLib,
   config,
@@ -29,7 +29,8 @@ let
   ++ lib.optional config.chalkos.router.nat64.enable "jool"
   ++ lib.optional config.chalkos.router.dhcp.enable "kea"
   ++ lib.optional config.chalkos.router.dhcpRelay.enable "dhcp-relay"
-  ++ lib.optional config.chalkos.router.ntp.enable "chrony-server";
+  ++ lib.optional config.chalkos.router.ntp.enable "chrony-server"
+  ++ lib.optional config.chalkos.router.conntrackSync.enable "conntrackd";
 in
 {
   imports = [
@@ -46,6 +47,7 @@ in
     ./dhcp-relay
     ./ntp
     ./wireguard
+    ./conntrack-sync
     ../frr
     ./diagnostics.nix
     ./hooks.nix
