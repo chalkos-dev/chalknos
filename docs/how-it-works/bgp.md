@@ -447,6 +447,12 @@ simulates it. [Upgrade routers](../operate/upgrade.md) shows a run from the oper
 - bgpd sends a peer the routes of a `conditional` when the session comes up or the delivery adds
   the `conditional`, before its first check. Until that check, up to a minute later, the peer gets
   them whatever the condition says.
+- bgpd strips the MED of a route it learned from another router before it sends the route to an
+  eBGP peer. Its scanner strips it after `am-<peer>-<family>` ran the export policy, so a `med` of
+  that policy stays off the learned routes of a `conditional` that the scanner sends to an eBGP
+  peer. The routes of the instance's `networks` keep it.
+- The default route of `defaultOriginate` follows `defaultOriginateWhen` alone. bgpd never
+  withdraws it for a `conditional` whose routes include the default.
 
 ## Related pages
 
