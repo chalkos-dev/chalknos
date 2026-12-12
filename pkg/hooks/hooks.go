@@ -62,6 +62,9 @@ type Options struct {
 	// DHCP servers. RunDir holds the servers' control sockets below kea/; DefaultRunDir when
 	// empty.
 	KeaDir, RunDir string
+	// NetDir holds the node's network devices, whose state opens the DHCP servers' gates;
+	// DefaultNetDir when empty.
+	NetDir string
 	// RelayDir is the output dhcp-relay's directory; empty on an image without DHCP relays, whose
 	// status shows none.
 	RelayDir string
@@ -72,6 +75,9 @@ type Options struct {
 
 // DefaultRunDir holds the runtime directories of the router's services.
 const DefaultRunDir = "/run"
+
+// DefaultNetDir holds the node's network devices.
+const DefaultNetDir = "/sys/class/net"
 
 // DefaultMarker is the marker of a graceful shutdown, in /run, which a reboot clears.
 const DefaultMarker = "/run/router/bgp-shutdown"
@@ -89,6 +95,7 @@ func New(o Options) *Hooks {
 	}
 	o.Marker = cmp.Or(o.Marker, DefaultMarker)
 	o.RunDir = cmp.Or(o.RunDir, DefaultRunDir)
+	o.NetDir = cmp.Or(o.NetDir, DefaultNetDir)
 	return &Hooks{o: o}
 }
 

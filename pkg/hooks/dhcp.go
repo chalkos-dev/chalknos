@@ -25,8 +25,9 @@ const keaAskTimeout = 2 * time.Second
 // dhcpBlock is the status of the DHCP servers whose configs the output kea rendered, DHCPv4's
 // before DHCPv6's, each family's by VRF: a row per subnet with the addresses it leased of its
 // pools and the prefixes it delegated of those it may, as Kea counts them. A server that does not
-// answer is a problem, and its subnets' counts are unknown. An image without DHCP, or a router
-// without subnets, shows none.
+// answer is a problem, and its subnets' counts are unknown. A server whose gate is closed, as on a
+// virtual router's backup, does not run and is on standby, which is no problem. An image without
+// DHCP, or a router without subnets, shows none.
 func (h *Hooks) dhcpBlock(ctx context.Context) (display.Block, bool) {
 	if h.o.KeaDir == "" {
 		return display.Block{}, false
@@ -60,6 +61,12 @@ func (h *Hooks) dhcpBlock(ctx context.Context) (display.Block, bool) {
 			}
 			if err != nil {
 				return display.Block{Line: fmt.Sprintf("dhcp: unknown: %s: %v", svc.File(vrf), err), Problem: true}, true
+			}
+			if !services.GateOpen(h.o.NetDir, filepath.Join(h.o.KeaDir, svc.Gate(vrf))) {
+				for _, sub := range subnets {
+					t.Rows = append(t.Rows, []string{vrf, family, sub.Name, sub.Subnet, "standby", "-"})
+				}
+				continue
 			}
 			leases, err := h.keaLeases(ctx, svc, vrf)
 			problem = problem || err != nil

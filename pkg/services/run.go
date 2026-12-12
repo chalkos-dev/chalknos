@@ -141,7 +141,7 @@ func (h *Host) wanted(s PerVRF) []instance {
 			if s.VRFsOnly && vrf == derive.DefaultVRF {
 				continue
 			}
-			if !h.open(filepath.Join(s.Dir, svc.Gate(vrf))) {
+			if !GateOpen(h.NetDir, filepath.Join(s.Dir, svc.Gate(vrf))) {
 				continue
 			}
 			want = append(want, instance{svc: svc, vrf: vrf, unit: svc.Unit(vrf)})
@@ -150,11 +150,12 @@ func (h *Host) wanted(s PerVRF) []instance {
 	return want
 }
 
-// open reports whether the gate opens: no gate file, or a virtual router's device it names that is
-// up and whose proto_down is 0, as vrrpd keeps a master's devices. networkd brings a device up once
-// udev initialized it, whose rule holds it down first, so a device that networkd just created is
-// none. A device that does not exist is held down, and a gate that cannot be read is closed.
-func (h *Host) open(gate string) bool {
+// GateOpen reports whether the gate opens, with the devices in netDir: no gate file, or a virtual
+// router's device it names that is up and whose proto_down is 0, as vrrpd keeps a master's
+// devices. networkd brings a device up once udev initialized it, whose rule holds it down first,
+// so a device that networkd just created is none. A device that does not exist is held down, and a
+// gate that cannot be read is closed.
+func GateOpen(netDir, gate string) bool {
 	data, err := os.ReadFile(gate)
 	if errors.Is(err, fs.ErrNotExist) {
 		return true
@@ -163,16 +164,16 @@ func (h *Host) open(gate string) bool {
 		if !derive.IsVRRPDevice(dev) {
 			continue
 		}
-		if h.attribute(dev, "proto_down") == "0" && isUp(h.attribute(dev, "flags")) {
+		if attribute(netDir, dev, "proto_down") == "0" && isUp(attribute(netDir, dev, "flags")) {
 			return true
 		}
 	}
 	return false
 }
 
-// attribute is the device's sysfs attribute name, "" when it cannot be read.
-func (h *Host) attribute(dev, name string) string {
-	data, err := os.ReadFile(filepath.Join(h.NetDir, dev, name))
+// attribute is the sysfs attribute name of the device in netDir, "" when it cannot be read.
+func attribute(netDir, dev, name string) string {
+	data, err := os.ReadFile(filepath.Join(netDir, dev, name))
 	if err != nil {
 		return ""
 	}
@@ -223,7 +224,7 @@ func (h *Host) runInstance(ctx context.Context, s PerVRF, in instance, deadline 
 	}
 	// The wait for the devices may outlast the role the gate opened for; the next run stops an
 	// instance whose gate closed while it ran.
-	if !h.open(filepath.Join(s.Dir, in.svc.Gate(in.vrf))) {
+	if !GateOpen(h.NetDir, filepath.Join(s.Dir, in.svc.Gate(in.vrf))) {
 		return false, nil
 	}
 	verb := "reload"
