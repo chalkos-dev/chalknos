@@ -34,20 +34,20 @@ func TestFill(t *testing.T) {
 		return string(data)
 	}
 
-	if err := fill(rendered, fallback, out, creds, ""); err != nil || read() != "frr defaults traditional\n" {
+	if err := fill(rendered, fallback, out, creds, "", ""); err != nil || read() != "frr defaults traditional\n" {
 		t.Errorf("fill without a rendered config: %v, %q", err, read())
 	}
 	write(rendered, "router bgp 65001\n neighbor peer-fabric password @secret_bgp.fabric@\nexit\n")
-	if err := fill(rendered, fallback, out, creds, ""); err != nil || read() != "router bgp 65001\n neighbor peer-fabric password example-password\nexit\n" {
+	if err := fill(rendered, fallback, out, creds, "", ""); err != nil || read() != "router bgp 65001\n neighbor peer-fabric password example-password\nexit\n" {
 		t.Errorf("fill: %v, %q", err, read())
 	}
 	// While the marker exists, the instance announces a graceful shutdown.
 	marker := filepath.Join(dir, "bgp-shutdown")
-	if err := fill(rendered, fallback, out, creds, marker); err != nil || read() != "router bgp 65001\n neighbor peer-fabric password example-password\nexit\n" {
+	if err := fill(rendered, fallback, out, creds, marker, ""); err != nil || read() != "router bgp 65001\n neighbor peer-fabric password example-password\nexit\n" {
 		t.Errorf("fill without the marker: %v, %q", err, read())
 	}
 	write(marker, "")
-	if err := fill(rendered, fallback, out, creds, marker); err != nil || read() != "router bgp 65001\n bgp graceful-shutdown\n neighbor peer-fabric password example-password\nexit\n" {
+	if err := fill(rendered, fallback, out, creds, marker, ""); err != nil || read() != "router bgp 65001\n bgp graceful-shutdown\n neighbor peer-fabric password example-password\nexit\n" {
 		t.Errorf("fill with the marker: %v, %q", err, read())
 	}
 	if fi, err := os.Stat(out); err != nil || fi.Mode().Perm() != 0o600 {
@@ -66,11 +66,11 @@ func TestGracefulShutdownOSPF(t *testing.T) {
 		"interface lan0\n ipv6 ospf6 area 0.0.0.1\n ipv6 ospf6 cost 65535\n ipv6 ospf6 passive\nexit\n" +
 		"router ospf\n max-metric router-lsa administrative\n ospf router-id 192.0.2.1\nexit\n" +
 		"router ospf vrf tenant\n max-metric router-lsa administrative\nexit\nrouter ospf6\nexit\nrouter ospfx\nexit\n"
-	if got := gracefulShutdown(text); got != want {
+	if got := gracefulShutdown(text, true); got != want {
 		t.Errorf("gracefulShutdown =\n%s\nwant\n%s", got, want)
 	}
 	// A fallback's commands indented otherwise, as FRR's parser takes them.
-	if got, want := gracefulShutdown("interface eth1\n\tipv6  ospf6 area 0.0.0.0\n  ipv6 ospf6 cost 10\nexit\n"), "interface eth1\n\tipv6  ospf6 area 0.0.0.0\n ipv6 ospf6 cost 65535\nexit\n"; got != want {
+	if got, want := gracefulShutdown("interface eth1\n\tipv6  ospf6 area 0.0.0.0\n  ipv6 ospf6 cost 10\nexit\n", true), "interface eth1\n\tipv6  ospf6 area 0.0.0.0\n ipv6 ospf6 cost 65535\nexit\n"; got != want {
 		t.Errorf("gracefulShutdown of other indentation = %q, want %q", got, want)
 	}
 	// A fallback whose last line lacks its newline.
@@ -78,7 +78,7 @@ func TestGracefulShutdownOSPF(t *testing.T) {
 		"router ospf": "router ospf\n max-metric router-lsa administrative\n",
 		"interface eth1\n ipv6 ospf6 area 0.0.0.0": "interface eth1\n ipv6 ospf6 area 0.0.0.0\n ipv6 ospf6 cost 65535\n",
 	} {
-		if got := gracefulShutdown(text); got != want {
+		if got := gracefulShutdown(text, true); got != want {
 			t.Errorf("gracefulShutdown(%q) = %q, want %q", text, got, want)
 		}
 	}
@@ -96,7 +96,29 @@ func TestUsage(t *testing.T) {
 func TestGracefulShutdownVRRP(t *testing.T) {
 	text := "interface lan0\n vrrp 1 version 3\n vrrp 1 priority 200\n vrrp 1 ip 192.0.2.1\n vrrp 12 version 3\nexit\n"
 	want := "interface lan0\n vrrp 1 version 3\n vrrp 1 shutdown\n vrrp 1 priority 200\n vrrp 1 ip 192.0.2.1\n vrrp 12 version 3\n vrrp 12 shutdown\nexit\n"
-	if got := gracefulShutdown(text); got != want {
+	if got := gracefulShutdown(text, true); got != want {
 		t.Errorf("gracefulShutdown =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// The VRRP hold alone shuts the virtual routers down and leaves BGP and OSPF as they are.
+func TestVRRPHold(t *testing.T) {
+	text := "router bgp 65001\nexit\ninterface lan0\n ipv6 ospf6 area 0.0.0.0\n ipv6 ospf6 cost 10\n vrrp 1 version 3\nexit\n"
+	want := "router bgp 65001\nexit\ninterface lan0\n ipv6 ospf6 area 0.0.0.0\n ipv6 ospf6 cost 10\n vrrp 1 version 3\n vrrp 1 shutdown\nexit\n"
+	if got := gracefulShutdown(text, false); got != want {
+		t.Errorf("gracefulShutdown =\n%s\nwant\n%s", got, want)
+	}
+	dir := t.TempDir()
+	rendered, hold, out := filepath.Join(dir, "frr.conf"), filepath.Join(dir, "vrrp-hold"), filepath.Join(dir, "out")
+	for path, data := range map[string]string{rendered: text, hold: ""} {
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := fill(rendered, rendered, out, dir, filepath.Join(dir, "missing"), hold); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(out); err != nil || string(got) != want {
+		t.Errorf("fill with the VRRP hold: %v, %q", err, got)
 	}
 }

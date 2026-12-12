@@ -43,10 +43,12 @@ You need:
   checks the other router's sessions, not its routes, so compare the routers' routes yourself, such
   as with `chalkctl router routes --node r1` and `--node r2`. A route that only the rebooting
   router carries is gone while it reboots.
-- every virtual router of a router also run by another router of its link. The gate checks that
-  the other router's virtual routers run, not that they are the same, so compare the routers'
-  `vrrp:` blocks of `chalkctl status`. A virtual address that only the rebooting router holds is
-  gone from the start of the hold until the reboot ends.
+- every virtual router of a router also run by another router of its link, with the same
+  addresses. The gate checks that another router runs each virtual router ID and family as
+  `Backup`, not that it holds the same addresses, so compare the routers' virtual routers with
+  `chalkctl node diag r1 vrrp` and `chalkctl node diag r2 vrrp`, which print their addresses. A
+  virtual address that only the rebooting router holds is gone from the start of the hold until
+  the run's `bgp-restore` ends it.
 
 With BGP turned off in the image, `chalkos.router.bgp.enable = false`, the routers have nothing to
 hold, and they upgrade as any chalkos node does.
@@ -59,9 +61,11 @@ For each router, the run does this:
 2. Another router is ready to carry traffic. Its `peer-carries` hook answers OK while every
    session of its own is established, each OSPF neighbour it has is in state Full or 2-Way, each
    virtual router of its own is `Master` or `Backup`, and it announces no graceful shutdown
-   itself. The hook does not compare routes or virtual routers: it answers OK even when the other
-   router lacks a route or virtual router that only the rebooting router has. While it answers
-   DENIED, the run asks again for up to 5 minutes, and then pauses.
+   itself, nor ends one whose reload failed. It also answers DENIED while the routers' facts show
+   no other router that runs as `Backup` a virtual router the rebooting router is master of. The
+   hook does not compare routes: it answers OK even when the other router lacks a route that only
+   the rebooting router carries. While it answers DENIED, the run asks again for up to 5 minutes,
+   and then pauses.
 3. The router shuts down its sessions gracefully. The `bgp-shutdown` hook adds
    `bgp graceful-shutdown` (RFC 8326) to each of its BGP instances. Its peers lower the preference
    of its paths and send their traffic elsewhere, while the sessions stay up. Each OSPF instance
@@ -72,14 +76,15 @@ For each router, the run does this:
    metric. In OSPFv3 the prefixes of its own interfaces, passive ones included, take the cost 65535.
    Each virtual router shuts down, so a master advertises priority 0 and another router of the
    link takes the virtual addresses at once.
-4. The run activates the image and reboots the router. The reboot ends the graceful shutdown.
+4. The run activates the image and reboots the router. The reboot ends the graceful shutdown of
+   BGP and OSPF. The virtual routers stay shut down.
 5. The router's sessions come back. The `routing` hook, the ready gate, answers OK once every
    session is established, each OSPF neighbour the router has is in state Full or 2-Way and each
-   virtual router is `Master` or `Backup`. A neighbour that OSPF has not met again yet does not
-   hold it. A virtual router of a higher priority with `preempt` takes its addresses back once
-   vrrpd runs, which may be before the gate opens.
+   virtual router that is not shut down is `Master` or `Backup`. A neighbour that OSPF has not met
+   again yet does not hold it.
 6. The `bgp-restore` hook ends a graceful shutdown that the reboot did not clear, as after a run
-   that stopped before the reboot.
+   that stopped before the reboot, and starts the virtual routers again. A virtual router of a
+   higher priority with `preempt` takes its addresses back now that the router routes.
 7. The run waits until the cluster has been healthy for 30 seconds, then takes the next router.
 
 The other routers' sessions with the rebooting router may stay down for up to 15 minutes without
@@ -132,7 +137,7 @@ disruptive and the run refuses to start:
 
 ```console
 $ chalkctl upgrade --secrets=edge.age
-chalkctl: no other router carries the routes while gw reboots; pass --allow-disruption to go ahead
+chalkctl: no other router carries the routes and virtual addresses while gw reboots; pass --allow-disruption to go ahead
 ```
 
 Pass `--allow-disruption` to upgrade it anyway. Its routes are gone while it reboots, so pick a

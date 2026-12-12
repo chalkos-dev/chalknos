@@ -1,11 +1,11 @@
 == run refused
-plan refused: no other router carries the routes while gw reboots
+plan refused: no other router carries the routes and virtual addresses while gw reboots
 == run allowed
 wave 1: gw
-gw: beforeReboot gate peer-carries: disruptive, allowed: "no other router carries the routes while gw reboots"
+gw: beforeReboot gate peer-carries: disruptive, allowed: "no other router carries the routes and virtual addresses while gw reboots"
 cluster: health OK
 cluster: settle 30s: OK
-gw: beforeReboot gate peer-carries: disruptive, allowed: "no other router carries the routes while gw reboots"
+gw: beforeReboot gate peer-carries: disruptive, allowed: "no other router carries the routes and virtual addresses while gw reboots"
 gw: beforeReboot action bgp-shutdown on gw: OK ""
 gw: rebooting into 010101010101
 gw: ready gate routing on gw: RETRY 5s ""

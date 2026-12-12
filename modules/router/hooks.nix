@@ -5,8 +5,8 @@
 # orchestration.nix runs. chalkos-router-hooks reads FRR through vtysh, as a member of frrvty, the
 # group of FRR's sockets, the kernel through netlink and networkd's LLDP neighbours through
 # networkctl, whose varlink socket admits every user. bgp-shutdown and bgp-restore write the
-# marker of the shutdown in /run/router, which chalkos-router-frr fill reads, and reload
-# frr.service.
+# marker of the shutdown in /run/router and the VRRP hold in /var/lib/router, which
+# chalkos-router-frr fill reads, and reload frr.service.
 {
   chalkosLib,
   config,
@@ -26,6 +26,9 @@ let
   # The outputs' directories the status reads, below the hidden /run/chalkos.
   outputs = lib.optional nat64 joolDir ++ lib.optional dhcp keaDir ++ lib.optional relay relayDir;
   marker = "/run/router/bgp-shutdown";
+  # The file that keeps the virtual routers shut down through the reboot, on /var, which the reboot
+  # keeps.
+  vrrpHold = config.chalkos.router.frr.vrrpHold;
   program = [
     (lib.getExe chalkos-router-hooks)
     "-systemctl"
@@ -41,6 +44,10 @@ let
   ]
   ++ lib.optional config.chalkos.router.frr.ospf "-ospf"
   ++ lib.optional config.chalkos.router.frr.vrrp "-vrrp"
+  ++ lib.optionals (vrrpHold != null) [
+    "-vrrp-hold"
+    vrrpHold
+  ]
   ++ lib.optionals nat64 [
     "-jool"
     "${pkgs.jool-cli}/bin/jool"
@@ -96,12 +103,13 @@ let
         BindReadOnlyPaths = map (dir: "-${dir}") outputs;
       };
   };
-  # The shutdown's hooks write the marker and ask systemd to reload frr.service, as root over its
-  # private socket; they take the operator role, as every write hook does by default.
+  # The shutdown's hooks write the marker and the VRRP hold and ask systemd to reload frr.service,
+  # as root over its private socket; they take the operator role, as every write hook does by
+  # default.
   writer = chalkosLib.hook {
     inherit program;
     sandbox = sandbox // {
-      ReadWritePaths = [ "/run/router" ];
+      ReadWritePaths = [ "/run/router" ] ++ lib.optional (vrrpHold != null) (dirOf vrrpHold);
     };
   };
 in
@@ -115,7 +123,10 @@ in
     bgp-shutdown = writer;
     bgp-restore = writer;
   };
-  systemd.tmpfiles.rules = [ "d /run/router 0755 root root -" ];
+  systemd.tmpfiles.rules = [
+    "d /run/router 0755 root root -"
+  ]
+  ++ lib.optional (vrrpHold != null) "d ${dirOf vrrpHold} 0755 root root -";
 
   chalkos.orchestration = {
     status.hook = config.chalkos.hooks.status;

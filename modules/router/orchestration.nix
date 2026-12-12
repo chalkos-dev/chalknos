@@ -1,10 +1,13 @@
 # How chalkctl upgrade or the chalkos controller changes the routers of a cluster: one at a time,
-# each held around its reboot so that another router carries the routes. Before a router reboots,
-# another one confirms that its own sessions are up and it carries the routes, a gate that is
-# disruptive with fewer than two routers, and the router announces a graceful shutdown of its
-# sessions, so its peers move to other paths while the sessions stay up. Once it boots, it is ready
-# when its sessions are up again, and the shutdown it announced, which the reboot cleared, is ended
-# in any case, also after a run stopped before the reboot. The cluster is healthy while every
+# each held around its reboot so that another router carries the routes and the virtual addresses.
+# Before a router reboots, another one confirms that its own sessions are up and its virtual
+# routers run, and the facts show another router as backup of each virtual router the router is
+# master of, a gate that is disruptive with fewer than two routers. The router then announces a
+# graceful shutdown of its sessions, so its peers move to other paths while the sessions stay up,
+# and shuts its virtual routers down, so another router takes their addresses. Once it boots, it is
+# ready when its sessions are up again; the shutdown it announced, which the reboot cleared, and the
+# virtual routers' hold, which the reboot kept, are ended in any case, also after a run stopped
+# before the reboot. The cluster is healthy while every
 # router's sessions that were established since its bgpd created them are up: a session a delivery
 # just added, whose peer router gets its config later in the same run, degrades nothing until it
 # first comes up. A router's boot is healthy whatever its sessions: one whose sessions stay down for
@@ -25,7 +28,7 @@ in
   config = lib.mkIf config.chalkos.router.bgp.enable {
     chalkos.orchestration = {
       # node.status.router: {bgp, shutdown, peers: [{node, vrf, name, neighbor, state,
-      # established, everEstablished}]}.
+      # established, everEstablished}], vrrp: [{interface, vrid, family, state}]}.
       facts = hooks.facts;
       roles.member = cel "true";
       order = [
@@ -51,9 +54,20 @@ in
           gates = [
             (hooks.peer-carries.on (on.anyOf (cel "role.member && node.name != target.name")) {
               args.away = cel "target.name";
+              # The virtual routers the target is master of, and those each other router runs as
+              # backup, by the routers' facts, as "<vrid> (<family>)": a router's virtual router IDs
+              # are its own, whatever the link.
+              args.masters = cel ''
+                has(target.status.router) ? target.status.router.vrrp.filter(v, v.state == "Master")
+                  .map(v, string(v.vrid) + " (" + v.family + ")") : []
+              '';
+              args.backups = cel ''
+                cluster.nodes.filter(n, n.name != target.name && n.role.member && has(n.status.router))
+                  .map(n, n.status.router.vrrp.filter(v, v.state == "Backup").map(v, string(v.vrid) + " (" + v.family + ")"))
+              '';
               disruptive = {
                 when = cel "cluster.nodes.filter(n, n.role.member).size() < 2";
-                reason = cel ''"no other router carries the routes while " + target.name + " reboots"'';
+                reason = cel ''"no other router carries the routes and virtual addresses while " + target.name + " reboots"'';
               };
             })
           ];

@@ -15,6 +15,8 @@
         "<store>/bin/vtysh",
         "-ospf",
         "-vrrp",
+        "-vrrp-hold",
+        "/var/lib/router/vrrp-hold",
         "-jool",
         "<store>/bin/jool",
         "-nsenter",
@@ -51,7 +53,8 @@
         "ProtectKernelTunables": true,
         "ProtectSystem": "strict",
         "ReadWritePaths": [
-          "/run/router"
+          "/run/router",
+          "/var/lib/router"
         ],
         "RestrictAddressFamilies": [
           "AF_UNIX",
@@ -95,6 +98,8 @@
         "<store>/bin/vtysh",
         "-ospf",
         "-vrrp",
+        "-vrrp-hold",
+        "/var/lib/router/vrrp-hold",
         "-jool",
         "<store>/bin/jool",
         "-nsenter",
@@ -131,7 +136,8 @@
         "ProtectKernelTunables": true,
         "ProtectSystem": "strict",
         "ReadWritePaths": [
-          "/run/router"
+          "/run/router",
+          "/var/lib/router"
         ],
         "RestrictAddressFamilies": [
           "AF_UNIX",
@@ -175,6 +181,8 @@
         "<store>/bin/vtysh",
         "-ospf",
         "-vrrp",
+        "-vrrp-hold",
+        "/var/lib/router/vrrp-hold",
         "-jool",
         "<store>/bin/jool",
         "-nsenter",
@@ -290,18 +298,56 @@
             },
             "shutdown": {
               "type": "boolean"
+            },
+            "vrrp": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "family": {
+                    "type": "string"
+                  },
+                  "interface": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "vrid": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "family",
+                  "interface",
+                  "state",
+                  "vrid"
+                ],
+                "type": "object",
+                "x-chalkos-order": [
+                  "interface",
+                  "vrid",
+                  "family",
+                  "state"
+                ]
+              },
+              "type": [
+                "array",
+                "null"
+              ]
             }
           },
           "required": [
             "bgp",
             "peers",
-            "shutdown"
+            "shutdown",
+            "vrrp"
           ],
           "type": "object",
           "x-chalkos-order": [
             "bgp",
             "shutdown",
-            "peers"
+            "peers",
+            "vrrp"
           ]
         },
         "name": "facts",
@@ -321,6 +367,8 @@
         "<store>/bin/vtysh",
         "-ospf",
         "-vrrp",
+        "-vrrp-hold",
+        "/var/lib/router/vrrp-hold",
         "-jool",
         "<store>/bin/jool",
         "-nsenter",
@@ -377,12 +425,43 @@
           "properties": {
             "away": {
               "type": "string"
+            },
+            "backups": {
+              "items": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "masters": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
             }
           },
           "required": [
-            "away"
+            "away",
+            "backups",
+            "masters"
           ],
-          "type": "object"
+          "type": "object",
+          "x-chalkos-order": [
+            "away",
+            "masters",
+            "backups"
+          ]
         },
         "effect": "EFFECT_READ",
         "facts": {
@@ -410,6 +489,8 @@
         "<store>/bin/vtysh",
         "-ospf",
         "-vrrp",
+        "-vrrp-hold",
+        "/var/lib/router/vrrp-hold",
         "-jool",
         "<store>/bin/jool",
         "-nsenter",
@@ -536,6 +617,8 @@
         "<store>/bin/vtysh",
         "-ospf",
         "-vrrp",
+        "-vrrp-hold",
+        "/var/lib/router/vrrp-hold",
         "-jool",
         "<store>/bin/jool",
         "-nsenter",
@@ -613,6 +696,8 @@
         "<store>/bin/vtysh",
         "-ospf",
         "-vrrp",
+        "-vrrp-hold",
+        "/var/lib/router/vrrp-hold",
         "-jool",
         "<store>/bin/jool",
         "-nsenter",

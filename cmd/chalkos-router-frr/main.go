@@ -21,13 +21,14 @@ import (
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
 
-const usage = `usage: chalkos-router-frr fill [-shutdown-marker FILE] RENDERED FALLBACK
+const usage = `usage: chalkos-router-frr fill [-shutdown-marker FILE] [-vrrp-hold FILE] RENDERED FALLBACK
        chalkos-router-frr reload [-n] [-vtysh PATH] FILE
 
 fill writes /run/frr/frr.conf, readable by root alone, from RENDERED, or from FALLBACK while
 RENDERED is missing, with each peer group's password placeholder @secret_<secret>.<key>@ filled
-in from the credential of that name in $CREDENTIALS_DIRECTORY; while FILE exists, each BGP
-instance announces a graceful shutdown. reload applies FILE to the running
+in from the credential of that name in $CREDENTIALS_DIRECTORY; while the shutdown marker exists,
+each BGP instance announces a graceful shutdown, and while it or the VRRP hold exists, each
+virtual router is shut down. reload applies FILE to the running
 FRR through vtysh; -n prints the commands that would apply it and runs none.`
 
 func main() {
@@ -53,11 +54,12 @@ func run(args []string, stdout io.Writer) error {
 	case "fill":
 		fs := flag.NewFlagSet("fill", flag.ContinueOnError)
 		marker := fs.String("shutdown-marker", "", "the file whose presence announces a graceful shutdown")
+		vrrpHold := fs.String("vrrp-hold", "", "the file whose presence keeps the virtual routers shut down")
 		fs.SetOutput(io.Discard)
 		if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 2 {
 			return errUsage
 		}
-		return fill(fs.Arg(0), fs.Arg(1), filled, os.Getenv("CREDENTIALS_DIRECTORY"), *marker)
+		return fill(fs.Arg(0), fs.Arg(1), filled, os.Getenv("CREDENTIALS_DIRECTORY"), *marker, *vrrpHold)
 	case "reload":
 		fs := flag.NewFlagSet("reload", flag.ContinueOnError)
 		vtysh := fs.String("vtysh", "vtysh", "the vtysh to run")

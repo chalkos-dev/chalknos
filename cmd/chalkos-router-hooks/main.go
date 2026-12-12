@@ -1,14 +1,15 @@
 // Command chalkos-router-hooks is the router flavor's hook program, which chalkd runs in a
 // transient unit per call:
 //
-//	chalkos-router-hooks [-vtysh PATH [-ospf] [-vrrp]] [-systemctl PATH] [-marker PATH]
-//		[-jool PATH -nsenter PATH -nat64-dir DIR] [-networkctl PATH]
+//	chalkos-router-hooks [-vtysh PATH [-ospf] [-vrrp [-vrrp-hold PATH]]] [-systemctl PATH]
+//		[-marker PATH] [-jool PATH -nsenter PATH -nat64-dir DIR] [-networkctl PATH]
 //
 // -vtysh names FRR's vtysh on an image that runs FRR; without it the hooks ask FRR nothing. -ospf
 // tells that FRR runs ospfd and ospf6d, whose neighbours the hooks ask about, and -vrrp that it
 // runs vrrpd, whose virtual routers they ask about.
-// -systemctl names systemctl, which reloads frr.service, and -marker the file of a graceful
-// shutdown, which chalkos-router-frr fill reads. -jool, -nsenter and -nat64-dir name Jool's tool,
+// -systemctl names systemctl, which reloads frr.service, -marker the file of a graceful shutdown,
+// which chalkos-router-frr fill reads, and -vrrp-hold the file that keeps the virtual routers shut
+// down through the reboot until bgp-restore. -jool, -nsenter and -nat64-dir name Jool's tool,
 // nsenter and the output jool's directory on an image with NAT64, whose instances the status
 // shows. -networkctl names networkctl, whose LLDP neighbours the status shows.
 package main
@@ -33,7 +34,8 @@ func main() {
 	networkctl := flag.String("networkctl", "", "networkctl, which lists the LLDP neighbours; empty shows none")
 	ospf := flag.Bool("ospf", false, "FRR runs ospfd and ospf6d")
 	vrrp := flag.Bool("vrrp", false, "FRR runs vrrpd")
+	vrrpHold := flag.String("vrrp-hold", "", "the file that keeps the virtual routers shut down through a reboot; empty without vrrpd")
 	flag.Parse()
 	hook.Serve(hooks.New(hooks.Options{Run: tool.ExecRunner{}, Vtysh: *vtysh, Systemctl: *systemctl, Marker: *marker,
-		Jool: *jool, Nsenter: *nsenter, NAT64Dir: *nat64Dir, KeaDir: *keaDir, RelayDir: *relayDir, Networkctl: *networkctl, OSPF: *ospf, VRRP: *vrrp}).Handlers()...)
+		Jool: *jool, Nsenter: *nsenter, NAT64Dir: *nat64Dir, KeaDir: *keaDir, RelayDir: *relayDir, Networkctl: *networkctl, OSPF: *ospf, VRRP: *vrrp, VRRPHold: *vrrpHold}).Handlers()...)
 }

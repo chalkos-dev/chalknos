@@ -4,7 +4,7 @@
 # applies the other in one pass that vtysh takes whole, after which FRR's running config is the
 # one FRR shows when it starts on the second, and for which the reload plans nothing. FRR runs a
 # virtual router alone on a dummy link, master of both families, which the hold of a reboot shuts
-# down and holds down until it ends, and its show vrrp json is the status tests' recording. Then
+# down and holds down until it ends, as the VRRP hold alone does, and its show vrrp json is the status tests' recording. Then
 # FRR runs a BGP session with a password to a peer in a network namespace: after bgpd is killed, and
 # after zebra is killed, which stops its clients, systemd starts the daemons again, they load
 # their config again and the session, its route and a static route come back. Last, FRR forms
@@ -322,6 +322,7 @@ pkgs.testers.runNixOSTest {
           ospf = true;
           vrrp = true;
           shutdownMarker = "/run/frr-test/shutdown";
+          vrrpHold = "/run/frr-test/vrrp-hold";
           fallback = goldens.router-none;
         };
         environment.systemPackages = [ pkgs.jq ];
@@ -418,6 +419,13 @@ pkgs.testers.runNixOSTest {
         machine.wait_until_succeeds(f"test \"$({states})\" = 'Initialize Initialize'", timeout=30)
         machine.succeed("ip -d link show vrrp4-1 | grep -q 'protodown on'")
         machine.succeed("rm /run/frr-test/shutdown && systemctl reload frr")
+        machine.fail("vtysh -c 'show running-config' | grep -q 'vrrp 1 shutdown'")
+        machine.wait_until_succeeds(f"test \"$({states})\" = 'Master Master'", timeout=30)
+        # The VRRP hold, which outlives a reboot, shuts the virtual router down alone.
+        machine.succeed("touch /run/frr-test/vrrp-hold && systemctl reload frr")
+        machine.succeed("vtysh -c 'show running-config' | grep -qx ' vrrp 1 shutdown'")
+        machine.fail("vtysh -c 'show running-config' | grep -q 'graceful-shutdown'")
+        machine.succeed("rm /run/frr-test/vrrp-hold && systemctl reload frr")
         machine.fail("vtysh -c 'show running-config' | grep -q 'vrrp 1 shutdown'")
         machine.wait_until_succeeds(f"test \"$({states})\" = 'Master Master'", timeout=30)
         machine.succeed("ip link delete vrrp4-1 && ip link delete vrrp6-1 && ip link delete lan0")

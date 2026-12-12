@@ -282,6 +282,16 @@ func TestPeerCarries(t *testing.T) {
 	if r := call(t, h, "peer-carries", args); r.GetResult() != hookv1.RunResponse_RESULT_DENIED || r.GetReason().GetReason() != ShutDown {
 		t.Errorf("peer-carries while shut down = %v", r)
 	}
+	// A restore whose reload failed leaves FRR's hold in place.
+	if err := os.Rename(marker, marker+".restoring"); err != nil {
+		t.Fatal(err)
+	}
+	if r := call(t, h, "peer-carries", args); r.GetResult() != hookv1.RunResponse_RESULT_DENIED || r.GetReason().GetReason() != ShutDown {
+		t.Errorf("peer-carries while a restore is unfinished = %v", r)
+	}
+	if facts := call(t, h, "facts", nil).GetFacts().AsMap(); facts["shutdown"] != true {
+		t.Errorf("facts while a restore is unfinished = %v", facts)
+	}
 	if r := call(t, New(Options{}), "peer-carries", args); r.GetResult() != hookv1.RunResponse_RESULT_OK {
 		t.Errorf("peer-carries without FRR = %v", r)
 	}
@@ -393,12 +403,23 @@ func vrrpRouter(t *testing.T, edit func(string) string) *Hooks {
 		{Prefix: "/frr/vtysh -c show bgp vrf all neighbors json", Out: "{}"},
 		{Prefix: "/frr/vtysh -c show vrrp json", Out: edit(recording(t, "vrrp.json"))},
 	}}
-	return New(Options{Run: run, Vtysh: "/frr/vtysh", VRRP: true, Systemctl: "/bin/systemctl", Marker: filepath.Join(t.TempDir(), "bgp-shutdown")})
+	dir := t.TempDir()
+	return New(Options{Run: run, Vtysh: "/frr/vtysh", VRRP: true, Systemctl: "/bin/systemctl", Marker: filepath.Join(dir, "bgp-shutdown"),
+		VRRPHold: filepath.Join(dir, "vrrp-hold")})
+}
+
+// touch writes the empty file path.
+func touch(t *testing.T, path string) {
+	t.Helper()
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // The status shows the virtual routers of each family, a problem while one that is not shut down
 // runs neither as master nor as backup; routing waits for such a virtual router, and peer-carries
-// denies. A virtual router shut down for a hold is none, but peer-carries denies it too.
+// denies. A virtual router shut down for a hold is none, but peer-carries denies it too, and the
+// status flags it once no hold is under way. The facts list the virtual routers.
 func TestVirtualRouters(t *testing.T) {
 	same := func(s string) string { return s }
 	h := vrrpRouter(t, same)
@@ -431,8 +452,12 @@ func TestVirtualRouters(t *testing.T) {
 	// vrrpd lists guest0's virtual router first.
 	shut := vrrpRouter(t, func(s string) string { return strings.Replace(s, `"shutdown":false`, `"shutdown":true`, 1) })
 	s, _ = display.Decode(call(t, shut, "status", nil).GetFacts().AsMap())
-	if len(s.Blocks) != 1 || s.Blocks[0].Problem || s.Blocks[0].Table.Rows[0][3] != "Initialize (shut down)" {
-		t.Errorf("status with a virtual router shut down = %+v", s)
+	if len(s.Blocks) != 1 || !s.Blocks[0].Problem || s.Blocks[0].Table.Rows[0][3] != "Initialize (shut down)" {
+		t.Errorf("status with a virtual router shut down and no hold = %+v", s)
+	}
+	touch(t, shut.o.VRRPHold)
+	if s, _ := display.Decode(call(t, shut, "status", nil).GetFacts().AsMap()); len(s.Blocks) != 1 || s.Blocks[0].Problem {
+		t.Errorf("status with a virtual router shut down for a hold = %+v", s)
 	}
 	if r := call(t, shut, "routing", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK || r.GetMessage() != "0 BGP sessions established, 2 virtual routers running" {
 		t.Errorf("routing with a virtual router shut down = %v", r)
@@ -442,6 +467,22 @@ func TestVirtualRouters(t *testing.T) {
 		t.Errorf("peer-carries with a virtual router shut down = %v", r)
 	}
 
+	facts := call(t, h, "facts", nil).GetFacts().AsMap()
+	if vrrp, _ := facts["vrrp"].([]any); len(vrrp) != 3 || !reflect.DeepEqual(vrrp[1], map[string]any{"interface": "lan0", "vrid": float64(1), "family": "ipv4", "state": "Master"}) {
+		t.Errorf("facts = %v", facts)
+	}
+
+	// The away router is master of a virtual router that the facts show no other router back.
+	if r := call(t, backup, "peer-carries", map[string]any{"away": "r2", "masters": []any{"1 (ipv4)", "1 (ipv6)"},
+		"backups": []any{[]any{}, []any{"1 (ipv6)"}}}); r.GetResult() != hookv1.RunResponse_RESULT_DENIED ||
+		r.GetReason().GetReason() != PeerDown || r.GetMessage() != "no other router runs as backup the virtual routers r2 is master of: 1 (ipv4)" {
+		t.Errorf("peer-carries with a virtual router no other router backs = %v", r)
+	}
+
+	if r := call(t, backup, "peer-carries", map[string]any{"away": "r2", "masters": []any{"1 (ipv4)"}, "backups": []any{[]any{"1 (ipv4)"}}}); r.GetResult() != hookv1.RunResponse_RESULT_OK {
+		t.Errorf("peer-carries with each of away's virtual routers backed = %v", r)
+	}
+
 	// An image whose FRR runs no vrrpd asks it nothing.
 	noVRRP := New(Options{Vtysh: "/frr/vtysh", Run: &tooltest.Runner{Rules: []tooltest.Rule{
 		{Prefix: "/frr/vtysh -c show bgp vrf all neighbors json", Out: "{}"},
@@ -449,5 +490,41 @@ func TestVirtualRouters(t *testing.T) {
 	}}})
 	if s, _ := display.Decode(call(t, noVRRP, "status", nil).GetFacts().AsMap()); len(s.Blocks) != 0 {
 		t.Errorf("status without vrrpd = %+v", s)
+	}
+}
+
+// bgp-shutdown writes the VRRP hold besides the marker. The reboot clears the marker and keeps the
+// hold, which bgp-restore removes, reloading frr.service; a failed reload leaves restoring, so the
+// next bgp-restore reloads again.
+func TestVRRPHold(t *testing.T) {
+	h := vrrpRouter(t, func(s string) string { return s })
+	if r := call(t, h, "bgp-shutdown", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK ||
+		r.GetMessage() != "r1 announces a graceful shutdown of its BGP sessions and shuts its virtual routers down" {
+		t.Fatalf("bgp-shutdown = %v", r)
+	}
+	for _, f := range []string{h.o.Marker, h.o.VRRPHold} {
+		if _, err := os.Stat(f); err != nil {
+			t.Errorf("%s after bgp-shutdown: %v", f, err)
+		}
+	}
+	// The reboot.
+	if err := os.Remove(h.o.Marker); err != nil {
+		t.Fatal(err)
+	}
+	failing := New(Options{Run: &tooltest.Runner{Rules: []tooltest.Rule{{Prefix: "/bin/systemctl", Err: errors.New("frr.service failed")}}},
+		Vtysh: "/frr/vtysh", VRRP: true, Systemctl: "/bin/systemctl", Marker: h.o.Marker, VRRPHold: h.o.VRRPHold})
+	if r := call(t, failing, "bgp-restore", nil); r.GetResult() != hookv1.RunResponse_RESULT_RETRY {
+		t.Errorf("bgp-restore with a failing reload = %v", r)
+	}
+	if _, err := os.Stat(h.o.Marker + ".restoring"); err != nil {
+		t.Errorf("restoring after a failed reload: %v", err)
+	}
+	if r := call(t, h, "bgp-restore", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK || r.GetMessage() != "r1 ends its graceful shutdown" {
+		t.Errorf("bgp-restore = %v", r)
+	}
+	for _, f := range []string{h.o.VRRPHold, h.o.Marker + ".restoring"} {
+		if _, err := os.Stat(f); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s after bgp-restore: %v", f, err)
+		}
 	}
 }
