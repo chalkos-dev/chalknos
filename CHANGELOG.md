@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.16.0](https://github.com/chalkos-dev/chalkos-router/compare/v0.15.0...v0.16.0) (2026-12-12)
+
+
+### Features
+
+* **shaper:** shape an uplink with CAKE through networkd and an IFB device ([#105](https://github.com/chalkos-dev/chalkos-router/issues/105)) ([21a6596](https://github.com/chalkos-dev/chalkos-router/commit/21a659602d3d91c8e049a767c40ca1dc0c295439))
+
+
+### Dependencies
+
+* update chalkos to v0.35.0 ([#108](https://github.com/chalkos-dev/chalkos-router/issues/108)) ([ebaa4a6](https://github.com/chalkos-dev/chalkos-router/commit/ebaa4a60761450f12a0b8c93341fffe12f4c73a0))
+
 ## [0.15.0](https://github.com/chalkos-dev/chalkos-router/compare/v0.14.0...v0.15.0) (2026-12-12)
 
 
