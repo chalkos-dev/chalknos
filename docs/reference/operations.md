@@ -120,6 +120,7 @@ An image declares a feature's diagnostics only while the feature's option is on,
 | `nat64-sessions` | `instance` | operator | NAT64 | A NAT64 instance's translated TCP, UDP and ICMP sessions and when each expires. `instance` is the `NAT64` document's name. |
 | `ntp-clients` | none | reader | NTP | The clients the time server answered, and its counts of requests. |
 | `wireguard` | `interface`, optional | reader | WireGuard | The WireGuard interfaces and their peers: public keys, endpoints, allowed IPs, the latest handshakes and the bytes sent and received. It shows no private or preshared key. |
+| `shaper` | none | reader | Shaper | The queueing disciplines of every link, as `tc -s qdisc show` prints them: CAKE on the shaped links and their IFB devices, with its tins, rates, delays, drops and marks. |
 | `traceroute` | `address` | operator | every router | The routers on the path to an address, one probe a hop, 30 hops at most. |
 
 `vrf` takes `default` or the name of a `VRF` document. The BGP, OSPF and VRRP diagnostics run

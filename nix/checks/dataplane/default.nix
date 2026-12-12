@@ -15,6 +15,8 @@
 #   - WireGuard: networkd creates wg0 with its key from its credential, the firewall accepts the
 #     tunnel's port, and a site in a namespace, with a WireGuard link of its own, reaches the WAN
 #     through the tunnel;
+#   - CAKE: the image's router-shaper.service shapes wan0 both ways with tc, the download through
+#     the IFB device ifb-wan, and undoes it without a Shaper;
 #   - the status hook's NAT64 and LLDP blocks, with chalkos-router-hooks run as chalkd runs a hook:
 #     a transient unit with chalkd's properties for hooks and the image's sandbox of the status hook.
 {
@@ -38,6 +40,9 @@ let
   # The image's conntrackd.service, whose config the test copies into the output's directory.
   conntrackd = tested.config.systemd.services.conntrackd;
   conntrackdDir = tested.config.chalkos.outputs.conntrackd.dir;
+  # The image's router-shaper.service, whose file the test copies into the output's directory.
+  shaper = tested.config.systemd.services.router-shaper;
+  shaperDir = tested.config.chalkos.outputs.router-shaper.dir;
   # The peer's conntrackd in the namespace peer, the other end of the router's sync0.
   peerConntrackd = pkgs.writeText "peer-conntrackd.conf" ''
     Sync {
@@ -134,6 +139,9 @@ pkgs.testers.runNixOSTest {
       # The image's unit, with its sandbox and its readiness notification, which the test starts.
       systemd.services.conntrackd = {
         inherit (conntrackd) description unitConfig serviceConfig;
+      };
+      systemd.services.router-shaper = {
+        inherit (shaper) description path serviceConfig;
       };
       boot.extraModulePackages = [ config.boot.kernelPackages.jool ];
       boot.kernelModules = [
@@ -235,6 +243,23 @@ pkgs.testers.runNixOSTest {
         )
         machine.succeed("PATH=${pkgs.jool-cli}/bin:$PATH ${chalkos-router} nat64 apply ${joolDir}")
 
+    # The image's router-shaper.service runs tc on the rendered file: CAKE on wan0, and on its IFB
+    # device ifb-wan in ingress mode, to which wan0's ingress redirects; the subtests after this one
+    # forward through both.
+    with subtest("CAKE on wan0 both ways, the download through its IFB device"):
+        machine.succeed(
+            "mkdir -p ${shaperDir} && cp ${outputs}/router-shaper/shaper.json ${shaperDir}/",
+            "systemctl start router-shaper",
+        )
+        machine.succeed("tc filter show dev wan0 ingress | grep -q 'mirred (Egress Redirect to device ifb-wan)'")
+        machine.succeed("tc qdisc show dev wan0 | grep -q 'qdisc cake .* root .*bandwidth 100Mbit'")
+        machine.succeed("tc qdisc show dev ifb-wan | grep -q 'qdisc cake .* root .*bandwidth 100Mbit .* ingress'")
+        sent = lambda: int(machine.succeed("cat /sys/class/net/ifb-wan/statistics/tx_packets"))
+        before = sent()
+        machine.execute("ip netns exec wan ping -c 20 -i 0.05 -W 1 203.0.113.1")
+        assert sent() - before >= 20, f"ifb-wan sent {sent() - before} of 20 packets from the WAN"
+        print(machine.succeed("tc -s qdisc show dev ifb-wan"))
+
     with subtest("forwarding through the zone firewall"):
         assert connects("lan", "203.0.113.2:8080"), "the LAN does not reach the WAN"
         assert not connects("wan", "192.0.2.2:8080"), "the WAN reaches the LAN"
@@ -309,5 +334,11 @@ pkgs.testers.runNixOSTest {
         lldp = [b for b in blocks if b["line"] == "lldp:"]
         assert lldp, out
         assert lldp[0]["table"]["rows"][0][:3] == ["lldp1", "machine", "lldp0"], out
+
+    # Without a Shaper, router-shaper undoes the shaping of wan0 and deletes ifb-wan.
+    with subtest("router-shaper undoes the shaping of a link no longer shaped"):
+        machine.succeed("rm ${shaperDir}/shaper.json", "systemctl restart router-shaper")
+        machine.fail("tc filter show dev wan0 ingress | grep -q mirred")
+        machine.fail("ip link show dev ifb-wan")
   '';
 }

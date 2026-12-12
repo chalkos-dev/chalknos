@@ -25,6 +25,8 @@
 //	chalkos-router render conntrackd
 //	chalkos-router check chrony-server CHRONYD DIR
 //	chalkos-router diag ntp-clients CHRONYC
+//	chalkos-router render router-shaper
+//	chalkos-router shaper apply FILE STATE
 //
 // render renders an output from the documents on standard input into the directory $OUT; PORT is
 // chalkd's TCP port, which the firewall accepts on the management interfaces. firewall load loads
@@ -54,6 +56,10 @@
 //
 // check chrony-server checks the output chrony-server rendered into DIR with chronyd of path
 // CHRONYD. diag ntp-clients prints the time server's clients and its counts of requests.
+//
+// shaper apply shapes each link of FILE, the output router-shaper's, with CAKE both ways through tc
+// and its IFB device, and undoes the shaping of the links of STATE, those it shaped before, that
+// FILE no longer names.
 package main
 
 import (
@@ -77,6 +83,7 @@ import (
 	"github.com/chalkos-dev/chalkos-router/pkg/ntp"
 	"github.com/chalkos-dev/chalkos-router/pkg/render"
 	"github.com/chalkos-dev/chalkos-router/pkg/services"
+	"github.com/chalkos-dev/chalkos-router/pkg/shaper"
 	"github.com/chalkos-dev/chalkos-router/pkg/vrf"
 	"github.com/chalkos-dev/chalkos-router/pkg/vrrp"
 	"github.com/chalkos-dev/chalkos-router/pkg/vrrp/track"
@@ -111,7 +118,9 @@ const usage = `usage:
   chalkos-router render chrony-server
   chalkos-router render conntrackd
   chalkos-router check chrony-server CHRONYD DIR
-  chalkos-router diag ntp-clients CHRONYC`
+  chalkos-router diag ntp-clients CHRONYC
+  chalkos-router render router-shaper
+  chalkos-router shaper apply FILE STATE`
 
 // renderers are the outputs chalkos-router render writes, by name, with their arguments.
 var renderers = map[string]func(args []string, in derive.Input, out string) error{
@@ -146,6 +155,12 @@ var renderers = map[string]func(args []string, in derive.Input, out string) erro
 			return fmt.Errorf("%s", usage)
 		}
 		return render.Conntrackd(in, out)
+	},
+	"router-shaper": func(args []string, in derive.Input, out string) error {
+		if len(args) != 0 {
+			return fmt.Errorf("%s", usage)
+		}
+		return render.RouterShaper(in, out)
 	},
 	"chrony-server": func(args []string, in derive.Input, out string) error {
 		if len(args) != 0 {
@@ -283,6 +298,12 @@ func run(args []string) error {
 		return h.RunServices(context.Background(), s, len(args) == 4)
 	case len(args) >= 4 && args[0] == "vrrp" && args[1] == "watch":
 		return watchVRRP(context.Background(), args[2], args[3:])
+	case len(args) == 4 && args[0] == "shaper" && args[1] == "apply":
+		links, err := shaper.Read(args[2])
+		if err != nil {
+			return err
+		}
+		return shaper.Apply(context.Background(), tool.ExecRunner{}, links, args[3])
 	case len(args) == 3 && args[0] == "vrrp" && args[1] == "track":
 		return trackVRRP(context.Background(), args[2])
 	case len(args) == 4 && args[0] == "check" && args[1] == "kea":

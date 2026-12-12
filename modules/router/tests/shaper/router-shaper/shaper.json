@@ -1,0 +1,14 @@
+[
+  {
+    "interface": "wan0",
+    "device": "ifb-wan",
+    "upload": "40M",
+    "download": "250M",
+    "overhead": {
+      "bytes": 18,
+      "mpu": 64,
+      "compensation": "none"
+    },
+    "diffserv": "diffserv4"
+  }
+]

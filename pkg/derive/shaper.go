@@ -14,8 +14,9 @@ const ShaperDevicePrefix = "ifb-"
 // rate: Bytes per packet, packets of MPU bytes at least, and Compensation, none, ATM's cells or
 // PTM's 64/65 encoding.
 type Overhead struct {
-	Bytes, MPU   int
-	Compensation string
+	Bytes        int    `json:"bytes"`
+	MPU          int    `json:"mpu"`
+	Compensation string `json:"compensation"`
 }
 
 // overheads are the framings a Shaper names, as tc-cake's keywords of the same names set them.
