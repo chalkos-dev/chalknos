@@ -47,9 +47,9 @@ func TestLowered(t *testing.T) {
 	}
 	for _, s := range steps {
 		s.change()
-		got, err := Lowered(k, routers)
-		if err != nil || !maps.Equal(got, s.want) {
-			t.Errorf("%s: Lowered = %v, %v, want %v", s.name, got, err, s.want)
+		got, why, err := Lowered(k, routers)
+		if err != nil || !maps.Equal(got, s.want) || len(why) != len(s.want) {
+			t.Errorf("%s: Lowered = %v, %q, %v, want %v", s.name, got, why, err, s.want)
 		}
 	}
 }
@@ -72,5 +72,18 @@ func TestState(t *testing.T) {
 		if _, err := ParseState(bad); err == nil {
 			t.Errorf("ParseState(%q) took it", bad)
 		}
+	}
+}
+
+// Lowered names the first link or route that is down.
+func TestLoweredWhy(t *testing.T) {
+	routers := []Router{{VRID: 1, Table: 254, Links: []string{"wan0"}, Routes: []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")}, Priority: 50}}
+	_, why, err := Lowered(fakeKernel{up: map[string]bool{"wan0": true}}, routers)
+	if want := "virtual router 1 at priority 50: table 254 holds no usable route of 0.0.0.0/0"; err != nil || len(why) != 1 || why[0] != want {
+		t.Errorf("Lowered = %q, %v, want %q", why, err, want)
+	}
+	_, why, _ = Lowered(fakeKernel{}, routers)
+	if want := "virtual router 1 at priority 50: link wan0 is down"; len(why) != 1 || why[0] != want {
+		t.Errorf("Lowered = %q, want %q", why, want)
 	}
 }

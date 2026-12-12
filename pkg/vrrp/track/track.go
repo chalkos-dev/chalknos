@@ -32,35 +32,45 @@ type Kernel interface {
 	HasRoute(table uint32, p netip.Prefix) (bool, error)
 }
 
-// Lowered are the priorities of the routers one of whose links or routes is down, by VRID.
-func Lowered(k Kernel, routers []Router) (map[int]int, error) {
+// Lowered are the priorities of the routers one of whose links or routes is down, by VRID, and
+// why, as "virtual router <vrid> at priority <priority>: <what is down>" in the routers' order.
+func Lowered(k Kernel, routers []Router) (map[int]int, []string, error) {
 	out := map[int]int{}
+	var why []string
 	for _, r := range routers {
-		down, err := isDown(k, r)
+		down, err := downOf(k, r)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		if down {
+		if down != "" {
 			out[r.VRID] = r.Priority
+			why = append(why, fmt.Sprintf("virtual router %d at priority %d: %s", r.VRID, r.Priority, down))
 		}
 	}
-	return out, nil
+	return out, why, nil
 }
 
-func isDown(k Kernel, r Router) (bool, error) {
+// downOf names the first link or route of the router that is down; empty while all are up.
+func downOf(k Kernel, r Router) (string, error) {
 	for _, l := range r.Links {
 		up, err := k.LinkUp(l)
-		if err != nil || !up {
-			return true, err
+		if err != nil {
+			return "", err
+		}
+		if !up {
+			return "link " + l + " is down", nil
 		}
 	}
 	for _, p := range r.Routes {
 		ok, err := k.HasRoute(r.Table, p.Masked())
-		if err != nil || !ok {
-			return true, err
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return fmt.Sprintf("table %d holds no usable route of %s", r.Table, p.Masked()), nil
 		}
 	}
-	return false, nil
+	return "", nil
 }
 
 // State is the state file's text of the lowered priorities: a line "<vrid> <priority>" each, by

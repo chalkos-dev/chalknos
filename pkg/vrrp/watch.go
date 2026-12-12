@@ -107,7 +107,7 @@ func Reloader(run tool.Runner, dir string, units []string) func(context.Context)
 func Tracker(run tool.Runner, k track.Kernel, routers []track.Router, state string) func(context.Context) error {
 	applied, known := "", false
 	return func(ctx context.Context) error {
-		lowered, err := track.Lowered(k, routers)
+		lowered, why, err := track.Lowered(k, routers)
 		if err != nil {
 			return err
 		}
@@ -123,7 +123,12 @@ func Tracker(run tool.Runner, k track.Kernel, routers []track.Router, state stri
 			return fmt.Errorf("reload frr.service: %w", err)
 		}
 		applied, known = text, true
-		log.Printf("virtual routers at a lowered priority, as VRID and priority: %q", text)
+		if len(why) == 0 {
+			why = []string{"every virtual router at its own priority"}
+		}
+		for _, w := range why {
+			log.Print(w)
+		}
 		return nil
 	}
 }

@@ -1,0 +1,13 @@
+# The link r2's virtual router tracks, a dummy that networkd creates and brings up.
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: NetDev
+metadata: {name: 20-track0}
+spec:
+  netDev: {kind: dummy, name: track0}
+---
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 20-track0}
+spec:
+  match: {name: track0}
+  network: {linkLocalAddressing: false, ipv6AcceptRA: false}

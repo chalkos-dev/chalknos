@@ -158,7 +158,8 @@ spec:
 
 `router-vrrp-track.service` follows the links and routes and writes the lowered priorities to
 `/run/router-vrrp-track/state`, which frr.service writes into FRR's config on each reload, so a
-delivery keeps them. `chalkctl status` shows the priority vrrpd runs.
+delivery keeps them. `chalkctl status` shows the priority vrrpd runs, and the unit's journal what is
+down.
 
 ## Keep connections across a failover
 
