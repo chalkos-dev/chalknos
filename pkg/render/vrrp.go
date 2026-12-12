@@ -59,9 +59,9 @@ const vrrpUnitPrefix = "00-"
 // one, and leaves the link's online state alone. IPv4's has no IPv6 link-local address, which
 // would be the same on every router of the link, IPv6's a random one, which vrrpd advertises from
 // and which may be no router's other one, and takes no router advertisements, which the other
-// routers' devices send. It refuses a link no Network picks, or
-// one whose other [Match] keys may not match it, and a Network or NetDev that clashes with a
-// device's units or device, or that networkd may pick for a device first.
+// routers' devices send. It refuses a link no Network picks, or one whose other [Match] keys may
+// not match it, a Network that derive.Model.CheckVRRPNetwork refuses, and a Network or NetDev
+// that clashes with a device's units or device, or that networkd may pick for a device first.
 func withVRRPUnits(d derive.Model, byKind, docs map[string]any) (map[string]any, error) {
 	if len(d.VRRP) == 0 {
 		return docs, nil
@@ -90,6 +90,9 @@ func withVRRPUnits(d derive.Model, byKind, docs map[string]any) (map[string]any,
 			return nil, refusals.Errorf("Network", cs[0].Name, "spec.match", "networkd picks Network %s for %s, the link of VRRP %s, only if its other [Match] keys match it; give the link a Network that matches it by Name= alone", cs[0].Name, link, r.Name)
 		case !namesOnly(cs[0], link):
 			return nil, refusals.Errorf("Network", cs[0].Name, "spec.match", "Network %s may match other links than %s, the link of VRRP %s, and networkd would put the virtual router's devices on each; give %s a Network of its own", cs[0].Name, link, r.Name, link)
+		}
+		if err := d.CheckVRRPNetwork(r, cs[0].Name); err != nil {
+			return nil, err
 		}
 		for _, dev := range r.Devices {
 			unit := vrrpUnitPrefix + dev.Name

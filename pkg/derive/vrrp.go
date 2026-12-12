@@ -128,3 +128,35 @@ var vrrpDevice = regexp.MustCompile(`^vrrp[46]-(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|
 
 // IsVRRPDevice reports whether name is one VRRPDeviceName gives.
 func IsVRRPDevice(name string) bool { return vrrpDevice.MatchString(name) }
+
+// CheckVRRPNetwork refuses the Network networkd picks for a virtual router's link when it leaves
+// the link alone, with Unmanaged=yes, as networkd then creates none of the virtual router's
+// devices, and when the virtual router holds IPv4 addresses but the Network gives the link no
+// IPv4 address of its own, static or by DHCP: vrrpd sends IPv4 advertisements from that address
+// and starts no IPv4 virtual router without it, so every router would keep the virtual addresses.
+func (d Model) CheckVRRPNetwork(r VRRPRouter, network string) error {
+	spec := d.Networks[network]
+	if unitBool(spec, [2]string{"link", "unmanaged"}) {
+		return refusals.Errorf("Network", network, "spec.link.unmanaged", "Network %s leaves %s, the link of VRRP %s, unmanaged, so networkd creates none of the virtual router's devices; give the link a Network that networkd manages", network, r.Spec.Interface, r.Name)
+	}
+	if len(r.Devices) == 0 || r.Devices[0].Family != IPv4 {
+		return nil
+	}
+	if slices.ContainsFunc(d.Addresses, func(a NetworkAddress) bool { return a.Network == network && a.Prefix.Addr().Is4() }) {
+		return nil
+	}
+	dhcp4 := false
+	for _, s := range render.OneOrMany(spec["network"]) {
+		sec, _ := s.(map[string]any)
+		for _, v := range render.OneOrMany(sec["dhcp"]) {
+			// DHCP= takes yes, no, ipv4 or ipv6; the last value counts.
+			text, _ := v.(string)
+			b, _ := systemdBool(v)
+			dhcp4 = b || strings.EqualFold(strings.Trim(text, unitWhitespace), "ipv4")
+		}
+	}
+	if dhcp4 {
+		return nil
+	}
+	return refusals.Errorf("VRRP", r.Name, "spec.addresses", "Network %s gives %s, the link of VRRP %s, no IPv4 address, which vrrpd sends the virtual router's IPv4 advertisements from; give the link an IPv4 address of its own, or DHCP: ipv4", network, r.Spec.Interface, r.Name)
+}

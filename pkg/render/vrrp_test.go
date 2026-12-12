@@ -119,8 +119,9 @@ func TestVRRPUnits(t *testing.T) {
 }
 
 // The renderers refuse a virtual router on a VRF's device, on a link no Network picks or whose
-// Network may not match it, an address a Network or another virtual router holds, and a Network
-// that takes a device's unit or may match a device first.
+// Network may not match it, leaves it unmanaged or gives it no IPv4 address for an IPv4 virtual
+// router, an address a Network or another virtual router holds, and a Network that takes a
+// device's unit or may match a device first.
 func TestVRRPRefusals(t *testing.T) {
 	for _, c := range []struct {
 		name     string
@@ -144,6 +145,10 @@ func TestVRRPRefusals(t *testing.T) {
 			"Network 00-vrrp4-1 takes the name of the unit of VRRP lan's device vrrp4-1; rename the document"},
 		{"shared network", map[string]string{"30-lan0": `{"match": {"name": "lan*"}}`}, map[string]string{"lan": vrrpSpec("lan0", 1, 100, true, `"192.0.2.1/24"`)},
 			"Network 30-lan0 may match other links than lan0, the link of VRRP lan, and networkd would put the virtual router's devices on each; give lan0 a Network of its own"},
+		{"unmanaged", map[string]string{"30-lan0": `{"match": {"name": "lan0"}, "network": {"address": ["192.0.2.2/24"]}, "link": {"unmanaged": "yes"}}`}, map[string]string{"lan": vrrpSpec("lan0", 1, 100, true, `"192.0.2.1/24"`)},
+			"Network 30-lan0 leaves lan0, the link of VRRP lan, unmanaged, so networkd creates none of the virtual router's devices"},
+		{"no IPv4 address", map[string]string{"30-lan0": `{"match": {"name": "lan0"}, "network": {"address": ["2001:db8:1::2/64"], "dhcp": "ipv6"}}`}, map[string]string{"lan": vrrpSpec("lan0", 1, 100, true, `"192.0.2.1/24"`)},
+			"Network 30-lan0 gives lan0, the link of VRRP lan, no IPv4 address, which vrrpd sends the virtual router's IPv4 advertisements from"},
 		{"sorts before", map[string]string{"00-all": `{"match": {"name": "vrrp*"}}`}, map[string]string{"lan": vrrpSpec("lan0", 1, 100, true, `"192.0.2.1/24"`)},
 			"Network 00-all matches the device vrrp4-1 of a virtual router before 00-vrrp4-1; rename it to sort after 00-vrrp4-1"},
 	} {
@@ -170,6 +175,34 @@ func TestVRRPRefusals(t *testing.T) {
 			}
 			if _, err := withVRRPUnits(d, byKind, byKind); err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("error %v, want %q", err, c.want)
+			}
+		})
+	}
+}
+
+// A Network that takes the link's IPv4 address by DHCP serves an IPv4 virtual router, and one
+// without an IPv4 address an IPv6 virtual router.
+func TestVRRPNetworkWithoutStaticIPv4(t *testing.T) {
+	for _, c := range []struct{ name, network, addresses string }{
+		{"dhcp", `{"match": {"name": "lan0"}, "network": {"dhcp": "ipv4"}}`, `"192.0.2.1/24"`},
+		{"dhcp yes", `{"match": {"name": "lan0"}, "network": {"dhcp": true}}`, `"192.0.2.1/24"`},
+		{"ipv6", `{"match": {"name": "lan0"}, "network": {"address": ["2001:db8:1::2/64"]}}`, `"2001:db8:1::1/64"`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			in := docs(t, map[string]map[string]string{
+				"Network": {"30-lan0": c.network},
+				"VRRP":    {"lan": vrrpSpec("lan0", 1, 100, true, c.addresses)},
+			})
+			d, err := derive.Build(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			byKind := map[string]any{}
+			for kind, l := range in.Documents {
+				byKind[kind] = l
+			}
+			if _, err := withVRRPUnits(d, byKind, byKind); err != nil {
+				t.Error(err)
 			}
 		})
 	}
