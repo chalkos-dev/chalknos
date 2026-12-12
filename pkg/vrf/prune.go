@@ -68,8 +68,9 @@ func readNetdev(data []byte) (netdev, bool) {
 // went, with its keys and peers, which would keep the tunnel up, and a virtual router's device,
 // with its addresses. networkd takes a unit of a name from the first of netdevDirs that holds one;
 // an empty unit or a link to /dev/null masks those of the later ones. links lists the kernel's
-// devices, and run runs ip.
-func Prune(ctx context.Context, run tool.Runner, links func() ([]kernel.Link, error), netdevDirs []string, stderr io.Writer) error {
+// devices, and run runs ip. unredirect removes the redirects to a Shaper's IFB device before it
+// goes, as a redirect to a deleted device drops every packet; one that fails keeps the device.
+func Prune(ctx context.Context, run tool.Runner, links func() ([]kernel.Link, error), unredirect func(device string) error, netdevDirs []string, stderr io.Writer) error {
 	vrfs, others, seen := map[string]string{}, map[string]bool{}, map[string]bool{}
 	for _, dir := range netdevDirs {
 		files, _ := filepath.Glob(filepath.Join(dir, "*.netdev"))
@@ -120,6 +121,13 @@ func Prune(ctx context.Context, run tool.Runner, links func() ([]kernel.Link, er
 	for _, l := range devices {
 		if l.Kind == "vrf" || !pruned(l.Kind, l.Name) || others[l.Kind+" "+l.Name] {
 			continue
+		}
+		if l.Kind == "ifb" {
+			if err := unredirect(l.Name); err != nil {
+				fmt.Fprintf(stderr, "chalkos-router vrf prune: %v\n", err)
+				failed = append(failed, l.Name)
+				continue
+			}
 		}
 		if _, err := tool.Run(ctx, run, "ip", "link", "delete", l.Name); err != nil {
 			failed = append(failed, l.Name)

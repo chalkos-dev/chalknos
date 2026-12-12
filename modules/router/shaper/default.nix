@@ -36,19 +36,23 @@ in
       ];
       render = "${lib.getExe chalkos-router} render router-shaper";
     };
-    # The redirects follow the links once networkd created the devices. A node without a Shaper
-    # ends router-shaper at once, so a delivery that brings one starts it.
+    # router-shaper restarts before router-vrf removes a device no unit declares, as a redirect to a
+    # deleted device drops every packet that arrives; it redirects to a new device once networkd
+    # created it. A node without a Shaper ends router-shaper at once, so a delivery that brings one
+    # starts it.
     chalkos.effects.router-shaper = {
       outputs = [ "router-shaper" ];
       restart = [ "router-shaper.service" ];
       start = true;
-      after = [ "networkd" ];
     };
+    chalkos.effects.vrf.after = [ "router-shaper" ];
     systemd.services.router-shaper = {
       description = "Redirect what arrives on the shaped links to their IFB devices";
       after = [ "systemd-networkd.service" ];
       wantedBy = [ "multi-user.target" ];
       serviceConfig = chalkosLib.sandbox.hardened // {
+        # Started once the first pass removed the redirects of links no longer shaped.
+        Type = "notify";
         ExecStart = "${lib.getExe chalkos-router} shaper watch ${file}";
         CapabilityBoundingSet = [ "CAP_NET_ADMIN" ];
         RestrictAddressFamilies = [

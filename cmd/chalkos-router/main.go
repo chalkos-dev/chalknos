@@ -69,6 +69,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -276,7 +277,7 @@ func run(args []string) error {
 	case len(args) == 4 && args[0] == "firewall" && args[1] == "load":
 		return firewall.Load(context.Background(), tool.ExecRunner{}, args[2], args[3], os.Stderr)
 	case len(args) >= 3 && args[0] == "vrf" && args[1] == "prune":
-		return vrf.Prune(context.Background(), tool.ExecRunner{}, kernel.Links, args[2:], os.Stderr)
+		return vrf.Prune(context.Background(), tool.ExecRunner{}, kernel.Links, kernel.Shaper{}.UnredirectTo, args[2:], os.Stderr)
 	case len(args) == 4 && args[0] == "vrf" && args[1] == "record-device":
 		return services.RecordDevice(netDir, args[2], args[3], os.Getenv("RUNTIME_DIRECTORY"))
 	case len(args) == 4 && args[0] == "resolver" && args[1] == "vrfs-ready":
@@ -358,8 +359,57 @@ func leases(args []string) error {
 	return dhcp.Leases("/run/kea", *subnet, *mac, dhcp.AskTimeout, time.Now().Add(dhcp.Budget), os.Stdout, os.Stderr)
 }
 
-// trackRetry is how long vrrp track waits before it tries a failed reload of FRR again.
-const trackRetry = 5 * time.Second
+// passRetry is how long vrrp track and shaper watch wait before they try a failed pass again.
+const passRetry = 5 * time.Second
+
+// retryAnnouncement is what retrying announces to have a pass tried again.
+const retryAnnouncement = "retry"
+
+// retrying is pass, which after a failure has the returned announcements, those of links and of
+// routes merged, announce retryAnnouncement once passRetry went by, so that Watch tries again without
+// another announcement of the kernel; a pass that succeeds cancels the retry. routes may be nil.
+// The announcements end with those of links or routes.
+func retrying(ctx context.Context, pass func(context.Context) error, links, routes <-chan string) (func(context.Context) error, <-chan string) {
+	retries := make(chan string)
+	retry := time.AfterFunc(passRetry, func() {
+		select {
+		case retries <- retryAnnouncement:
+		case <-ctx.Done():
+		}
+	})
+	retry.Stop()
+	retried := func(ctx context.Context) error {
+		err := pass(ctx)
+		if err != nil {
+			retry.Reset(passRetry)
+		} else {
+			retry.Stop()
+		}
+		return err
+	}
+	changes := make(chan string)
+	go func() {
+		defer close(changes)
+		for {
+			var name string
+			var ok bool
+			select {
+			case name, ok = <-links:
+			case name, ok = <-routes:
+			case name, ok = <-retries:
+			}
+			if !ok {
+				return
+			}
+			select {
+			case changes <- name:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return retried, changes
+}
 
 // trackVRRP reloads frr.service, whose fill asks the kernel which virtual routers of the file config
 // have a tracked link or route down and lowers their priorities: at start, once the kernel
@@ -398,44 +448,7 @@ func trackVRRP(ctx context.Context, config string) error {
 		return err
 	}
 	// A failed reload of FRR leaves vrrpd at the priority it had, so the tracker tries again on its own.
-	retries := make(chan string)
-	retry := time.AfterFunc(trackRetry, func() {
-		select {
-		case retries <- "retry":
-		case <-ctx.Done():
-		}
-	})
-	retry.Stop()
-	retried := func(ctx context.Context) error {
-		err := reload(ctx)
-		if err != nil {
-			retry.Reset(trackRetry)
-		} else {
-			retry.Stop()
-		}
-		return err
-	}
-	changes := make(chan string)
-	go func() {
-		defer close(changes)
-		for {
-			var name string
-			var ok bool
-			select {
-			case name, ok = <-links:
-			case name, ok = <-routes:
-			case name, ok = <-retries:
-			}
-			if !ok {
-				return
-			}
-			select {
-			case changes <- name:
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
+	retried, changes := retrying(ctx, reload, links, routes)
 	// Any link's carrier may decide a tracked route, whose next hop the kernel marks linkdown without
 	// announcing the route; the virtual routers' own devices, which vrrpd holds down and lets up on
 	// each transition, decide none, but a tracked link may take a name of theirs.
@@ -446,8 +459,10 @@ func trackVRRP(ctx context.Context, config string) error {
 }
 
 // watchShaper keeps the redirects of the links of the file, the output router-shaper's, to their
-// IFB devices: at start, and whenever the kernel announces one of the links or devices. Without
-// a shaped link it removes the redirects left and ends.
+// IFB devices: at start, and whenever the kernel announces one of the links or devices. It tells
+// systemd it started once the first pass removed the redirects of links no longer shaped, so
+// router-vrf, which removes their devices after it, never leaves a redirect to a deleted one.
+// Without a shaped link it ends after that pass.
 func watchShaper(ctx context.Context, file string) error {
 	links, err := shaper.Read(file)
 	if err != nil {
@@ -455,16 +470,45 @@ func watchShaper(ctx context.Context, file string) error {
 	}
 	keep := func(context.Context) error { return shaper.Keep(kernel.Shaper{}, links) }
 	if len(links) == 0 {
-		return keep(ctx)
+		err := keep(ctx)
+		return errors.Join(err, ready())
 	}
+	// The announcements start before the first pass, which misses none of a device created meanwhile.
 	changes, err := kernel.LinkChanges(ctx, func(err error) {
 		fmt.Fprintf(os.Stderr, "chalkos-router: the kernel's announcements of network devices: %v\n", err)
 	})
 	if err != nil {
 		return err
 	}
-	shaped := func(name string) bool {
-		return slices.ContainsFunc(links, func(l shaper.Link) bool { return l.Interface == name || l.Device == name })
+	if err := keep(ctx); err != nil {
+		fmt.Fprintf(os.Stderr, "chalkos-router: %v\n", err)
 	}
-	return vrrp.Watch(ctx, changes, shaped, vrrpSettle, keep)
+	if err := ready(); err != nil {
+		return err
+	}
+	// A pass that fails, as on an error of netlink, tries again on its own.
+	retried, changes := retrying(ctx, keep, changes, nil)
+	shaped := func(name string) bool {
+		return name == retryAnnouncement || slices.ContainsFunc(links, func(l shaper.Link) bool { return l.Interface == name || l.Device == name })
+	}
+	return vrrp.Watch(ctx, changes, shaped, vrrpSettle, retried)
+}
+
+// ready tells systemd that the unit started, which a unit of Type=notify waits for, and does
+// nothing outside such a unit.
+func ready() error {
+	addr := os.Getenv("NOTIFY_SOCKET")
+	if addr == "" {
+		return nil
+	}
+	if addr[0] == '@' {
+		addr = "\x00" + addr[1:]
+	}
+	conn, err := net.Dial("unixgram", addr)
+	if err != nil {
+		return fmt.Errorf("tell systemd the unit started: %w", err)
+	}
+	defer conn.Close()
+	_, err = conn.Write([]byte("READY=1"))
+	return err
 }

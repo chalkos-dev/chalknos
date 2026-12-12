@@ -84,11 +84,20 @@ func TestPruneDevices(t *testing.T) {
 			{Name: "ifb-wan", Kind: "ifb"},
 			{Name: "ifb-old", Kind: "ifb"},
 			{Name: "ifb0", Kind: "ifb"},
+			{Name: "ifb-stuck", Kind: "ifb"},
 		}, nil
 	}
 	r.Rules = append(r.Rules, tooltest.Rule{Prefix: "ip -6 route flush table 400 ", Err: errors.New("exit status 2")})
 	var stderr bytes.Buffer
-	if err := Prune(context.Background(), r, links, dirs, &stderr); !errors.Is(err, ErrPrune) {
+	var unredirected []string
+	unredirect := func(device string) error {
+		unredirected = append(unredirected, device)
+		if device == "ifb-stuck" {
+			return errors.New("remove the redirect of wan1 to ifb-stuck: device busy")
+		}
+		return nil
+	}
+	if err := Prune(context.Background(), r, links, unredirect, dirs, &stderr); !errors.Is(err, ErrPrune) {
 		t.Errorf("error %v", err)
 	}
 	want := []string{
@@ -108,7 +117,10 @@ func TestPruneDevices(t *testing.T) {
 	if !slices.Equal(r.Calls, want) {
 		t.Errorf("calls = %q, want %q", r.Calls, want)
 	}
-	if got := stderr.String(); got != "chalkos-router vrf prune: failed to remove the device gone\n" {
-		t.Errorf("said %q", got)
+	if !slices.Equal(unredirected, []string{"ifb-old", "ifb-stuck"}) {
+		t.Errorf("unredirected %q", unredirected)
+	}
+	if got, want := stderr.String(), "chalkos-router vrf prune: remove the redirect of wan1 to ifb-stuck: device busy\nchalkos-router vrf prune: failed to remove the device gone\nchalkos-router vrf prune: failed to remove the device ifb-stuck\n"; got != want {
+		t.Errorf("said %q, want %q", got, want)
 	}
 }

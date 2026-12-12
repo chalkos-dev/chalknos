@@ -36,3 +36,26 @@ func TestShapedLinks(t *testing.T) {
 		t.Errorf("error %v, want %q", err, want)
 	}
 }
+
+// A Shaper's link whose Network leaves it unmanaged, and a device that takes a VRF's or a
+// WireGuard's name, are refused.
+func TestShapedLinksRefusals(t *testing.T) {
+	shaper := routerDoc(t, "Shaper", "wan", `{"interface": "wan0", "upload": "40M", "download": "250M", "diffserv": "diffserv3"}`)
+	for want, docs := range map[string]map[string][]any{
+		"Network 20-wan0 leaves wan0, the link of Shaper wan, unmanaged, so networkd sets none of its CAKE": {
+			"Network": {doc(t, "Network", "20-wan0", `{"match": {"name": "wan0"}, "link": {"unmanaged": "yes"}}`)},
+		},
+		"the Shaper's device ifb-wan takes the name of a VRF or WireGuard ifb-wan": {
+			"VRF": {routerDoc(t, "VRF", "ifb-wan", `{"table": 100, "interfaces": []}`)},
+		},
+	} {
+		docs["Shaper"] = []any{shaper}
+		m, err := Build(inputOf(docs))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.ShapedLinks(); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error %v, want %q", err, want)
+		}
+	}
+}

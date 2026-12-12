@@ -335,8 +335,23 @@ pkgs.testers.runNixOSTest {
         assert lldp, out
         assert lldp[0]["table"]["rows"][0][:3] == ["lldp1", "machine", "lldp0"], out
 
+    # A delivery without the Shaper takes ifb-wan out of networkd's units: router-vrf removes the
+    # redirect to it, and then the device, before router-shaper may run again.
+    with subtest("router-vrf removes the redirects to a Shaper's device before the device"):
+        machine.succeed(
+            "systemctl stop router-shaper",
+            "mkdir -p /run/netdev-kept && cp ${outputs}/networkd/*.netdev /run/netdev-kept/ && rm /run/netdev-kept/00-ifb-wan.netdev",
+            "${chalkos-router} vrf prune /run/netdev-kept",
+        )
+        machine.fail("tc filter show dev wan0 ingress | grep -q mirred")
+        machine.fail("ip link show dev ifb-wan")
+
     # Without a Shaper, router-shaper removes the redirect it left on wan0.
     with subtest("router-shaper removes the redirect of a link no longer shaped"):
+        machine.succeed("networkctl reload")
+        machine.wait_until_succeeds("ip link show dev ifb-wan up")
+        machine.succeed("systemctl start router-shaper")
+        machine.wait_until_succeeds("tc filter show dev wan0 ingress | grep -q mirred", timeout=30)
         machine.succeed("rm ${shaperDir}/shaper.json", "systemctl restart router-shaper")
         machine.wait_until_fails("tc filter show dev wan0 ingress | grep -q mirred", timeout=30)
   '';

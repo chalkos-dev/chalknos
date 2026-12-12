@@ -9,9 +9,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"strings"
-
-	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 )
 
 // File is the file of the output router-shaper: the shaped links and their IFB devices.
@@ -44,14 +41,16 @@ type Kernel interface {
 	// Redirect gives the link an ingress queueing discipline and a filter on it that redirects
 	// every packet to the device, and does nothing while the link or the device is missing.
 	Redirect(link, device string) error
-	// Redirects are the links' redirects of every packet to another device, by link.
+	// Redirects are the links' redirects that the keeper owns, by link, with the device each
+	// redirects to, empty for one that is gone.
 	Redirects() (map[string]string, error)
-	// Unredirect removes the link's redirect to the device.
-	Unredirect(link, device string) error
+	// Unredirect removes the link's owned redirect.
+	Unredirect(link string) error
 }
 
-// Keep sets each link's redirect to its device, and removes every other redirect to a Shaper's
-// device. A link or device that is missing is left for a later call.
+// Keep sets each link's redirect to its device, and removes its owned redirects of every other
+// link, also those to a device that is gone. A link or device that is missing is left for a later
+// call.
 func Keep(k Kernel, links []Link) error {
 	var errs []error
 	wanted := map[string]string{}
@@ -65,10 +64,10 @@ func Keep(k Kernel, links []Link) error {
 	if err != nil {
 		return errors.Join(append(errs, err)...)
 	}
-	for link, device := range redirects {
-		if strings.HasPrefix(device, derive.ShaperDevicePrefix) && wanted[link] != device {
-			if err := k.Unredirect(link, device); err != nil {
-				errs = append(errs, fmt.Errorf("remove the redirect of %s to %s: %w", link, device, err))
+	for link := range redirects {
+		if _, ok := wanted[link]; !ok {
+			if err := k.Unredirect(link); err != nil {
+				errs = append(errs, fmt.Errorf("remove the redirect of %s: %w", link, err))
 			}
 		}
 	}

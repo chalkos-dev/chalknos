@@ -53,6 +53,10 @@ redirects what arrives on the uplink to the device, whose CAKE sends it on into 
 keeps the redirect when the link comes back or networkd creates the device again. Both CAKEs tell
 the LAN's hosts apart by their addresses before NAT, so each host gets its share of the line.
 
+The devices' names, `ifb-<name>`, are the router's: `router-vrf` removes one that no unit declares,
+once it removed the redirects to it, as a redirect to a deleted device drops every packet that
+arrives.
+
 ## Deliver and check
 
 ```sh
@@ -77,6 +81,8 @@ ifb-wan  cake   root    91827364  70211    41     0           0
 | `Shaper/wan: spec.interface: no Network matches wan0, whose Network takes the upload's CAKE; give the link a Network` | Give the uplink a `Network` that names it. |
 | `Network/20-wan: spec.match: Network 20-wan may match other links than wan0, the link of Shaper wan, and networkd would shape each; give wan0 a Network of its own` | Give the uplink a `Network` of its own. |
 | `Network/20-wan0: spec.cake: Network 20-wan0 sets a cake of wan0, whose queueing disciplines Shaper wan sets; drop it from the Network` | Drop `cake` or `qDisc` from the `Network`. |
+| `Network/20-wan0: spec.link.unmanaged: Network 20-wan0 leaves wan0, the link of Shaper wan, unmanaged, so networkd sets none of its CAKE; give the link a Network that networkd manages` | Let networkd manage the uplink. |
+| `Shaper/wan: metadata.name: the Shaper's device ifb-wan takes the name of a VRF or WireGuard ifb-wan; give the Shaper another name or the other device another` | Rename the `Shaper` or the other device. |
 | `Shaper/wan, Shaper/wan2: spec.interface "wan0" is not unique; give each link one Shaper` | Shape each link once. |
 
 ## What the Shaper does not do here

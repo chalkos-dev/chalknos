@@ -4,7 +4,7 @@ table inet router
 delete table inet router
 table inet router {
 	chain policy-lan-wan {
-		drop
+		accept
 	}
 	chain prerouting {
 		type filter hook prerouting priority mangle + 10; policy drop;

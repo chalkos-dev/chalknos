@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -15,19 +16,20 @@ import (
 // their parent.
 var ingress = netlink.MakeHandle(0xffff, 0)
 
-// redirectPriority and redirectHandle name the filter of a shaped link's ingress, so a
-// replacement finds it.
+// redirectPriority and redirectHandle mark the filter on a link's ingress that router-shaper owns:
+// it finds, replaces and removes that filter alone, whatever its target, and leaves others'.
 const (
-	redirectPriority = 1
+	redirectPriority = 0xcafe
 	redirectHandle   = 1
 )
 
 // Shaper sets and reads the redirects of shaped links to their IFB devices.
 type Shaper struct{}
 
-// Redirect gives the link an ingress queueing discipline and a matchall filter on it whose mirred
-// action redirects every packet to the device's egress, and does nothing while the link or the
-// device is missing.
+// Redirect gives the link an ingress queueing discipline and its owned matchall filter, whose
+// mirred action redirects every packet to the device's egress, and does nothing while the link or
+// the device is missing. A filter of another target, as of a device created again, is replaced:
+// matchall takes no change of a filter in place.
 func (Shaper) Redirect(link, device string) error {
 	l, err := byName(link)
 	if l == nil || err != nil {
@@ -38,17 +40,36 @@ func (Shaper) Redirect(link, device string) error {
 		return err
 	}
 	index := l.Attrs().Index
-	if err := netlink.QdiscReplace(&netlink.Ingress{QdiscAttrs: netlink.QdiscAttrs{LinkIndex: index, Handle: ingress, Parent: netlink.HANDLE_INGRESS}}); err != nil {
-		return fmt.Errorf("add the ingress queueing discipline: %w", err)
+	// The ingress queueing discipline takes no change, so one that exists stays as it is.
+	qdiscs, err := netlink.QdiscList(l)
+	if err != nil {
+		return fmt.Errorf("list the queueing disciplines: %w", err)
 	}
-	return netlink.FilterReplace(&netlink.MatchAll{
+	if !slices.ContainsFunc(qdiscs, func(q netlink.Qdisc) bool { return q.Type() == "ingress" }) {
+		if err := netlink.QdiscAdd(&netlink.Ingress{QdiscAttrs: netlink.QdiscAttrs{LinkIndex: index, Handle: ingress, Parent: netlink.HANDLE_INGRESS}}); err != nil {
+			return fmt.Errorf("add the ingress queueing discipline: %w", err)
+		}
+	}
+	owned, target, err := ownedRedirect(l)
+	if err != nil {
+		return err
+	}
+	if owned != nil {
+		if target == d.Attrs().Index {
+			return nil
+		}
+		if err := netlink.FilterDel(owned); err != nil {
+			return fmt.Errorf("remove the redirect to the device it had: %w", err)
+		}
+	}
+	return netlink.FilterAdd(&netlink.MatchAll{
 		FilterAttrs: netlink.FilterAttrs{LinkIndex: index, Parent: ingress, Priority: redirectPriority, Handle: redirectHandle, Protocol: unix.ETH_P_ALL},
 		Actions:     []netlink.Action{netlink.NewMirredAction(d.Attrs().Index)},
 	})
 }
 
-// Redirects are the links' redirects of a matchall filter on their ingress to another device,
-// by link.
+// Redirects are the links' owned redirects, by link, with the name of the device each redirects
+// to, empty for one that is gone.
 func (Shaper) Redirects() (map[string]string, error) {
 	links, err := netlink.LinkList()
 	if err != nil {
@@ -60,32 +81,54 @@ func (Shaper) Redirects() (map[string]string, error) {
 	}
 	out := map[string]string{}
 	for _, l := range links {
-		filters, err := netlink.FilterList(l, ingress)
+		owned, target, err := ownedRedirect(l)
 		if err != nil {
-			// A link without an ingress queueing discipline has no filters there.
-			continue
+			return nil, err
 		}
-		for _, f := range filters {
-			if m, ok := f.(*netlink.MatchAll); ok {
-				for _, a := range m.Actions {
-					if r, ok := a.(*netlink.MirredAction); ok && r.MirredAction == netlink.TCA_EGRESS_REDIR {
-						out[l.Attrs().Name] = names[r.Ifindex]
-					}
-				}
-			}
+		if owned != nil {
+			out[l.Attrs().Name] = names[target]
 		}
 	}
 	return out, nil
 }
 
-// Unredirect removes the link's redirect, the filter Redirect sets, and leaves its ingress queueing
-// discipline, which networkd may have set too.
-func (Shaper) Unredirect(link, _ string) error {
+// Unredirect removes the link's owned redirect, and leaves its ingress queueing discipline, which
+// networkd may have set too.
+func (Shaper) Unredirect(link string) error {
 	l, err := byName(link)
 	if l == nil || err != nil {
 		return err
 	}
-	return netlink.FilterDel(&netlink.MatchAll{FilterAttrs: netlink.FilterAttrs{LinkIndex: l.Attrs().Index, Parent: ingress, Priority: redirectPriority, Handle: redirectHandle, Protocol: unix.ETH_P_ALL}})
+	owned, _, err := ownedRedirect(l)
+	if owned == nil || err != nil {
+		return err
+	}
+	return netlink.FilterDel(owned)
+}
+
+// ownedRedirect is the link's owned filter and the index of the device it redirects to; nil
+// without one, as without an ingress queueing discipline.
+func ownedRedirect(l netlink.Link) (*netlink.MatchAll, int, error) {
+	filters, err := netlink.FilterList(l, ingress)
+	if errors.Is(err, unix.EINVAL) || errors.Is(err, unix.ENOENT) {
+		return nil, 0, nil
+	}
+	if err != nil {
+		return nil, 0, fmt.Errorf("list the filters of %s: %w", l.Attrs().Name, err)
+	}
+	for _, f := range filters {
+		m, ok := f.(*netlink.MatchAll)
+		if !ok || m.Priority != redirectPriority || m.Handle != redirectHandle {
+			continue
+		}
+		for _, a := range m.Actions {
+			if r, ok := a.(*netlink.MirredAction); ok && r.MirredAction == netlink.TCA_EGRESS_REDIR {
+				return m, r.Ifindex, nil
+			}
+		}
+		return m, 0, nil
+	}
+	return nil, 0, nil
 }
 
 // byName is the link of the name, nil while it is missing.
@@ -134,4 +177,30 @@ func WriteQdiscs(w io.Writer, names []string) error {
 		}
 	}
 	return tw.Flush()
+}
+
+// UnredirectTo removes the owned redirects of every link to the device, as before the device is
+// deleted: a redirect to a deleted device drops every packet that arrives. A device that is
+// missing has none.
+func (Shaper) UnredirectTo(device string) error {
+	d, err := byName(device)
+	if d == nil || err != nil {
+		return err
+	}
+	links, err := netlink.LinkList()
+	if err != nil {
+		return fmt.Errorf("list the node's links: %w", err)
+	}
+	for _, l := range links {
+		owned, target, err := ownedRedirect(l)
+		if err != nil {
+			return err
+		}
+		if owned != nil && target == d.Attrs().Index {
+			if err := netlink.FilterDel(owned); err != nil {
+				return fmt.Errorf("remove the redirect of %s to %s: %w", l.Attrs().Name, device, err)
+			}
+		}
+	}
+	return nil
 }

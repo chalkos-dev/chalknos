@@ -35,7 +35,7 @@ spec: {interfaces: [lan0]}
 apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: lan-wan}
-spec: {from: lan, to: wan}
+spec: {from: lan, to: wan, default: accept}
 ---
 apiVersion: router.chalkos.dev/v1alpha1
 kind: NATRule

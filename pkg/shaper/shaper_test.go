@@ -1,7 +1,6 @@
 package shaper
 
 import (
-	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -9,7 +8,7 @@ import (
 	"testing"
 )
 
-// fakeKernel holds the redirects by link, and the links and devices that exist.
+// fakeKernel holds the owned redirects by link, and the links and devices that exist.
 type fakeKernel struct {
 	exists    map[string]bool
 	redirects map[string]string
@@ -24,33 +23,31 @@ func (k *fakeKernel) Redirect(link, device string) error {
 
 func (k *fakeKernel) Redirects() (map[string]string, error) { return maps.Clone(k.redirects), nil }
 
-func (k *fakeKernel) Unredirect(link, device string) error {
-	if k.redirects[link] != device {
-		return errors.New("no such redirect")
-	}
+func (k *fakeKernel) Unredirect(link string) error {
 	delete(k.redirects, link)
 	return nil
 }
 
-// Keep redirects each link to its device once both exist, removes the redirects to a Shaper's
-// device of links no longer shaped, and leaves other redirects alone.
+// Keep redirects each link to its device once both exist, also in place of a redirect to a
+// device that is gone, and removes the owned redirects of links no longer shaped, also those to a
+// device that is gone.
 func TestKeep(t *testing.T) {
 	k := &fakeKernel{
 		exists:    map[string]bool{"wan0": true, "ifb-wan": true, "lte0": true},
-		redirects: map[string]string{"old0": "ifb-old", "mirror0": "span0", "wan0": "ifb-stale"},
+		redirects: map[string]string{"old0": "ifb-old", "gone0": "", "wan0": ""},
 	}
 	links := []Link{{Interface: "wan0", Device: "ifb-wan"}, {Interface: "lte0", Device: "ifb-lte"}}
 	if err := Keep(k, links); err != nil {
 		t.Fatal(err)
 	}
-	if want := map[string]string{"wan0": "ifb-wan", "mirror0": "span0"}; !reflect.DeepEqual(k.redirects, want) {
+	if want := map[string]string{"wan0": "ifb-wan"}; !reflect.DeepEqual(k.redirects, want) {
 		t.Errorf("redirects = %v, want %v", k.redirects, want)
 	}
 	k.exists["ifb-lte"] = true
 	if err := Keep(k, links); err != nil || k.redirects["lte0"] != "ifb-lte" {
 		t.Errorf("redirects once ifb-lte exists = %v, %v", k.redirects, err)
 	}
-	if err := Keep(k, nil); err != nil || !reflect.DeepEqual(k.redirects, map[string]string{"mirror0": "span0"}) {
+	if err := Keep(k, nil); err != nil || len(k.redirects) != 0 {
 		t.Errorf("redirects without a Shaper = %v, %v", k.redirects, err)
 	}
 }
