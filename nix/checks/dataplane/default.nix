@@ -9,8 +9,9 @@
 #   - NAT64: an IPv6-only client reaches an IPv4 server at 64:ff9b::/96, masqueraded;
 #   - VRRP: a virtual router's address as a client's gateway, through the device of its virtual MAC
 #     address, in the default VRF and in a VRF, behind the strict reverse-path filter;
-#   - conntrackd: the rendered config synchronises a forwarded connection with a peer's conntrackd
-#     in a namespace, which writes it into the namespace's connection table;
+#   - conntrackd: the image's conntrackd.service on the rendered config synchronises a forwarded
+#     connection with a peer's conntrackd in a namespace, which writes it into the namespace's
+#     connection table, and writes the peer's connection into the router's;
 #   - WireGuard: networkd creates wg0 with its key from its credential, the firewall accepts the
 #     tunnel's port, and a site in a namespace, with a WireGuard link of its own, reaches the WAN
 #     through the tunnel;
@@ -34,6 +35,9 @@ let
     ];
   };
   outputs = "${tested.config.system.build.chalkosTestResults}/dataplane/outputs";
+  # The image's conntrackd.service, whose config the test copies into the output's directory.
+  conntrackd = tested.config.systemd.services.conntrackd;
+  conntrackdDir = tested.config.chalkos.outputs.conntrackd.dir;
   # The peer's conntrackd in the namespace peer, the other end of the router's sync0.
   peerConntrackd = pkgs.writeText "peer-conntrackd.conf" ''
     Sync {
@@ -127,6 +131,10 @@ pkgs.testers.runNixOSTest {
     { config, ... }:
     {
       virtualisation.memorySize = 512;
+      # The image's unit, with its sandbox and its readiness notification, which the test starts.
+      systemd.services.conntrackd = {
+        inherit (conntrackd) description unitConfig serviceConfig;
+      };
       boot.extraModulePackages = [ config.boot.kernelPackages.jool ];
       boot.kernelModules = [
         "jool"
@@ -267,19 +275,23 @@ pkgs.testers.runNixOSTest {
         assert "AOqWqVnIeuvEUWmQjwDYLah+JFbfPm6eFtQIoPJgp34=" in shown and "latest handshake" in shown, shown
         assert "kEzHb6sA8uRnl7Ilq3kqYD" not in shown, shown
 
-    # conntrackd runs the rendered config, and the peer's conntrackd, in a namespace of its own
-    # with a connection table of its own, which nftables' conntrack hook enables there, writes the
-    # router's forwarded connections into it.
+    # The image's conntrackd.service runs the rendered config, and the peer's conntrackd, in a
+    # namespace of its own with a connection table of its own, which nftables' conntrack hook
+    # enables there, writes the router's forwarded connections into it. A connection the peer's
+    # table gains reaches the router's.
     with subtest("conntrackd synchronises the forwarded connections with the peer"):
         machine.wait_until_succeeds("ip -br addr show sync0 | grep -q 100.65.0.1")
         machine.succeed(
             "ip netns exec peer nft 'add table inet t; add chain inet t c { type filter hook prerouting priority 0; }; add rule inet t c ct state new accept'",
-            "systemd-run --unit conntrackd -p RuntimeDirectory=conntrackd ${pkgs.conntrack-tools}/bin/conntrackd -C ${outputs}/conntrackd/conntrackd.conf",
+            "mkdir -p ${conntrackdDir} && cp ${outputs}/conntrackd/conntrackd.conf ${conntrackdDir}/",
+            "systemctl start conntrackd.service",
             "systemd-run --unit peer-conntrackd -p RuntimeDirectory=peer-conntrackd ip netns exec peer ${pkgs.conntrack-tools}/bin/conntrackd -C ${peerConntrackd}",
         )
         machine.wait_until_succeeds("test -S /run/conntrackd/ctl && test -S /run/peer-conntrackd/ctl", timeout=30)
         assert connects("lan", "203.0.113.2:8080"), "the LAN does not reach the WAN"
         machine.wait_until_succeeds("ip netns exec peer ${pkgs.conntrack-tools}/bin/conntrack -L -p tcp --orig-dst 203.0.113.2 --dport 8080 2>/dev/null | grep -q 'src=192.0.2.2'", timeout=30)
+        machine.succeed("ip netns exec peer ${pkgs.conntrack-tools}/bin/conntrack -I -p tcp -s 198.18.0.1 -d 198.18.0.2 --sport 40000 --dport 443 --state ESTABLISHED -u ASSURED -t 600")
+        machine.wait_until_succeeds("${pkgs.conntrack-tools}/bin/conntrack -L -p tcp --orig-src 198.18.0.1 --dport 443 2>/dev/null | grep -q 'dst=198.18.0.2'", timeout=30)
 
     with subtest("the status hook's NAT64 block"):
         # FRR runs on no VM here: the BGP block is unknown, the NAT64 block holds the session above.
