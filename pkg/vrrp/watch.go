@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
+	"maps"
 	"path/filepath"
 	"time"
 
@@ -101,28 +101,24 @@ func Reloader(run tool.Runner, dir string, units []string) func(context.Context)
 	}
 }
 
-// Tracker is Watch's reload of chalkos-router vrrp track: it writes the lowered priorities of the
-// routers one of whose links or routes is down to the file state, and reloads frr.service, whose
-// fill writes them into FRR's config, on its first call and whenever they changed since.
-func Tracker(run tool.Runner, k track.Kernel, routers []track.Router, state string) func(context.Context) error {
-	applied, known := "", false
+// Tracker is Watch's reload of chalkos-router vrrp track: it reloads frr.service, whose fill asks
+// the kernel for the routers' links and routes itself, on its first call and whenever the
+// priorities of the routers one of whose links or routes is down changed since, and logs why.
+func Tracker(run tool.Runner, k track.Kernel, routers []track.Router) func(context.Context) error {
+	var applied map[int]int
 	return func(ctx context.Context) error {
 		lowered, why, err := track.Lowered(k, routers)
 		if err != nil {
 			return err
 		}
-		text := track.State(lowered)
-		if known && text == applied {
+		if applied != nil && maps.Equal(lowered, applied) {
 			return nil
 		}
-		known = false
-		if err := writeFile(state, text); err != nil {
-			return err
-		}
+		applied = nil
 		if _, err := tool.Run(ctx, run, "systemctl", "try-reload-or-restart", "frr.service"); err != nil {
 			return fmt.Errorf("reload frr.service: %w", err)
 		}
-		applied, known = text, true
+		applied = lowered
 		if len(why) == 0 {
 			why = []string{"every virtual router at its own priority"}
 		}
@@ -131,13 +127,4 @@ func Tracker(run tool.Runner, k track.Kernel, routers []track.Router, state stri
 		}
 		return nil
 	}
-}
-
-// writeFile replaces the file at path with text at once, as frr.service may read it meanwhile.
-func writeFile(path, text string) error {
-	tmp := path + ".new"
-	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
 }

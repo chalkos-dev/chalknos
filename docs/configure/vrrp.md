@@ -156,10 +156,11 @@ spec:
   later, as long as it has `preempt`, the default. The master keeps the addresses when both
   routers lost their uplinks.
 
-`router-vrrp-track.service` follows the links and routes and writes the lowered priorities to
-`/run/router-vrrp-track/state`, which frr.service writes into FRR's config on each reload, so a
-delivery keeps them. `chalkctl status` shows the priority vrrpd runs, and the unit's journal what is
-down.
+frr.service asks the kernel for the links and routes whenever it starts or reloads, and writes the
+lowered priorities into FRR's config: a delivery keeps them, and a router that boots with its uplink
+down starts at the lowered priority. `router-vrrp-track.service` follows the links and routes over
+netlink and reloads frr.service whenever a priority changes. `chalkctl status` shows the priority
+vrrpd runs, and the journals of both units what is down.
 
 ## Keep connections across a failover
 

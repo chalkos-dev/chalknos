@@ -3,6 +3,9 @@ package track
 import (
 	"maps"
 	"net/netip"
+	"os"
+	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -54,27 +57,6 @@ func TestLowered(t *testing.T) {
 	}
 }
 
-// The state file lists the lowered priorities by VRID, and reads back as written; a line that is
-// no VRID and priority is refused.
-func TestState(t *testing.T) {
-	lowered := map[int]int{12: 50, 3: 1}
-	text := State(lowered)
-	if text != "3 1\n12 50\n" {
-		t.Errorf("State = %q", text)
-	}
-	if got, err := ParseState(text); err != nil || !maps.Equal(got, lowered) {
-		t.Errorf("ParseState = %v, %v", got, err)
-	}
-	if got, err := ParseState(""); err != nil || len(got) != 0 {
-		t.Errorf("ParseState of nothing = %v, %v", got, err)
-	}
-	for _, bad := range []string{"1\n", "1 255\n", "0 50\n", "x 50\n"} {
-		if _, err := ParseState(bad); err == nil {
-			t.Errorf("ParseState(%q) took it", bad)
-		}
-	}
-}
-
 // Lowered names the first link or route that is down.
 func TestLoweredWhy(t *testing.T) {
 	routers := []Router{{VRID: 1, Table: 254, Links: []string{"wan0"}, Routes: []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")}, Priority: 50}}
@@ -85,5 +67,27 @@ func TestLoweredWhy(t *testing.T) {
 	_, why, _ = Lowered(fakeKernel{}, routers)
 	if want := "virtual router 1 at priority 50: link wan0 is down"; len(why) != 1 || why[0] != want {
 		t.Errorf("Lowered = %q, want %q", why, want)
+	}
+}
+
+// Read reads the routers of the file, none without it, and refuses a file that is no list of them.
+func TestRead(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, File)
+	if got, err := Read(path); err != nil || got != nil {
+		t.Errorf("Read without the file = %v, %v", got, err)
+	}
+	if err := os.WriteFile(path, []byte(`[{"vrid": 1, "table": 254, "links": ["wan0"], "routes": ["0.0.0.0/0"], "priority": 50}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := []Router{{VRID: 1, Table: 254, Links: []string{"wan0"}, Routes: []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")}, Priority: 50}}
+	if got, err := Read(path); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Read = %+v, %v", got, err)
+	}
+	if err := os.WriteFile(path, []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Read(path); err == nil {
+		t.Error("Read took an object")
 	}
 }

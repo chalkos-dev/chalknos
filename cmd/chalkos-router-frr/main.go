@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/chalkos-dev/chalkos-router/pkg/frr"
+	"github.com/chalkos-dev/chalkos-router/pkg/kernel"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
 
@@ -28,9 +29,9 @@ fill writes /run/frr/frr.conf, readable by root alone, from RENDERED, or from FA
 RENDERED is missing, with each peer group's password placeholder @secret_<secret>.<key>@ filled
 in from the credential of that name in $CREDENTIALS_DIRECTORY; while the shutdown marker exists,
 each BGP instance announces a graceful shutdown, and while it or the VRRP hold exists, each
-virtual router is shut down; each virtual router the VRRP track file lists runs at its priority
-there. reload applies FILE to the running
-FRR through vtysh; -n prints the commands that would apply it and runs none.`
+virtual router is shut down; each virtual router of the VRRP track file, which the frr output
+renders, runs at its track priority while one of its links or routes is down. reload applies
+FILE to the running FRR through vtysh; -n prints the commands that would apply it and runs none.`
 
 func main() {
 	log.SetFlags(0)
@@ -56,12 +57,12 @@ func run(args []string, stdout io.Writer) error {
 		fs := flag.NewFlagSet("fill", flag.ContinueOnError)
 		marker := fs.String("shutdown-marker", "", "the file whose presence announces a graceful shutdown")
 		vrrpHold := fs.String("vrrp-hold", "", "the file whose presence keeps the virtual routers shut down")
-		vrrpTrack := fs.String("vrrp-track", "", "the file of the virtual routers' lowered priorities")
+		vrrpTrack := fs.String("vrrp-track", "", "the file of the virtual routers that track links and routes")
 		fs.SetOutput(io.Discard)
 		if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 2 {
 			return errUsage
 		}
-		return fill(fs.Arg(0), fs.Arg(1), filled, os.Getenv("CREDENTIALS_DIRECTORY"), *marker, *vrrpHold, *vrrpTrack)
+		return fill(fs.Arg(0), fs.Arg(1), filled, os.Getenv("CREDENTIALS_DIRECTORY"), *marker, *vrrpHold, *vrrpTrack, kernel.View{})
 	case "reload":
 		fs := flag.NewFlagSet("reload", flag.ContinueOnError)
 		vtysh := fs.String("vtysh", "vtysh", "the vtysh to run")

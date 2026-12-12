@@ -106,3 +106,12 @@ func RouteChanges(ctx context.Context, keep func(table uint32, dst netip.Prefix)
 	}()
 	return changes, nil
 }
+
+// View answers a VRRP tracker's questions from the kernel.
+type View struct{}
+
+// LinkUp is the package's LinkUp.
+func (View) LinkUp(name string) (bool, error) { return LinkUp(name) }
+
+// HasRoute is the package's HasRoute.
+func (View) HasRoute(table uint32, p netip.Prefix) (bool, error) { return HasRoute(table, p) }

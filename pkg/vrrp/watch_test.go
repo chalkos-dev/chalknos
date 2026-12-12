@@ -119,28 +119,23 @@ func (k downKernel) LinkUp(string) (bool, error) { return !*k.down, nil }
 
 func (k downKernel) HasRoute(uint32, netip.Prefix) (bool, error) { return !*k.down, nil }
 
-// The tracker writes the lowered priorities and reloads frr.service on its first call, again only
-// once they changed, and again after a failed reload.
+// The tracker reloads frr.service on its first call, again only once the lowered priorities
+// changed, and again after a failed reload.
 func TestTracker(t *testing.T) {
-	state := filepath.Join(t.TempDir(), "vrrp-track")
 	down := false
 	r := &tooltest.Runner{}
-	reload := Tracker(r, downKernel{&down}, []track.Router{{VRID: 1, Links: []string{"wan0"}, Priority: 50}}, state)
-	read := func() string {
-		data, _ := os.ReadFile(state)
-		return string(data)
-	}
+	reload := Tracker(r, downKernel{&down}, []track.Router{{VRID: 1, Links: []string{"wan0"}, Priority: 50}})
 	const frr = "systemctl try-reload-or-restart frr.service"
-	if err := reload(context.Background()); err != nil || read() != "" || !slices.Equal(r.Calls, []string{frr}) {
-		t.Fatalf("first call: %v, state %q, calls %q", err, read(), r.Calls)
+	if err := reload(context.Background()); err != nil || !slices.Equal(r.Calls, []string{frr}) {
+		t.Fatalf("first call: %v, calls %q", err, r.Calls)
 	}
 	if err := reload(context.Background()); err != nil || len(r.Calls) != 1 {
 		t.Fatalf("unchanged: %v, calls %q", err, r.Calls)
 	}
 	down = true
 	r.Rules = []tooltest.Rule{{Prefix: frr, Err: errors.New("exit status 1")}}
-	if err := reload(context.Background()); err == nil || read() != "1 50\n" || len(r.Calls) != 2 {
-		t.Fatalf("failed reload: %v, state %q, calls %q", err, read(), r.Calls)
+	if err := reload(context.Background()); err == nil || len(r.Calls) != 2 {
+		t.Fatalf("failed reload: %v, calls %q", err, r.Calls)
 	}
 	r.Rules = nil
 	if err := reload(context.Background()); err != nil || len(r.Calls) != 3 {

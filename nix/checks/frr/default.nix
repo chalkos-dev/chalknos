@@ -323,7 +323,7 @@ pkgs.testers.runNixOSTest {
           vrrp = true;
           shutdownMarker = "/run/frr-test/shutdown";
           vrrpHold = "/run/frr-test/vrrp-hold";
-          vrrpTrack = "/run/frr-test/vrrp-track";
+          vrrpTrack = "/run/frr-test/vrrp-track.json";
           fallback = goldens.router-none;
         };
         environment.systemPackages = [ pkgs.jq ];
@@ -426,18 +426,27 @@ pkgs.testers.runNixOSTest {
         machine.succeed("rm /run/frr-test/shutdown && systemctl reload frr")
         machine.fail("vtysh -c 'show running-config' | grep -q 'vrrp 1 shutdown'")
         machine.wait_until_succeeds(f"test \"$({states})\" = 'Master Master'", timeout=30)
-        # The tracker's state lowers a virtual router's priority, which vrrpd advertises at once, in
-        # place of the rendered one or of vrrpd's default, and its removal restores them.
+        # The fill lowers the priority of a virtual router of the track file while the kernel has a
+        # link it tracks down, or a table without a route it tracks, in place of the rendered one or
+        # of vrrpd's default; vrrpd advertises it at once, and a reload with the link up restores it.
         prio = "vtysh -c 'show vrrp json' | jq -r '.[] | select(.vrid == 1) | .v4.effectivePriority'"
-        machine.succeed("echo '1 50' >/run/frr-test/vrrp-track && systemctl reload frr")
-        machine.succeed("vtysh -c 'show running-config' | grep -qx ' vrrp 1 priority 50'")
-        machine.wait_until_succeeds(f"test \"$({prio})\" = 50", timeout=30)
-        machine.succeed("echo '2 20' >/run/frr-test/vrrp-track && systemctl reload frr")
+        machine.succeed("ip link add wan0 type dummy && ip link set wan0 up")
+        machine.succeed(
+            "echo '[{\"vrid\": 1, \"table\": 254, \"links\": [\"wan0\"], \"routes\": [], \"priority\": 50},"
+            " {\"vrid\": 2, \"table\": 254, \"links\": [], \"routes\": [\"203.0.113.0/24\"], \"priority\": 20}]'"
+            " >/run/frr-test/vrrp-track.json"
+        )
+        machine.succeed("systemctl reload frr")
         machine.succeed("vtysh -c 'show running-config' | grep -qx ' vrrp 1 priority 200'")
         machine.succeed("vtysh -c 'show running-config' | grep -qx ' vrrp 2 priority 20'")
-        machine.wait_until_succeeds(f"test \"$({prio})\" = 200", timeout=30)
-        machine.succeed("rm /run/frr-test/vrrp-track && systemctl reload frr")
+        machine.succeed("ip link set wan0 down && systemctl reload frr")
+        machine.succeed("vtysh -c 'show running-config' | grep -qx ' vrrp 1 priority 50'")
+        machine.wait_until_succeeds(f"test \"$({prio})\" = 50", timeout=30)
+        machine.succeed("ip link set wan0 up && ip route add 203.0.113.0/24 dev wan0 && systemctl reload frr")
+        machine.succeed("vtysh -c 'show running-config' | grep -qx ' vrrp 1 priority 200'")
         machine.fail("vtysh -c 'show running-config' | grep -q 'vrrp 2 priority'")
+        machine.wait_until_succeeds(f"test \"$({prio})\" = 200", timeout=30)
+        machine.succeed("rm /run/frr-test/vrrp-track.json && ip link delete wan0 && systemctl reload frr")
         # The VRRP hold, which outlives a reboot, shuts the virtual router down alone.
         machine.succeed("touch /run/frr-test/vrrp-hold && systemctl reload frr")
         machine.succeed("vtysh -c 'show running-config' | grep -qx ' vrrp 1 shutdown'")

@@ -40,23 +40,21 @@ in
         chalkos.outputs.router-nftables.inputs = lib.attrNames kinds;
         chalkos.outputs.router-sysctl.inputs = lib.attrNames kinds;
 
-        # router-vrrp-track writes the lowered priorities of the virtual routers whose tracked links
-        # or routes are down, which frr.service fills into FRR's config. It reads the virtual
-        # routers that track from the output frr when it starts, and restarts when the output
-        # changes.
-        chalkos.router.frr.vrrpTrack = "/run/router-vrrp-track/state";
-        # The tracker judges a route by its next hops' flags, which the kernel's dumps of zebra's
+        # frr.service's fill lowers the priority of each virtual router of the output frr's
+        # vrrp-track.json one of whose tracked links or routes is down, and router-vrrp-track
+        # reloads frr.service whenever that changes. It reads the file when it starts, and restarts
+        # when the output changes.
+        chalkos.router.frr.vrrpTrack = "${config.chalkos.outputs.frr.dir}/vrrp-track.json";
+        # The fill judges a route by its next hops' flags, which the kernel's dumps of zebra's
         # routes of nexthop objects carry only in this mode, the kernel's default.
         boot.kernel.sysctl."net.ipv4.nexthop_compat_mode" = 1;
         systemd.services.router-vrrp-track = {
-          description = "Lower the priority of the virtual routers whose tracked links or routes are down";
+          description = "Reload FRR whenever a virtual router's tracked link or route goes down or up";
           after = [ "frr.service" ];
           wantedBy = [ "multi-user.target" ];
           path = [ config.systemd.package ];
           serviceConfig = chalkosLib.sandbox.hardened // {
-            ExecStart = "${lib.getExe chalkos-router} vrrp track ${config.chalkos.outputs.frr.dir}/vrrp-track.json /run/router-vrrp-track/state";
-            RuntimeDirectory = "router-vrrp-track";
-            RuntimeDirectoryPreserve = true;
+            ExecStart = "${lib.getExe chalkos-router} vrrp track ${config.chalkos.router.frr.vrrpTrack}";
             Restart = "on-failure";
             RestartSec = 5;
             RestrictAddressFamilies = [

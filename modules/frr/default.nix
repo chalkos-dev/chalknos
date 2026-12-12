@@ -186,8 +186,8 @@ in
     vrrpTrack = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
-      example = "/run/router-vrrp-track/state";
-      description = "Path of a file of lines `<vrid> <priority>`, which the fill writes into the config as `vrrp <vrid> priority <priority>` in place of the virtual router's own: chalkos-router vrrp track writes it while a link or route the virtual router tracks is down, and reloads frr.service. null lowers no priority.";
+      example = "/var/lib/chalkos/outputs/frr/vrrp-track.json";
+      description = "Path of the virtual routers that track links and routes, an output's file: the fill asks the kernel for them over netlink and writes `vrrp <vrid> priority <priority>` of each virtual router one of whose links or routes is down in place of its own, and chalkos-router vrrp track reloads frr.service whenever that changes. null lowers no priority.";
     };
     ospf = lib.mkOption {
       type = lib.types.bool;
@@ -277,6 +277,8 @@ in
           serviceConfig = hardened // {
             CapabilityBoundingSet = [ "CAP_DAC_OVERRIDE" ];
             ReadWritePaths = [ "/run/frr" ];
+            # The fill asks the kernel for the tracked links and routes.
+            RestrictAddressFamilies = [ "AF_UNIX" ] ++ lib.optional (cfg.vrrpTrack != null) "AF_NETLINK";
             Type = "oneshot";
             RemainAfterExit = true;
             ExecStart = fill;

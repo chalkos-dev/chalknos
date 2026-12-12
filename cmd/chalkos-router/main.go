@@ -14,7 +14,7 @@
 //	chalkos-router vrf record-device SERVICE VRF
 //	chalkos-router services NAME DIR [stop]
 //	chalkos-router vrrp watch DIR UNIT...
-//	chalkos-router vrrp track CONFIG STATE
+//	chalkos-router vrrp track CONFIG
 //	chalkos-router resolver vrfs-ready RESOLVERDIR NETWORKDDIR
 //	chalkos-router render jool
 //	chalkos-router nat64 apply DIR [stop]
@@ -38,8 +38,8 @@
 // into DIR, and stops them all with stop. vrrp watch reloads the reconcilers UNIT... at start and
 // whenever vrrpd holds a virtual router's devices down or lets them up, while their output
 // directory DIR holds a gate, so that the instances whose gate names them follow the virtual
-// router's master. vrrp track lowers the priority of each virtual router of CONFIG while a link
-// or route it tracks is down, through the state file STATE that frr.service fills in. resolver vrfs-ready exits with 75 while a VRF of a
+// router's master. vrrp track reloads frr.service, whose fill lowers the priority of each virtual
+// router of CONFIG while a link or route it tracks is down, whenever that changes. resolver vrfs-ready exits with 75 while a VRF of a
 // resolver of RESOLVERDIR lacks the table its .netdev of NETWORKDDIR gives. nat64 apply brings
 // Jool's instances, their namespaces and links and the routes to them to the output jool's files in
 // DIR, and removes them all with stop. diag nat64-sessions prints a NAT64 instance's sessions.
@@ -57,12 +57,10 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -100,7 +98,7 @@ const usage = `usage:
   chalkos-router vrf record-device SERVICE VRF
   chalkos-router services NAME DIR [stop]
   chalkos-router vrrp watch DIR UNIT...
-  chalkos-router vrrp track CONFIG STATE
+  chalkos-router vrrp track CONFIG
   chalkos-router resolver vrfs-ready RESOLVERDIR NETWORKDDIR
   chalkos-router render jool
   chalkos-router nat64 apply DIR [stop]
@@ -284,8 +282,8 @@ func run(args []string) error {
 		return h.RunServices(context.Background(), s, len(args) == 4)
 	case len(args) >= 4 && args[0] == "vrrp" && args[1] == "watch":
 		return watchVRRP(context.Background(), args[2], args[3:])
-	case len(args) == 4 && args[0] == "vrrp" && args[1] == "track":
-		return trackVRRP(context.Background(), args[2], args[3])
+	case len(args) == 3 && args[0] == "vrrp" && args[1] == "track":
+		return trackVRRP(context.Background(), args[2])
 	case len(args) == 4 && args[0] == "check" && args[1] == "kea":
 		out := os.Getenv("OUT")
 		if out == "" {
@@ -333,30 +331,16 @@ func leases(args []string) error {
 // trackRetry is how long vrrp track waits before it tries a failed reload of FRR again.
 const trackRetry = 5 * time.Second
 
-// trackVRRP lowers the priorities of the virtual routers of the file config whose tracked links or
-// routes are down, through the state file state, which frr.service fills into FRR's config: at
-// start, whenever the kernel announces a link or a tracked route, and again after a failure.
-// Without a tracked virtual router it clears the state and ends.
-func trackVRRP(ctx context.Context, config, state string) error {
-	var routers []track.Router
-	data, err := os.ReadFile(config)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
+// trackVRRP reloads frr.service, whose fill lowers the priorities of the virtual routers of the
+// file config whose tracked links or routes are down: at start, and whenever that changes once the
+// kernel announced a link or a tracked route, and again after a failure. Without a tracked virtual
+// router it ends, as FRR's reload with the config left nothing to lower.
+func trackVRRP(ctx context.Context, config string) error {
+	routers, err := track.Read(config)
+	if err != nil || len(routers) == 0 {
 		return err
-	default:
-		if err := json.Unmarshal(data, &routers); err != nil {
-			return fmt.Errorf("%s: %w", config, err)
-		}
 	}
-	reload := vrrp.Tracker(tool.ExecRunner{}, kernelView{}, routers, state)
-	if len(routers) == 0 {
-		// A state left from tracking before still lowers priorities, which the reload restores.
-		if old, err := os.ReadFile(state); errors.Is(err, fs.ErrNotExist) || err == nil && len(old) == 0 {
-			return nil
-		}
-		return reload(ctx)
-	}
+	reload := vrrp.Tracker(tool.ExecRunner{}, kernel.View{}, routers)
 	onError := func(err error) {
 		fmt.Fprintf(os.Stderr, "chalkos-router: the kernel's announcements: %v\n", err)
 	}
@@ -416,13 +400,4 @@ func trackVRRP(ctx context.Context, config, state string) error {
 	// Any link's carrier may decide a tracked route, whose next hop the kernel marks linkdown without
 	// announcing the route.
 	return vrrp.Watch(ctx, changes, func(string) bool { return true }, vrrpSettle, retried)
-}
-
-// kernelView answers the tracker's questions from the kernel.
-type kernelView struct{}
-
-func (kernelView) LinkUp(name string) (bool, error) { return kernel.LinkUp(name) }
-
-func (kernelView) HasRoute(table uint32, p netip.Prefix) (bool, error) {
-	return kernel.HasRoute(table, p)
 }

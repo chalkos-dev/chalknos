@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"strconv"
 	"strings"
@@ -20,9 +21,9 @@ const filled = "/run/frr/frr.conf"
 // maintenance mode, with the peers' passwords filled in from the credentials directory dir, as
 // credentials.Fill does. While the file marker exists, each BGP instance announces a graceful
 // shutdown, as a router does before it reboots. While the file vrrpHold exists, which outlives the
-// reboot, each virtual router stays shut down. Each virtual router the file vrrpTrack lists runs
-// at its lowered priority there. An empty path names no file.
-func fill(rendered, fallback, out, dir, marker, vrrpHold, vrrpTrack string) error {
+// reboot, each virtual router stays shut down. Each virtual router of the file vrrpTrack one of
+// whose links or routes k reports down runs at its lowered priority. An empty path names no file.
+func fill(rendered, fallback, out, dir, marker, vrrpHold, vrrpTrack string, k track.Kernel) error {
 	src := rendered
 	if _, err := os.Stat(rendered); errors.Is(err, fs.ErrNotExist) {
 		src = fallback
@@ -43,11 +44,7 @@ func fill(rendered, fallback, out, dir, marker, vrrpHold, vrrpTrack string) erro
 	if shutdown || held {
 		text = gracefulShutdown(text, shutdown)
 	}
-	lowered, err := readLowered(vrrpTrack)
-	if err != nil {
-		return err
-	}
-	if len(lowered) > 0 {
+	if lowered := lowered(vrrpTrack, k); len(lowered) > 0 {
 		text = lowerPriorities(text, lowered)
 	}
 	return credentials.FillText(text, out, dir)
@@ -105,24 +102,28 @@ func gracefulShutdown(text string, routing bool) string {
 	return b.String()
 }
 
-// readLowered reads the lowered priorities of the file at path, by VRID; none without a path or
-// file.
-func readLowered(path string) (map[int]int, error) {
+// lowered are the priorities of the virtual routers of the file at path, which the frr output renders
+// beside frr.conf, one of whose links or routes k reports down, by VRID; it logs why. A file or a
+// kernel it cannot read lowers nothing, as tracking must not keep FRR from starting; it logs that.
+func lowered(path string, k track.Kernel) map[int]int {
 	if path == "" {
-		return nil, nil
+		return nil
 	}
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+	routers, err := track.Read(path)
+	if err == nil && len(routers) > 0 {
+		var lowered map[int]int
+		var why []string
+		if lowered, why, err = track.Lowered(k, routers); err == nil {
+			for _, w := range why {
+				log.Print(w)
+			}
+			return lowered
+		}
 	}
 	if err != nil {
-		return nil, err
+		log.Printf("lowering no priority of a virtual router: %v", err)
 	}
-	lowered, err := track.ParseState(string(data))
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	return lowered, nil
+	return nil
 }
 
 // lowerPriorities is the config with each virtual router of lowered at its lowered priority in
