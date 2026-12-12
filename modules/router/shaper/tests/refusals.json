@@ -1,0 +1,107 @@
+{
+  "about": "A valid Shaper document, and per case one that its schema or rules refuse.",
+  "base": [
+    {
+      "apiVersion": "router.chalkos.dev/v1alpha1",
+      "kind": "Shaper",
+      "metadata": {
+        "name": "wan"
+      },
+      "spec": {
+        "interface": "wan0",
+        "upload": "40M",
+        "download": "250M",
+        "overhead": "docsis"
+      }
+    },
+    {
+      "apiVersion": "networkd.chalkos.dev/v1alpha1",
+      "kind": "Network",
+      "metadata": {
+        "name": "20-wan0"
+      },
+      "spec": {
+        "match": {
+          "name": "wan0"
+        },
+        "network": {
+          "dhcp": "ipv4"
+        }
+      }
+    }
+  ],
+  "cases": {
+    "name-12": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "Shaper",
+          "metadata": {
+            "name": "uplinkuplink"
+          },
+          "spec": {
+            "interface": "wan1",
+            "upload": "40M",
+            "download": "250M"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "Shaper",
+          "name": "",
+          "path": "",
+          "message": "Shaper uplinkuplink has a name of more than 11 characters, which its device ifb-<name> does not take as an interface's name; give it a shorter one"
+        }
+      ]
+    },
+    "rate-mbit": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "Shaper",
+          "metadata": {
+            "name": "wan"
+          },
+          "spec": {
+            "interface": "wan0",
+            "upload": "40Mbit",
+            "download": "250M"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "",
+          "name": "",
+          "path": "",
+          "message": "Shaper \"wan\": - at '/spec/upload': '40Mbit' does not match pattern '^(?:[1-9][0-9]{0,6}[KMG])$'"
+        }
+      ]
+    },
+    "link-twice": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "Shaper",
+          "metadata": {
+            "name": "wan2"
+          },
+          "spec": {
+            "interface": "wan0",
+            "upload": "10M",
+            "download": "50M"
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "",
+          "name": "",
+          "path": "",
+          "message": "Shaper/wan, Shaper/wan2: spec.interface \"wan0\" is not unique; give each link one Shaper"
+        }
+      ]
+    }
+  }
+}

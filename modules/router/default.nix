@@ -4,7 +4,8 @@
 # with FRR of ../frr, ospf/ OSPF and vrrp/ VRRP with the same FRR, vrf/ and policy-routing/ VRFs
 # and policy routing, resolver/ the DNS resolvers, nat64/ NAT64, dhcp/ the DHCP servers,
 # dhcp-relay/ the DHCP relays, ntp/ the time server, wireguard/ WireGuard, conntrack-sync/ the
-# synchronisation of the connection tracking, and diagnostics.nix adds the router's diagnostics.
+# synchronisation of the connection tracking, shaper/ CAKE on uplinks, and diagnostics.nix adds
+# the router's diagnostics.
 {
   chalkosLib,
   config,
@@ -48,6 +49,7 @@ in
     ./ntp
     ./wireguard
     ./conntrack-sync
+    ./shaper
     ../frr
     ./diagnostics.nix
     ./hooks.nix
