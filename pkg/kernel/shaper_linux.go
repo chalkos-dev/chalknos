@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -30,8 +31,8 @@ type Shaper struct{}
 
 // Redirect gives the link an ingress queueing discipline and its owned matchall filter, whose
 // mirred action redirects every packet to the device's egress. It does nothing while the link is
-// missing, and removes the redirect while the device is, or is no IFB device, as one of a VRF or
-// WireGuard whose name a Shaper takes next. A filter of another target, as of a device created
+// missing, and removes the redirect while the device is missing, down, as before networkd brought
+// it up, or no IFB device, as one of a VRF or WireGuard whose name a Shaper takes next. A filter of another target, as of a device created
 // again, is replaced: matchall takes no change of a filter in place.
 func (Shaper) Redirect(link, device string) error {
 	l, err := byName(link)
@@ -42,8 +43,9 @@ func (Shaper) Redirect(link, device string) error {
 	if err != nil {
 		return err
 	}
-	if d == nil || d.Type() != "ifb" {
-		// A redirect to a device that is gone drops every packet; without one the link passes them.
+	if d == nil || d.Type() != "ifb" || d.Attrs().Flags&net.FlagUp == 0 {
+		// A redirect to a device that is gone or down drops every packet; without one the link
+		// passes them.
 		return dropRedirect(l)
 	}
 	index := l.Attrs().Index

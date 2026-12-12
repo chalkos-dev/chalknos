@@ -58,7 +58,8 @@ networkd keeps once `[CAKE]` goes from the unit, and the redirect. The CAKEs' ha
 the link and `caff:` on the device, mark them as the `Shaper`'s: `router-vrf` removes an IFB device
 `ifb-<name>` that no unit declares and that has the `Shaper`'s CAKE, once it unshaped the links
 that redirect to it, as a redirect to a deleted device drops every packet that arrives. Another
-IFB device stays.
+IFB device stays. The priority `0xcafe` of a filter on a link's ingress and the handles `cafe:` and
+`caff:` of a CAKE are the `Shaper`'s: give no queueing discipline or filter of your own one of them.
 
 ## Deliver and check
 
