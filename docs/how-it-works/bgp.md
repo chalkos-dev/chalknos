@@ -238,6 +238,11 @@ the count to 0 and stop the scanner for every other peer of the instance. The ru
 `conditional` of a peer with `listen`, whose sessions bgpd accepts later and which have no
 config of their own.
 
+Removing a session's advertise-map leaves its update group withholding the routes the map held
+back, even through a soft clear. A delivery that removes one therefore also unsets the session's
+`route-map out`, which the session inherits from its peer group all the same and which moves it
+into a fresh update group.
+
 ## The check parses the config, and the renderer checks the rest
 
 A delivery renders `frr.conf` and checks it with `vtysh --dryrun` before it changes anything.

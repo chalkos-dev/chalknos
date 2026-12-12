@@ -124,3 +124,26 @@ func TestReloadHidesPasswordsOfRefusedLines(t *testing.T) {
 		}
 	}
 }
+
+// A pass that removes a session's advertise-map refreshes the session's update group next.
+func TestReloadRefreshes(t *testing.T) {
+	mapped := edit(t, "  neighbor peer-a route-map rp-a in", "  neighbor peer-a route-map rp-a in\n  neighbor peer-a advertise-map am-a-ipv4 exist-map cm-a-ipv4")
+	r := &tooltest.Runner{}
+	for i, s := range []string{mapped, base} {
+		r.Rules = append(r.Rules, tooltest.Rule{Prefix: vtyshShow, Out: "frr version 10.7.1\n" + s, Times: 1 - i})
+	}
+	var scripts []string
+	r.Before = func(line string) {
+		if file, ok := strings.CutPrefix(line, vtyshApply+" "); ok {
+			b, _ := os.ReadFile(file)
+			scripts = append(scripts, string(b))
+		}
+	}
+	if err := Reload(context.Background(), r, "vtysh", t.TempDir(), mustParse(t, base), log.New(io.Discard, "", 0)); err != nil {
+		t.Fatal(err)
+	}
+	want := "router bgp 64512\n address-family ipv4 unicast\n  no neighbor peer-a route-map am-a-ipv4 out\n exit-address-family\nexit\n"
+	if len(scripts) != 2 || scripts[1] != want {
+		t.Errorf("vtysh -f reads %q, want the plan and then %q", scripts, want)
+	}
+}
