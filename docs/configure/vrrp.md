@@ -242,11 +242,14 @@ through every later reboot. Once the router has rebooted and routes, the status 
 a problem:
 
 ```text
-vrrp: left held by an upgrade since 2026-12-12T09:30:00Z though r1 rebooted and routes; release it with chalkctl router release-hold --node r1
+vrrp: held since 2026-12-12T09:30:00Z though r1 rebooted and routes; if no upgrade run is under way release it with chalkctl router release-hold --node r1
 ```
 
-`chalkctl router release-hold --node r1` ends the hold as the run's `bgp-restore` would, and the
-virtual routers start again. [Upgrade routers](../operate/upgrade.md#a-routers-virtual-routers-stay-shut-down-after-an-abandoned-run)
+If no upgrade run is under way, `chalkctl router release-hold --node r1` ends the hold as the
+run's `bgp-restore` would, once the router routes, and the virtual routers start again. `--force`
+releases it while the router does not route yet. A hold that a chalkos-router 0.13.0 image
+wrote has no time and shows as `vrrp: held for an upgrade` without a problem; the operation
+removes it too. [Upgrade routers](../operate/upgrade.md#a-routers-virtual-routers-stay-shut-down-after-an-abandoned-run)
 shows the command, its output and the controller's Operation.
 
 ## Move a virtual router to another link

@@ -25,6 +25,11 @@
     "release-hold": {
       "args": {
         "properties": {
+          "force": {
+            "default": false,
+            "description": "Release the hold while the router does not route yet, as with an upstream that stays down.",
+            "type": "boolean"
+          },
           "node": {
             "description": "The router, by its name.",
             "type": "string"
@@ -35,6 +40,9 @@
       "help": "End a router's hold of an abandoned upgrade, so its virtual routers run again",
       "steps": [
         {
+          "args": {
+            "force": "args.force"
+          },
           "hook": "release-hold",
           "on": {
             "anyOf": "node.name == args.node"

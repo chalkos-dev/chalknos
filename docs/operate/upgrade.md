@@ -225,14 +225,16 @@ leaves the hold behind, so the router's virtual routers stay shut down through e
 and the other router of the link keeps the virtual addresses.
 
 `bgp-shutdown` records the boot ID and the time in the hold. The status marks the hold as a
-problem once the router has booted again since then and its `routing` hook, the ready gate,
-would pass, because a run that still held the router would have ended the hold by that point:
+problem once the router has booted again since then and its `routing` hook, the ready gate, would
+pass. A run that still holds the router ends the hold right after that gate, so by then the hold is
+most likely left behind. The router cannot see the run itself, so the line asks the operator to
+check that no upgrade run is under way before releasing it:
 
 ```console
 $ chalkctl status r1
-r1: 1 problem: vrrp: left held by an upgrade since 2026-12-12T09:30:00Z though r1 rebooted and routes; release it with chalkctl router release-hold --node r1
+r1: 1 problem: vrrp: held since 2026-12-12T09:30:00Z though r1 rebooted and routes; if no upgrade run is under way release it with chalkctl router release-hold --node r1
 ...
-vrrp: left held by an upgrade since 2026-12-12T09:30:00Z though r1 rebooted and routes; release it with chalkctl router release-hold --node r1
+vrrp: held since 2026-12-12T09:30:00Z though r1 rebooted and routes; if no upgrade run is under way release it with chalkctl router release-hold --node r1
   INTERFACE  VRID  FAMILY  STATE                   PRIORITY
   lan0       1     ipv4    Initialize (shut down)  200
   lan0       1     ipv6    Initialize (shut down)  200
@@ -241,6 +243,10 @@ vrrp: left held by an upgrade since 2026-12-12T09:30:00Z though r1 rebooted and 
 Before the reboot, or while the router's sessions are still down, the line reads
 `vrrp: held for an upgrade since 2026-12-12T09:30:00Z`, which the status does not count as a
 problem, because the run may still be under way.
+
+A hold that a chalkos-router 0.13.0 image wrote holds no boot ID or time. The status shows it
+as `vrrp: held for an upgrade` and never marks it as a problem. After an upgrade from 0.13.0,
+check the line by hand: once the router routes and no run is under way, the hold is left behind. `chalkctl router release-hold` removes it like any other.
 
 When the run is not coming back, release the hold. Resuming the run with `--resume` also ends
 it, at the router's `bgp-restore`.
@@ -254,7 +260,23 @@ r1 released its hold: it announces no graceful shutdown, and its virtual routers
 The `release-hold` hook does what `bgp-restore` does: it removes the hold and the marker of a
 graceful shutdown, reloads `frr.service` and so starts the virtual routers again. A virtual router
 of a higher priority with `preempt` takes its addresses back. On a router with nothing to release,
-the hook answers `r1 holds nothing` and reloads nothing. It needs an operator client file or the
+the hook answers `r1 holds nothing` and reloads nothing.
+
+Like the run, the hook releases the hold only once the router routes, so a router of a higher
+priority does not take the virtual addresses back while its sessions are down. Until then it
+answers DENIED `PEER_DOWN` and names what is down:
+
+```text
+r1 does not route yet, so its virtual routers stay held: BGP sessions not established: transit (203.0.113.254) Active; release it anyway with force
+```
+
+Bring the sessions up, or pass `--force` to release the hold anyway, as when an upstream stays
+down and the LAN needs this router as its gateway now:
+
+```sh
+chalkctl router release-hold --node r1 --force
+```
+ It needs an operator client file or the
 secrets file. chalkctl takes the cluster's run lock for it, as for any operation that changes a
 node, so it does not run while another chalkctl command holds the lock. Run it only for an
 abandoned run: before the reboot, it also ends the graceful shutdown that the run's reboot relies
@@ -270,7 +292,7 @@ spec:
   clusterRef: {name: edge}
   run:
     operation: router/release-hold
-    args: {node: r1}
+    args: {node: r1}   # force: true releases it while the router does not route
     outputs:
       released: {status: {}}
 ```

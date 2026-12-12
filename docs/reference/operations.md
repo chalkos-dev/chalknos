@@ -57,7 +57,7 @@ describes how the hook reads the routes.
 ## chalkctl router release-hold
 
 ```sh
-chalkctl router release-hold --node NODE [--released FILE] [flags]
+chalkctl router release-hold --node NODE [--force] [--released FILE] [flags]
 ```
 
 Ends the hold of an upgrade on one router: it removes the VRRP hold, the marker of a graceful
@@ -72,12 +72,17 @@ operation, and the chalkos controller runs it as an Operation with
 | Flag | Default | Description |
 | --- | --- | --- |
 | `--node` | required | The router, by its name. |
+| `--force` | `false` | Release the hold while the router does not route yet, as with an upstream that stays down. |
 | `--released` | standard output | File to write the hook's message to. |
 
 It runs the `release-hold` hook on the router, which needs an operator client file or the secrets
 file, and chalkctl takes the cluster's run lock for it. A router with nothing held answers
-`r1 holds nothing` and reloads nothing, so the operation is safe to repeat. A reload that fails
-answers RETRY, and chalkctl asks again until the operation's timeout.
+`r1 holds nothing` and reloads nothing, so the operation is safe to repeat. Like a run, which
+ends the hold only after its ready gate, the hook releases a hold only while the router routes:
+every BGP session established, every OSPF neighbour Full or 2-Way and every virtual router that is
+not shut down `Master` or `Backup`. Otherwise it answers DENIED `PEER_DOWN` with what is down, and
+`--force` releases the hold anyway. A reload that fails answers RETRY, and chalkctl asks again
+until the operation's timeout.
 
 ```console
 $ chalkctl router release-hold --node r1

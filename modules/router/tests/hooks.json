@@ -548,6 +548,14 @@
       "schema": {
         "args": {
           "additionalProperties": false,
+          "properties": {
+            "force": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "force"
+          ],
           "type": "object"
         },
         "effect": "EFFECT_WRITE",
@@ -556,6 +564,9 @@
           "type": "object"
         },
         "name": "release-hold",
+        "reasons": [
+          "PEER_DOWN"
+        ],
         "timeout": "30s"
       }
     },

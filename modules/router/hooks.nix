@@ -137,16 +137,27 @@ in
     # selected and the routes OSPF gave zebra, each a table.
     # chalkctl router release-hold --node r1: ends the hold of a run that was abandoned, which
     # keeps the router's virtual routers shut down through every later reboot.
+    # chalkctl router release-hold --node r1: ends the hold of a run that was abandoned, which
+    # keeps the router's virtual routers shut down through every later reboot, once the router
+    # routes, or at once with --force.
     operations.release-hold = chalkosLib.operation {
       help = "End a router's hold of an abandoned upgrade, so its virtual routers run again";
-      args.node = lib.mkOption {
-        type = lib.types.str;
-        description = "The router, by its name.";
+      args = {
+        node = lib.mkOption {
+          type = lib.types.str;
+          description = "The router, by its name.";
+        };
+        force = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Release the hold while the router does not route yet, as with an upstream that stays down.";
+        };
       };
       steps = [
         (config.chalkos.hooks.release-hold.on
           (chalkosLib.on.anyOf (chalkosLib.cel "node.name == args.node"))
           {
+            args.force = chalkosLib.cel "args.force";
             output = {
               name = "released";
               type = "text";

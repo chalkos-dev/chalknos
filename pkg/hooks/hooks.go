@@ -110,7 +110,7 @@ func New(o Options) *Hooks {
 // Reasons a hook denies with.
 const (
 	// PeerDown: a BGP session is not established, an OSPF adjacency is not up, or a virtual router
-	// is not running.
+	// is not running; release-hold denies it while the router does not route yet.
 	PeerDown = "PEER_DOWN"
 	// ShutDown: the router announces a graceful shutdown of its own, so it carries no routes for
 	// another router.
@@ -132,7 +132,7 @@ func (h *Hooks) Handlers() []hook.Handler {
 		hook.Read("peer-carries", h.PeerCarries, hook.Reasons(PeerDown, ShutDown)),
 		hook.Write("bgp-shutdown", h.Shutdown),
 		hook.Write("bgp-restore", h.Restore),
-		hook.Write("release-hold", h.ReleaseHold),
+		hook.Write("release-hold", h.ReleaseHold, hook.Reasons(PeerDown)),
 	}
 }
 
@@ -775,8 +775,9 @@ func (h *Hooks) PeerCarries(ctx context.Context, c hook.Call, a PeerCarriesArgs)
 }
 
 // holdBlock is the status's line of the VRRP hold, nil without one: when it began, and a problem
-// once it is evidently left behind, as after a run that was abandoned: the router has rebooted
-// since the hold began, and it routes, which the run's bgp-restore waits for.
+// once it looks left behind, as after a run that was abandoned: the router has rebooted since the
+// hold began, and it routes, which the run's bgp-restore waits for. A run may still be about to
+// end it, which the router cannot see, so the line names the release as a choice.
 func (h *Hooks) holdBlock(self string, routes bool) *display.Block {
 	o, err := h.readHold()
 	switch {
@@ -789,7 +790,7 @@ func (h *Hooks) holdBlock(self string, routes bool) *display.Block {
 	}
 	since := o.Since.Format(time.RFC3339)
 	if boot, err := h.bootID(); err == nil && o.BootID != "" && boot != o.BootID && routes {
-		return &display.Block{Line: fmt.Sprintf("vrrp: left held by an upgrade since %s though %s rebooted and routes; release it with chalkctl router release-hold --node %s", since, self, self), Problem: true}
+		return &display.Block{Line: fmt.Sprintf("vrrp: held since %s though %s rebooted and routes; if no upgrade run is under way release it with chalkctl router release-hold --node %s", since, self, self), Problem: true}
 	}
 	return &display.Block{Line: "vrrp: held for an upgrade since " + since}
 }
@@ -901,10 +902,35 @@ func (h *Hooks) Restore(ctx context.Context, c hook.Call, _ hook.None) hook.Resu
 	return hook.OK(hook.None{}, "%s ends its graceful shutdown", c.Self)
 }
 
+// ReleaseHoldArgs are release-hold's arguments.
+type ReleaseHoldArgs struct {
+	// Force releases the hold while the router does not route yet.
+	Force bool `json:"force"`
+}
+
 // ReleaseHold ends what Restore ends, at an operator's request: the hold of a run that was
 // abandoned and never ends it, which keeps the virtual routers shut down through every later
-// reboot. Without a hold it changes nothing.
-func (h *Hooks) ReleaseHold(ctx context.Context, c hook.Call, _ hook.None) hook.Result[hook.None] {
+// reboot. As a run's ready gate does before its Restore, it waits until the router routes, so a
+// router of a higher priority with preempt takes its addresses back only then: it denies
+// PEER_DOWN while a session, an adjacency or a virtual router is down, unless Force. Without a
+// hold it changes nothing.
+func (h *Hooks) ReleaseHold(ctx context.Context, c hook.Call, a ReleaseHoldArgs) hook.Result[hook.None] {
+	pending, err := h.pending()
+	switch {
+	case err != nil:
+		return hook.Retry[hook.None](retryAfter, "%v", err)
+	case !pending:
+		return hook.OK(hook.None{}, "%s holds nothing", c.Self)
+	}
+	if !a.Force {
+		why, err := h.notRouting(ctx)
+		if err != nil {
+			return hook.Retry[hook.None](retryAfter, "FRR did not answer: %v", err)
+		}
+		if why != "" {
+			return hook.Denied[hook.None](PeerDown, "%s does not route yet, so its virtual routers stay held: %s; release it anyway with force", c.Self, why)
+		}
+	}
 	ended, err := h.end(ctx)
 	switch {
 	case err != nil:
@@ -913,6 +939,33 @@ func (h *Hooks) ReleaseHold(ctx context.Context, c hook.Call, _ hook.None) hook.
 		return hook.OK(hook.None{}, "%s holds nothing", c.Self)
 	}
 	return hook.OK(hook.None{}, "%s released its hold: it announces no graceful shutdown, and its virtual routers run again", c.Self)
+}
+
+// notRouting reads the router's sessions, adjacencies and virtual routers and says why it does
+// not route yet, as Routing answers; empty while it routes.
+func (h *Hooks) notRouting(ctx context.Context) (string, error) {
+	peers, err := h.peers(ctx)
+	if err != nil {
+		return "", err
+	}
+	neighbours, err := h.ospfNeighbors(ctx)
+	if err != nil {
+		return "", err
+	}
+	routers, err := h.virtualRouters(ctx)
+	if err != nil {
+		return "", err
+	}
+	return notRouting(peers, neighbours, routers), nil
+}
+
+// pending reports whether there is a graceful shutdown, a VRRP hold or a failed end of either to
+// end.
+func (h *Hooks) pending() (bool, error) {
+	if held, err := h.held(); held || err != nil {
+		return held, err
+	}
+	return exists(h.restoring())
 }
 
 // end ends a graceful shutdown and the VRRP hold, and reports whether there was any to end: it
