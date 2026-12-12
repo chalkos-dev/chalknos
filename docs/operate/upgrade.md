@@ -84,7 +84,9 @@ For each router, the run does this:
    again yet does not hold it.
 6. The `bgp-restore` hook ends a graceful shutdown that the reboot did not clear, as after a run
    that stopped before the reboot, and starts the virtual routers again. A virtual router of a
-   higher priority with `preempt` takes its addresses back now that the router routes.
+   higher priority with `preempt` takes its addresses back now that the router routes. Until this
+   step, `chalkctl status r1` heads the router's virtual routers with
+   `vrrp: held for an upgrade since <time>`.
 7. The run waits until the cluster has been healthy for 30 seconds, then takes the next router.
 
 The other routers' sessions with the rebooting router may stay down for up to 15 minutes without
@@ -215,6 +217,77 @@ Its new image did not boot healthy, as can happen on any chalkos node. Its BGP s
 part of its boot's health. [Upgrade nodes](https://chalkos.dev/operate/upgrade/#if-it-fails)
 describes what to do.
 
+### A router's virtual routers stay shut down after an abandoned run
+
+The VRRP hold lives in `/var/lib/router/vrrp-hold`, which every reboot keeps, and only the run's
+`bgp-restore` removes it. A run that stops after the router's `bgp-shutdown` and is never resumed
+leaves the hold behind, so the router's virtual routers stay shut down through every later reboot,
+and the other router of the link keeps the virtual addresses.
+
+`bgp-shutdown` records the boot ID and the time in the hold. The status marks the hold as a
+problem once the router has booted again since then and its `routing` hook, the ready gate,
+would pass, because a run that still held the router would have ended the hold by that point:
+
+```console
+$ chalkctl status r1
+r1: 1 problem: vrrp: left held by an upgrade since 2026-12-12T09:30:00Z though r1 rebooted and routes; release it with chalkctl router release-hold --node r1
+...
+vrrp: left held by an upgrade since 2026-12-12T09:30:00Z though r1 rebooted and routes; release it with chalkctl router release-hold --node r1
+  INTERFACE  VRID  FAMILY  STATE                   PRIORITY
+  lan0       1     ipv4    Initialize (shut down)  200
+  lan0       1     ipv6    Initialize (shut down)  200
+```
+
+Before the reboot, or while the router's sessions are still down, the line reads
+`vrrp: held for an upgrade since 2026-12-12T09:30:00Z`, which the status does not count as a
+problem, because the run may still be under way.
+
+When the run is not coming back, release the hold. Resuming the run with `--resume` also ends
+it, at the router's `bgp-restore`.
+
+```console
+$ chalkctl router release-hold --node r1
+hook    release-hold on r1                                  OK
+r1 released its hold: it announces no graceful shutdown, and its virtual routers run again
+```
+
+The `release-hold` hook does what `bgp-restore` does: it removes the hold and the marker of a
+graceful shutdown, reloads `frr.service` and so starts the virtual routers again. A virtual router
+of a higher priority with `preempt` takes its addresses back. On a router with nothing to release,
+the hook answers `r1 holds nothing` and reloads nothing. It needs an operator client file or the
+secrets file. chalkctl takes the cluster's run lock for it, as for any operation that changes a
+node, so it does not run while another chalkctl command holds the lock. Run it only for an
+abandoned run: before the reboot, it also ends the graceful shutdown that the run's reboot relies
+on.
+
+A cluster that the chalkos controller manages takes the same operation as an Operation:
+
+```yaml
+apiVersion: fleet.chalkos.dev/v1alpha1
+kind: Operation
+metadata: {name: r1-release-hold, namespace: chalkos}
+spec:
+  clusterRef: {name: edge}
+  run:
+    operation: router/release-hold
+    args: {node: r1}
+    outputs:
+      released: {status: {}}
+```
+
+The controller writes the hook's message to the Operation's `status.outputs.released.value`.
+
+A failed reload while the hold ends, as when `frr.service` refuses the reload, leaves
+`/run/router/bgp-shutdown.restoring` behind, and FRR may still hold the sessions and the virtual
+routers. The status shows it as a problem until a reload succeeds:
+
+```text
+hold: the reload of frr.service that ends it failed; release it with chalkctl router release-hold --node r1
+```
+
+Fix what makes the reload fail, which `chalkctl logs r1 --unit=frr.service` shows, then run
+`chalkctl router release-hold --node r1`, which reloads again.
+
 ### Peers keep sending traffic to the rebooting router
 
 A peer that does not act on the graceful shutdown community, `GRACEFUL_SHUTDOWN` (65535:0), keeps
@@ -224,6 +297,6 @@ preference of paths that carry it, as RFC 8326 recommends.
 ## Related pages
 
 - [Route with BGP](../configure/bgp.md) configures the sessions the upgrade holds.
-- [Operations and diagnostics](../reference/operations.md) lists `chalkctl router routes` and the
-  BGP diagnostics.
+- [Operations and diagnostics](../reference/operations.md) lists `chalkctl router routes`,
+  `chalkctl router release-hold` and the BGP diagnostics.
 - [`chalkctl upgrade`](https://chalkos.dev/reference/cli/chalkctl_upgrade/) lists every flag.

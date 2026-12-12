@@ -22,6 +22,30 @@
     "settle": "30s"
   },
   "operations": {
+    "release-hold": {
+      "args": {
+        "properties": {
+          "node": {
+            "description": "The router, by its name.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "help": "End a router's hold of an abandoned upgrade, so its virtual routers run again",
+      "steps": [
+        {
+          "hook": "release-hold",
+          "on": {
+            "anyOf": "node.name == args.node"
+          },
+          "output": {
+            "name": "released",
+            "type": "text"
+          }
+        }
+      ]
+    },
     "routes": {
       "args": {
         "properties": {

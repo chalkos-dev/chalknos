@@ -30,6 +30,7 @@ func TestConform(t *testing.T) {
 			{Hook: "routing", Want: "RESULT_OK"},
 			{Hook: "peer-carries", Args: map[string]any{"away": "r2"}, Want: "RESULT_OK"},
 			{Hook: "bgp-restore", Want: "RESULT_OK"},
+			{Hook: "release-hold", Want: "RESULT_OK"},
 			{Hook: "routes", Args: none, Want: "RESULT_OK"},
 			{Hook: "routes", Args: map[string]any{"source": "bgp", "prefix": "", "protocol": "", "table": ""}, Want: "RESULT_OK"},
 			{Hook: "routes", Args: map[string]any{"source": "ospf", "prefix": "", "protocol": "", "table": ""}, Want: "RESULT_OK"},

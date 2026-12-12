@@ -1,13 +1,14 @@
 ---
 title: "Operations and diagnostics"
-description: "chalkctl router routes with its flags, and the 19 diagnostics a router answers with chalkctl node diag: their parameters, roles and features"
+description: "chalkctl router routes and chalkctl router release-hold with their flags, and the 19 diagnostics a router answers with chalkctl node diag: their parameters, roles and features"
 ---
 
 # Operations and diagnostics
 
-A router answers two kinds of read-only questions. Its flavor's operation, `chalkctl router
-routes`, lists the routes of one router. Its diagnostics, which `chalkctl node diag` runs, each
-print one view of the node, such as FRR's BGP sessions or the DHCP leases.
+The router flavor declares two operations. `chalkctl router routes` lists the routes of one
+router, and `chalkctl router release-hold` ends the hold that an abandoned upgrade left on a
+router. Its diagnostics, which `chalkctl node diag` runs, each print one view of the node, such as
+FRR's BGP sessions or the DHCP leases.
 
 ## chalkctl router routes
 
@@ -52,6 +53,37 @@ imported path came from. The hook lists at most
 10,000 routes per call and says when it cut the list; a prefix narrows the list on a router that
 holds a full table. [BGP on a router](../how-it-works/bgp.md#the-hooks-read-frrs-state)
 describes how the hook reads the routes.
+
+## chalkctl router release-hold
+
+```sh
+chalkctl router release-hold --node NODE [--released FILE] [flags]
+```
+
+Ends the hold of an upgrade on one router: it removes the VRRP hold, the marker of a graceful
+shutdown and what an end whose reload failed left, then reloads `frr.service`, so the virtual
+routers run again and the BGP sessions and OSPF links announce no shutdown. It does what a run's
+`bgp-restore` does, for a run that was abandoned and never ends the hold.
+[Upgrade routers](../operate/upgrade.md#a-routers-virtual-routers-stay-shut-down-after-an-abandoned-run)
+describes when the status flags such a hold. `chalkctl run router release-hold` runs the same
+operation, and the chalkos controller runs it as an Operation with
+`spec.run.operation: router/release-hold`.
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--node` | required | The router, by its name. |
+| `--released` | standard output | File to write the hook's message to. |
+
+It runs the `release-hold` hook on the router, which needs an operator client file or the secrets
+file, and chalkctl takes the cluster's run lock for it. A router with nothing held answers
+`r1 holds nothing` and reloads nothing, so the operation is safe to repeat. A reload that fails
+answers RETRY, and chalkctl asks again until the operation's timeout.
+
+```console
+$ chalkctl router release-hold --node r1
+hook    release-hold on r1                                  OK
+r1 released its hold: it announces no graceful shutdown, and its virtual routers run again
+```
 
 ## Diagnostics
 

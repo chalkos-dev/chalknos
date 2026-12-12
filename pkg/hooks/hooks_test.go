@@ -3,10 +3,12 @@ package hooks
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -404,8 +406,34 @@ func vrrpRouter(t *testing.T, edit func(string) string) *Hooks {
 		{Prefix: "/frr/vtysh -c show vrrp json", Out: edit(recording(t, "vrrp.json"))},
 	}}
 	dir := t.TempDir()
+	bootID := filepath.Join(dir, "boot_id")
+	if err := os.WriteFile(bootID, []byte("boot-1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	return New(Options{Run: run, Vtysh: "/frr/vtysh", VRRP: true, Systemctl: "/bin/systemctl", Marker: filepath.Join(dir, "bgp-shutdown"),
-		VRRPHold: filepath.Join(dir, "vrrp-hold")})
+		VRRPHold: filepath.Join(dir, "vrrp-hold"), BootID: bootID})
+}
+
+// reboot gives h's router the boot ID of a new boot and clears the marker of its graceful
+// shutdown, as a reboot does.
+func reboot(t *testing.T, h *Hooks) {
+	t.Helper()
+	if err := os.WriteFile(h.o.BootID, []byte("boot-2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(h.o.Marker); err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+}
+
+// statusOf is h's status.
+func statusOf(t *testing.T, h *Hooks) display.Status {
+	t.Helper()
+	s, err := display.Decode(call(t, h, "status", nil).GetFacts().AsMap())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }
 
 // touch writes the empty file path.
@@ -456,7 +484,7 @@ func TestVirtualRouters(t *testing.T) {
 		t.Errorf("status with a virtual router shut down and no hold = %+v", s)
 	}
 	touch(t, shut.o.VRRPHold)
-	if s, _ := display.Decode(call(t, shut, "status", nil).GetFacts().AsMap()); len(s.Blocks) != 1 || s.Blocks[0].Problem {
+	if s, _ := display.Decode(call(t, shut, "status", nil).GetFacts().AsMap()); len(s.Blocks) != 1 || s.Blocks[0].Problem || s.Blocks[0].Line != "vrrp: held for an upgrade" {
 		t.Errorf("status with a virtual router shut down for a hold = %+v", s)
 	}
 	if r := call(t, shut, "routing", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK || r.GetMessage() != "0 BGP sessions established, 2 virtual routers running" {
@@ -507,10 +535,16 @@ func TestVRRPHold(t *testing.T) {
 			t.Errorf("%s after bgp-shutdown: %v", f, err)
 		}
 	}
-	// The reboot.
-	if err := os.Remove(h.o.Marker); err != nil {
+	// The hold records the boot it began in.
+	data, err := os.ReadFile(h.o.VRRPHold)
+	if err != nil {
 		t.Fatal(err)
 	}
+	var o hold
+	if err := json.Unmarshal(data, &o); err != nil || o.BootID != "boot-1" || o.Since.IsZero() {
+		t.Errorf("the hold = %s, %v", data, err)
+	}
+	reboot(t, h)
 	failing := New(Options{Run: &tooltest.Runner{Rules: []tooltest.Rule{{Prefix: "/bin/systemctl", Err: errors.New("frr.service failed")}}},
 		Vtysh: "/frr/vtysh", VRRP: true, Systemctl: "/bin/systemctl", Marker: h.o.Marker, VRRPHold: h.o.VRRPHold})
 	if r := call(t, failing, "bgp-restore", nil); r.GetResult() != hookv1.RunResponse_RESULT_RETRY {
@@ -525,6 +559,99 @@ func TestVRRPHold(t *testing.T) {
 	for _, f := range []string{h.o.VRRPHold, h.o.Marker + ".restoring"} {
 		if _, err := os.Stat(f); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s after bgp-restore: %v", f, err)
+		}
+	}
+}
+
+// The status shows the VRRP hold while there is one. It is a problem once the router rebooted
+// since the hold began and routes, which bgp-restore waits for, so no run ends it any more: an
+// abandoned run's hold. A hold of the running boot, or one whose router does not route yet, is
+// under way. An end whose reload failed is a problem.
+func TestHoldStatus(t *testing.T) {
+	const since = "2026-12-12T09:30:00Z"
+	writeHold := func(h *Hooks, boot string) {
+		t.Helper()
+		if err := os.WriteFile(h.o.VRRPHold, []byte(`{"bootID":"`+boot+`","since":"`+since+`"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	running := func(s string) string { return strings.Replace(s, `"status":"Initialize"`, `"status":"Backup"`, 1) }
+
+	h := vrrpRouter(t, running)
+	if s := statusOf(t, h); len(s.Blocks) != 1 || s.Blocks[0].Line != "vrrp:" || s.Blocks[0].Problem {
+		t.Errorf("status without a hold = %+v", s)
+	}
+	writeHold(h, "boot-1")
+	if s := statusOf(t, h); len(s.Blocks) != 1 || s.Blocks[0].Line != "vrrp: held for an upgrade since "+since || s.Blocks[0].Problem {
+		t.Errorf("status with a hold of the running boot = %+v", s)
+	}
+	writeHold(h, "boot-0")
+	const left = "vrrp: left held by an upgrade since " + since + " though r1 rebooted and routes; release it with chalkctl router release-hold --node r1"
+	if s := statusOf(t, h); len(s.Blocks) != 1 || s.Blocks[0].Line != left || !s.Blocks[0].Problem || len(s.Blocks[0].Table.Rows) != 3 {
+		t.Errorf("status with a hold left behind = %+v", s)
+	}
+
+	// guest0's virtual router in Initialize: the router does not route yet, as at the ready gate.
+	waiting := vrrpRouter(t, func(s string) string { return s })
+	writeHold(waiting, "boot-0")
+	if s := statusOf(t, waiting); len(s.Blocks) != 1 || s.Blocks[0].Line != "vrrp: held for an upgrade since "+since {
+		t.Errorf("status with a hold of a router that does not route = %+v", s)
+	}
+
+	// Without virtual routers to head, the hold has a block of its own.
+	none := vrrpRouter(t, func(string) string { return "[]" })
+	writeHold(none, "boot-0")
+	if s := statusOf(t, none); len(s.Blocks) != 1 || s.Blocks[0].Line != left || !s.Blocks[0].Problem || s.Blocks[0].Table != nil {
+		t.Errorf("status with a hold and no virtual routers = %+v", s)
+	}
+
+	touch(t, h.o.Marker+".restoring")
+	s := statusOf(t, h)
+	if len(s.Blocks) != 2 || !s.Blocks[1].Problem ||
+		s.Blocks[1].Line != "hold: the reload of frr.service that ends it failed; release it with chalkctl router release-hold --node r1" {
+		t.Errorf("status with a failed end = %+v", s)
+	}
+}
+
+// release-hold ends the hold of an abandoned run as bgp-restore does: it removes the VRRP hold,
+// the marker and what a failed end left, and reloads frr.service. Without a hold it changes
+// nothing and reloads nothing.
+func TestReleaseHold(t *testing.T) {
+	h := vrrpRouter(t, func(s string) string { return s })
+	if r := call(t, h, "bgp-shutdown", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK {
+		t.Fatalf("bgp-shutdown = %v", r)
+	}
+	reboot(t, h)
+	touch(t, h.o.Marker+".restoring")
+	run := h.o.Run.(*tooltest.Runner)
+	run.ResetCalls()
+	if r := call(t, h, "release-hold", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK ||
+		r.GetMessage() != "r1 released its hold: it announces no graceful shutdown, and its virtual routers run again" {
+		t.Errorf("release-hold = %v", r)
+	}
+	if !slices.Contains(run.Calls, "/bin/systemctl reload frr.service") {
+		t.Errorf("release-hold ran %v, no reload of frr.service", run.Calls)
+	}
+	for _, f := range []string{h.o.VRRPHold, h.o.Marker, h.o.Marker + ".restoring"} {
+		if _, err := os.Stat(f); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s after release-hold: %v", f, err)
+		}
+	}
+	run.ResetCalls()
+	if r := call(t, h, "release-hold", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK || r.GetMessage() != "r1 holds nothing" || len(run.Calls) != 0 {
+		t.Errorf("release-hold without a hold = %v, ran %v", r, run.Calls)
+	}
+
+	// Before the reboot, it ends the graceful shutdown too.
+	if r := call(t, h, "bgp-shutdown", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK {
+		t.Fatalf("bgp-shutdown = %v", r)
+	}
+	if r := call(t, h, "release-hold", nil); r.GetResult() != hookv1.RunResponse_RESULT_OK {
+		t.Errorf("release-hold before the reboot = %v", r)
+	}
+	for _, f := range []string{h.o.VRRPHold, h.o.Marker} {
+		if _, err := os.Stat(f); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s after release-hold before the reboot: %v", f, err)
 		}
 	}
 }

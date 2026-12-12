@@ -476,6 +476,89 @@
         "timeout": "30s"
       }
     },
+    "release-hold": {
+      "program": [
+        "<store>/bin/chalkos-router-hooks",
+        "-systemctl",
+        "<store>/bin/systemctl",
+        "-marker",
+        "/run/router/bgp-shutdown",
+        "-networkctl",
+        "<store>/bin/networkctl",
+        "-vtysh",
+        "<store>/bin/vtysh",
+        "-ospf",
+        "-vrrp",
+        "-vrrp-hold",
+        "/var/lib/router/vrrp-hold",
+        "-jool",
+        "<store>/bin/jool",
+        "-nsenter",
+        "<store>/bin/nsenter",
+        "-nat64-dir",
+        "/run/chalkos/outputs/jool",
+        "-kea-dir",
+        "/run/chalkos/outputs/kea",
+        "-relay-dir",
+        "/run/chalkos/outputs/dhcp-relay"
+      ],
+      "role": "operator",
+      "sandbox": {
+        "CapabilityBoundingSet": [
+          ""
+        ],
+        "ExecPaths": [
+          "/nix/store"
+        ],
+        "LockPersonality": true,
+        "MemoryDenyWriteExecute": true,
+        "NoExecPaths": [
+          "/"
+        ],
+        "NoNewPrivileges": true,
+        "PrivateDevices": true,
+        "PrivateTmp": true,
+        "ProtectClock": true,
+        "ProtectControlGroups": true,
+        "ProtectHome": true,
+        "ProtectHostname": true,
+        "ProtectKernelLogs": true,
+        "ProtectKernelModules": true,
+        "ProtectKernelTunables": true,
+        "ProtectSystem": "strict",
+        "ReadWritePaths": [
+          "/run/router",
+          "/var/lib/router"
+        ],
+        "RestrictAddressFamilies": [
+          "AF_UNIX",
+          "AF_NETLINK"
+        ],
+        "RestrictNamespaces": true,
+        "RestrictRealtime": true,
+        "RestrictSUIDSGID": true,
+        "SupplementaryGroups": [
+          "frrvty"
+        ],
+        "SystemCallArchitectures": "native",
+        "SystemCallFilter": [
+          "@system-service"
+        ]
+      },
+      "schema": {
+        "args": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "effect": "EFFECT_WRITE",
+        "facts": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "name": "release-hold",
+        "timeout": "30s"
+      }
+    },
     "routes": {
       "program": [
         "<store>/bin/chalkos-router-hooks",
