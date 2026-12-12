@@ -26,6 +26,7 @@ nav = [
     { "NAT64 and DNS" = "configure/nat64-and-dns.md" },
     { "DHCP" = "configure/dhcp.md" },
     { "WireGuard" = "configure/wireguard.md" },
+    { "Shaping" = "configure/shaper.md" },
     { "Time server" = "configure/time-server.md" },
   ] },
   { "Operate" = [

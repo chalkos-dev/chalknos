@@ -135,13 +135,16 @@ func Prune(ctx context.Context, run tool.Runner, links func() ([]kernel.Link, er
 }
 
 // pruned reports whether Prune removes a device of the kind and name that no unit declares: a VRF,
-// a WireGuard device, or a macvlan of a virtual router, by the name router-networkd gives it.
+// a WireGuard device, a macvlan of a virtual router or a Shaper's IFB device, by the name
+// router-networkd gives it.
 func pruned(kind, name string) bool {
 	switch kind {
 	case "vrf", "wireguard":
 		return name != ""
 	case "macvlan":
 		return derive.IsVRRPDevice(name)
+	case "ifb":
+		return strings.HasPrefix(name, derive.ShaperDevicePrefix)
 	}
 	return false
 }

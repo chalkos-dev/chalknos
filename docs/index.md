@@ -40,6 +40,7 @@ The other pages cover one feature each:
 | [Route traffic by policy](configure/policy-routing.md) | traffic sent by source, port or DSCP into a VRF, a table or a next hop |
 | [Translate to IPv4 and resolve names](configure/nat64-and-dns.md) | NAT64, DNS64 and local zones, also per VRF |
 | [Run WireGuard](configure/wireguard.md) | WireGuard interfaces, their peers and keys |
+| [Shape an uplink with CAKE](configure/shaper.md) | an uplink's upload and download, shaped below the line's rates |
 | [Serve time with NTP](configure/time-server.md) | an NTP server for the router's networks |
 
 ## How it works

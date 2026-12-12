@@ -1,0 +1,15 @@
+[Match]
+Name=wan0
+
+[CAKE]
+Bandwidth=40M
+CompensationMode=none
+FlowIsolationMode=dual-src-host
+MPUBytes=64
+NAT=yes
+OverheadBytes=18
+PriorityQueueingPreset=diffserv4
+
+[Network]
+DHCP=ipv4
+

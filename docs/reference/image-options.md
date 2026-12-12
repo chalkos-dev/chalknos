@@ -18,6 +18,7 @@ refuses its kinds.
 | `chalkos.router.nat64.enable` | Jool, the kernel module and tool of the NAT64 instances | `NAT64` |
 | `chalkos.router.ntp.enable` | an NTP server, the node's chrony | `TimeServer` |
 | `chalkos.router.resolver.enable` | Unbound, the DNS resolvers of the router's VRFs | `Resolver` |
+| `chalkos.router.shaper.enable` | CAKE on uplinks, with `router-shaper`, which redirects what arrives on them to their IFB devices | `Shaper` |
 | `chalkos.router.vrrp.enable` | vrrpd, which FRR runs only with `chalkos.router.bgp.enable` | `VRRP` |
 | `chalkos.router.wireguard.enable` | WireGuard, whose interfaces networkd runs, with wg from wireguard-tools for its diagnostic | `WireGuard`, `WireGuardPeer` |
 

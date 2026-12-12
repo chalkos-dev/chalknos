@@ -25,6 +25,9 @@
 //	chalkos-router render conntrackd
 //	chalkos-router check chrony-server CHRONYD DIR
 //	chalkos-router diag ntp-clients CHRONYC
+//	chalkos-router render router-shaper
+//	chalkos-router shaper watch FILE
+//	chalkos-router diag shaper FILE
 //
 // render renders an output from the documents on standard input into the directory $OUT; PORT is
 // chalkd's TCP port, which the firewall accepts on the management interfaces. firewall load loads
@@ -54,6 +57,10 @@
 //
 // check chrony-server checks the output chrony-server rendered into DIR with chronyd of path
 // CHRONYD. diag ntp-clients prints the time server's clients and its counts of requests.
+//
+// shaper watch redirects what arrives on each link of FILE, the output router-shaper's, to its IFB
+// device, at start and whenever one of them changes, and removes the redirects of links no longer
+// shaped. diag shaper prints the queueing disciplines of the links and devices of FILE.
 package main
 
 import (
@@ -77,6 +84,7 @@ import (
 	"github.com/chalkos-dev/chalkos-router/pkg/ntp"
 	"github.com/chalkos-dev/chalkos-router/pkg/render"
 	"github.com/chalkos-dev/chalkos-router/pkg/services"
+	"github.com/chalkos-dev/chalkos-router/pkg/shaper"
 	"github.com/chalkos-dev/chalkos-router/pkg/vrf"
 	"github.com/chalkos-dev/chalkos-router/pkg/vrrp"
 	"github.com/chalkos-dev/chalkos-router/pkg/vrrp/track"
@@ -111,7 +119,10 @@ const usage = `usage:
   chalkos-router render chrony-server
   chalkos-router render conntrackd
   chalkos-router check chrony-server CHRONYD DIR
-  chalkos-router diag ntp-clients CHRONYC`
+  chalkos-router diag ntp-clients CHRONYC
+  chalkos-router render router-shaper
+  chalkos-router shaper watch FILE
+  chalkos-router diag shaper FILE`
 
 // renderers are the outputs chalkos-router render writes, by name, with their arguments.
 var renderers = map[string]func(args []string, in derive.Input, out string) error{
@@ -146,6 +157,12 @@ var renderers = map[string]func(args []string, in derive.Input, out string) erro
 			return fmt.Errorf("%s", usage)
 		}
 		return render.Conntrackd(in, out)
+	},
+	"router-shaper": func(args []string, in derive.Input, out string) error {
+		if len(args) != 0 {
+			return fmt.Errorf("%s", usage)
+		}
+		return render.RouterShaper(in, out)
 	},
 	"chrony-server": func(args []string, in derive.Input, out string) error {
 		if len(args) != 0 {
@@ -283,6 +300,18 @@ func run(args []string) error {
 		return h.RunServices(context.Background(), s, len(args) == 4)
 	case len(args) >= 4 && args[0] == "vrrp" && args[1] == "watch":
 		return watchVRRP(context.Background(), args[2], args[3:])
+	case len(args) == 3 && args[0] == "shaper" && args[1] == "watch":
+		return watchShaper(context.Background(), args[2])
+	case len(args) == 3 && args[0] == "diag" && args[1] == "shaper":
+		links, err := shaper.Read(args[2])
+		if err != nil {
+			return err
+		}
+		var names []string
+		for _, l := range links {
+			names = append(names, l.Interface, l.Device)
+		}
+		return kernel.WriteQdiscs(os.Stdout, names)
 	case len(args) == 3 && args[0] == "vrrp" && args[1] == "track":
 		return trackVRRP(context.Background(), args[2])
 	case len(args) == 4 && args[0] == "check" && args[1] == "kea":
@@ -414,4 +443,28 @@ func trackVRRP(ctx context.Context, config string) error {
 		return slices.ContainsFunc(routers, func(r track.Router) bool { return slices.Contains(r.Links, name) })
 	}
 	return vrrp.Watch(ctx, changes, func(name string) bool { return tracked(name) || !derive.IsVRRPDevice(name) }, vrrpSettle, retried)
+}
+
+// watchShaper keeps the redirects of the links of the file, the output router-shaper's, to their
+// IFB devices: at start, and whenever the kernel announces one of the links or devices. Without
+// a shaped link it removes the redirects left and ends.
+func watchShaper(ctx context.Context, file string) error {
+	links, err := shaper.Read(file)
+	if err != nil {
+		return err
+	}
+	keep := func(context.Context) error { return shaper.Keep(kernel.Shaper{}, links) }
+	if len(links) == 0 {
+		return keep(ctx)
+	}
+	changes, err := kernel.LinkChanges(ctx, func(err error) {
+		fmt.Fprintf(os.Stderr, "chalkos-router: the kernel's announcements of network devices: %v\n", err)
+	})
+	if err != nil {
+		return err
+	}
+	shaped := func(name string) bool {
+		return slices.ContainsFunc(links, func(l shaper.Link) bool { return l.Interface == name || l.Device == name })
+	}
+	return vrrp.Watch(ctx, changes, shaped, vrrpSettle, keep)
 }

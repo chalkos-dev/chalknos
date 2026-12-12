@@ -61,6 +61,7 @@ func TestPruneDevices(t *testing.T) {
 	touch(t, filepath.Join(rendered, "00-vrf-masked.netdev"), "[NetDev]\nKind=vrf\nName=masked\n[VRF]\nTable=600\n")
 	touch(t, filepath.Join(rendered, "30-wg0.netdev"), "[NetDev]\nKind=wireguard\nName=wg0\n")
 	touch(t, filepath.Join(rendered, "00-vrrp4-1.netdev"), "[NetDev]\nKind=macvlan\nName=vrrp4-1\nMACAddress=00:00:5e:00:01:01\n")
+	touch(t, filepath.Join(rendered, "00-ifb-wan.netdev"), "[NetDev]\nKind=ifb\nName=ifb-wan\n")
 	touch(t, filepath.Join(etc, "10-local.netdev"), "[NetDev]\nName = local\nKind = vrf\n[VRF]\nTable = 500\n")
 	if err := os.Symlink(os.DevNull, filepath.Join(etc, "00-vrf-masked.netdev")); err != nil {
 		t.Fatal(err)
@@ -80,6 +81,9 @@ func TestPruneDevices(t *testing.T) {
 			{Name: "vrrp6-1", Kind: "macvlan"},
 			{Name: "mv0", Kind: "macvlan"},
 			{Name: "vrrp4-1", Kind: "wireguard"},
+			{Name: "ifb-wan", Kind: "ifb"},
+			{Name: "ifb-old", Kind: "ifb"},
+			{Name: "ifb0", Kind: "ifb"},
 		}, nil
 	}
 	r.Rules = append(r.Rules, tooltest.Rule{Prefix: "ip -6 route flush table 400 ", Err: errors.New("exit status 2")})
@@ -99,6 +103,7 @@ func TestPruneDevices(t *testing.T) {
 		"ip link delete wg1",
 		"ip link delete vrrp6-1",
 		"ip link delete vrrp4-1",
+		"ip link delete ifb-old",
 	}
 	if !slices.Equal(r.Calls, want) {
 		t.Errorf("calls = %q, want %q", r.Calls, want)
