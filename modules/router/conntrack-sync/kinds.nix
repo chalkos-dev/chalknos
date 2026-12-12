@@ -22,7 +22,7 @@ in
       interface = mkOption {
         type = interfaceName;
         example = "sync0";
-        description = "Link to the other router, by name, in the default VRF, which carries the synchronisation alone, as conntrackd's manual wants; a Network document gives it an address in the other router's network.";
+        description = "Link to the other router, by name, in the default VRF, which carries the synchronisation alone, as conntrackd's manual wants, or a WireGuard of the default VRF; a Network document, or the WireGuard, gives it an address in the other router's network. Nothing authenticates the synchronisation: every host that can send on the link from the other router's address can write the router's connection table, NAT bindings included, past the firewall's policies. Give a link only the two routers share, or a WireGuard between them.";
       };
       peer = chalkosLib.mkOption {
         type = address;

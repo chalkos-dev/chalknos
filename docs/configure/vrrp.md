@@ -129,7 +129,7 @@ links.
 
 A router that takes the addresses over knows none of the other's connections, so its firewall
 drops their packets as new ones from the wrong side. A `ConntrackSync` on each router synchronises
-their connection tracking over a link of their own:
+their connection tracking over a link only the two routers share:
 
 ```yaml
 apiVersion: router.chalkos.dev/v1alpha1
@@ -139,13 +139,67 @@ spec: {interface: sync0, peer: "2001:db8:ff::2"}
 ```
 
 - `interface` is a link of the default VRF that carries the synchronisation alone, as conntrackd's
-  manual wants; its `Network` gives it an address in the network of `peer`, the other router's
-  address on the link.
+  manual wants, or a `WireGuard` of the default VRF. Its `Network`, or the `WireGuard`, gives it an
+  address in the network of `peer`, the other router's address on the link.
 - conntrackd sends the other router each connection the router forwards and writes the other's
-  into its own table at once, so a connection finds its state on whichever router it comes to. It
-  leaves out the connections to and from the router's static addresses; those of an address from
-  DHCP or router advertisements go along.
+  into its own table at once. A TCP connection finds its state on whichever router it comes to.
+  A UDP flow does too while it is recent: the other router's copy keeps the timeout of the last
+  change the kernel reported, about two minutes for a flow it counts as a stream, and the kernel
+  reports none of the packets after that. The state of a long UDP flow, such as WireGuard's, QUIC's
+  or a call's, is gone from the other router after about two minutes, and after a failover the
+  first packet from outside is dropped until the inside sends again.
+- It leaves out the connections the router itself opens or accepts on its static and virtual
+  addresses, and those of link-local, multicast and broadcast addresses, which each router tracks
+  itself. The connections of an address from DHCP or router advertisements go along.
 - The firewall accepts conntrackd's UDP port 3780 on the link from `peer` alone.
+- conntrackd restarts when its config changes, as when a `Network` gives the router another static
+  address. A restarted conntrackd takes the whole kernel table into its cache, the other router's
+  connections too, and never learns when those end. When the other router's conntrackd restarts
+  later, it asks for the whole table and may get back connections that have ended, as established
+  ones, for up to the kernel's TCP timeout. Only their exact addresses and ports pass the firewall.
+
+Nothing authenticates the synchronisation. conntrackd writes what arrives on UDP port 3780 straight
+into the kernel's connection table, and the firewall checks only the source address, which any host
+on the link can forge, with a raw socket or by spoofing ARP or neighbour discovery. A forged message
+can add established connections or NAT bindings that let traffic from the WAN in past the zone
+policies. Use a link that only the two routers share, a cable or a VLAN of their own:
+
+```yaml
+apiVersion: networkd.chalkos.dev/v1alpha1
+kind: Network
+metadata: {name: 80-sync0}
+spec:
+  match: {name: sync0}
+  network: {address: ["2001:db8:ff::1/64"]}
+```
+
+Or synchronise over a `WireGuard` between the routers, which authenticates every packet, so its own
+UDP packets may cross a shared link such as the LAN. r1's side, whose private key and r2's public
+key [Run WireGuard](wireguard.md) shows how to make:
+
+```yaml
+apiVersion: router.chalkos.dev/v1alpha1
+kind: WireGuard
+metadata: {name: wg-sync}
+spec:
+  listenPort: 51821
+  addresses: ["fd00:ff::1/64"]
+  privateKey: {secretRef: {name: wireguard, key: sync}}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: WireGuardPeer
+metadata: {name: r2-sync}
+spec:
+  interface: wg-sync
+  publicKey: <contents of r2-sync.pub>
+  allowedIPs: ["fd00:ff::2/128"]
+  endpoint: "192.0.2.3:51821"
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: ConntrackSync
+metadata: {name: sync}
+spec: {interface: wg-sync, peer: "fd00:ff::2"}
+```
 
 A connection that a `masquerade` translated to the old master's own address still ends: give the
 uplink a virtual router too and translate to its virtual address with `snat`, which the other
