@@ -3,6 +3,8 @@ package vrrp
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -48,12 +50,27 @@ func TestWatch(t *testing.T) {
 	})
 }
 
-// Watch returns reload's error, and nil once its context ends.
+// Watch goes on after a failing reload, until the announcements end, and returns nil once its
+// context ends.
 func TestWatchEnds(t *testing.T) {
-	failed := errors.New("router-dhcp.service is not loaded")
-	if err := Watch(context.Background(), nil, time.Millisecond, func(context.Context) error { return failed }); !errors.Is(err, failed) {
-		t.Errorf("Watch with a failing reload = %v", err)
-	}
+	testwait.Bubble(t, func(t *testing.T) {
+		changes := make(chan string)
+		reloads := 0
+		done := make(chan error)
+		go func() {
+			done <- Watch(context.Background(), changes, time.Millisecond, func(context.Context) error {
+				reloads++
+				return errors.New("router-dhcp.service is not loaded")
+			})
+		}()
+		changes <- "vrrp4-1"
+		// The settle passes, in the bubble's virtual time, and the second reload fails too.
+		time.Sleep(10 * time.Millisecond)
+		close(changes)
+		if err := <-done; !errors.Is(err, errClosed) || reloads != 2 {
+			t.Errorf("Watch with a failing reload = %v after %d reloads", err, reloads)
+		}
+	})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := Watch(ctx, make(chan string), time.Millisecond, func(context.Context) error { return nil }); err != nil {
@@ -62,13 +79,22 @@ func TestWatchEnds(t *testing.T) {
 }
 
 // The reload reloads a reconciler that runs, restarts one that failed, and goes on after a failure,
-// which it returns.
+// which it returns; without a gate in the output's directory it reloads nothing.
 func TestReloader(t *testing.T) {
+	dir := t.TempDir()
+	units := []string{"router-dhcp.service", "router-dhcp-relays.service"}
+	idle := &tooltest.Runner{}
+	if err := Reloader(idle, dir, units)(context.Background()); err != nil || len(idle.Calls) != 0 {
+		t.Errorf("reload without a gate: %v, calls %q", err, idle.Calls)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "kea-dhcp4.vrrp"), []byte("vrrp4-1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	r := &tooltest.Runner{Rules: []tooltest.Rule{
 		{Prefix: "systemctl is-failed --quiet router-dhcp.service", Err: errors.New("exit status 1")},
 		{Prefix: "systemctl try-reload-or-restart router-dhcp.service", Err: errors.New("exit status 1")},
 	}}
-	err := Reloader(r, []string{"router-dhcp.service", "router-dhcp-relays.service"})(context.Background())
+	err := Reloader(r, dir, units)(context.Background())
 	want := []string{
 		"systemctl is-failed --quiet router-dhcp.service",
 		"systemctl try-reload-or-restart router-dhcp.service",

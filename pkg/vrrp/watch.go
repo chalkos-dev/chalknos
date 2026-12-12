@@ -7,21 +7,28 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
+	"path/filepath"
 	"time"
 
 	"github.com/chalkos-dev/chalkos-router/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/services"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
 
-// Watch calls reload once, and again whenever changes, the names of the devices the kernel
-// announces, named a virtual router's device and settle passed without another announcement, so
-// that the two devices of a transition cost one reload. A reload reads the devices itself, and
-// announcements during a reload wait for it, so the last reload sees the last change. It returns
-// reload's error, errClosed once changes closes, and nil once ctx ends.
+// Watch calls reload once, and again settle after changes, the names of the devices the kernel
+// announces, named a virtual router's device, so that the two devices of a transition cost one
+// reload; announcements within settle add none. A reload reads the devices itself, and
+// announcements during a reload wait for it, so the last reload sees the last change. It logs
+// reload's errors and goes on watching, as the next change may need the reload that failed. It
+// returns errClosed once changes closes, and nil once ctx ends.
 func Watch(ctx context.Context, changes <-chan string, settle time.Duration, reload func(context.Context) error) error {
-	if err := reload(ctx); err != nil {
-		return err
+	logged := func() {
+		if err := reload(ctx); err != nil && ctx.Err() == nil {
+			log.Print(err)
+		}
 	}
+	logged()
 	for {
 		if err := await(ctx, changes); err != nil {
 			if ctx.Err() != nil {
@@ -44,9 +51,7 @@ func Watch(ctx context.Context, changes <-chan string, settle time.Duration, rel
 				settled = true
 			}
 		}
-		if err := reload(ctx); err != nil {
-			return err
-		}
+		logged()
 	}
 }
 
@@ -74,10 +79,13 @@ func await(ctx context.Context, changes <-chan string) error {
 // Reloader is Watch's reload of the reconcilers units: systemctl try-reload-or-restart, which
 // leaves a reconciler that does not run alone, and restart for one that failed, as a run that failed
 // for one instance may have started another, whose gate the next announcement closes. It goes on
-// after a failure and returns them all, which ends Watch: systemd starts it again, and its first
-// reload tries again.
-func Reloader(run tool.Runner, units []string) func(context.Context) error {
+// after a failure and returns them all. While dir, the reconcilers' output directory, holds no
+// gate, *.vrrp, no instance follows a virtual router, and it reloads nothing.
+func Reloader(run tool.Runner, dir string, units []string) func(context.Context) error {
 	return func(ctx context.Context) error {
+		if gates, err := filepath.Glob(filepath.Join(dir, "*"+services.GateExt)); err != nil || len(gates) == 0 {
+			return err
+		}
 		var errs []error
 		for _, u := range units {
 			verb := "try-reload-or-restart"

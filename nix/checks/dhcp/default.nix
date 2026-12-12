@@ -146,7 +146,7 @@ pkgs.testers.runNixOSTest {
           Type = "oneshot";
           ExecStart = "${pkgs.coreutils}/bin/true";
         };
-        router-vrrp-roles.serviceConfig.ExecStart = "${lib.getExe chalkos-router} vrrp watch router-dhcp.service";
+        router-vrrp-roles.serviceConfig.ExecStart = "${lib.getExe chalkos-router} vrrp watch ${gated} router-dhcp.service";
       };
   };
   testScript = ''

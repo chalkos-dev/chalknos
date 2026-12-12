@@ -126,11 +126,11 @@ func ProtocolRoutes(family, proto int) ([]TableRoute, error) {
 
 // LinkChanges sends the name of each network device of the node's network namespace that the
 // kernel announces anew, as on a change of its state, until ctx ends; the channel closes then, or
-// when the kernel's socket fails.
-func LinkChanges(ctx context.Context) (<-chan string, error) {
+// when the kernel's socket fails, whose error goes to onError first.
+func LinkChanges(ctx context.Context, onError func(error)) (<-chan string, error) {
 	updates := make(chan netlink.LinkUpdate)
 	if err := netlink.LinkSubscribeWithOptions(updates, ctx.Done(), netlink.LinkSubscribeOptions{
-		ErrorCallback: func(error) {},
+		ErrorCallback: onError,
 	}); err != nil {
 		return nil, fmt.Errorf("subscribe to the node's network devices: %w", err)
 	}

@@ -44,7 +44,7 @@ in
         # held down: no router holds the virtual addresses, and no gated server runs, before vrrpd
         # made it master.
         services.udev.extraRules = ''
-          ACTION=="add", SUBSYSTEM=="net", KERNEL=="vrrp[46]-*", RUN+="${pkgs.iproute2}/bin/ip link set %k protodown on"
+          ACTION=="add", SUBSYSTEM=="net", KERNEL=="vrrp[46]-*", RUN+="${lib.getExe pkgs.chalkos.iproute2-ip} link set %k protodown on"
         '';
 
         # The rules of the kind, refusals of the renderers, and a case of the kind's schema or rules
@@ -78,7 +78,7 @@ in
           wantedBy = [ "multi-user.target" ];
           path = [ config.systemd.package ];
           serviceConfig = chalkosLib.sandbox.hardened // {
-            ExecStart = "${lib.getExe chalkos-router} vrrp watch router-dhcp.service";
+            ExecStart = "${lib.getExe chalkos-router} vrrp watch ${config.chalkos.outputs.kea.dir} router-dhcp.service";
             Restart = "always";
             RestartSec = 5;
             RestrictAddressFamilies = [
