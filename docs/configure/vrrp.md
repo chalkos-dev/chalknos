@@ -13,13 +13,14 @@ document runs no virtual router.
 ## Before you begin
 
 You need two routers set up as [Set up a router](set-up.md) describes, on the same LAN, and an
-operator client file. FRR runs VRRP, so the image must carry FRR, as router images do unless their
-modules set `chalkos.router.bgp.enable` to `false`. An image without FRR does not accept the kind:
-`chalkctl validate` reports that it `does not accept kind "VRRP"`.
+operator client file. FRR runs VRRP, so the image must carry FRR and vrrpd, as router images do
+unless their modules set `chalkos.router.bgp.enable` or `chalkos.router.vrrp.enable` to `false`. An
+image without them does not accept the kind: `chalkctl validate` reports that it `does not accept
+kind "VRRP"`.
 
-Each router's LAN link needs a `Network` document that names it alone, by its name, and gives it
-an address of its own in each family the virtual router holds: VRRP sends its IPv4 advertisements
-from the link's first IPv4 address.
+Each router's LAN link needs a `Network` document that names it alone, by its name, that networkd
+manages, and that gives the link an address of its own in each family the virtual router holds:
+VRRP sends its IPv4 advertisements from the link's first IPv4 address, static or taken by DHCP.
 
 ## Share the LAN's gateway
 
@@ -45,7 +46,9 @@ r2's document is the same without `priority`, which is 100 by default.
   `00:00:5e:00:01:<vrid>` for IPv4 and `00:00:5e:00:02:<vrid>` for IPv6. A router gives each of its
   virtual routers an ID of its own, whatever its link.
 - `priority`, from 1 to 254, decides the election; among equal priorities the router of the higher
-  address wins.
+  address wins. For IPv6 that address is the device's random link-local address, which changes at
+  each boot, so with equal priorities the IPv6 master is a matter of chance and may differ from the
+  IPv4 master. Give the routers distinct priorities.
 - `preempt`, `true` by default, has a router take the addresses from a master of a lower priority;
   `false` leaves them with the master until it fails.
 - `advertisementIntervalMs`, 1000 by default, a multiple of 10, is how often the master advertises
@@ -116,6 +119,8 @@ The renderers check the link and the addresses:
 | `VRRP/lan: spec.interface: no Network matches lan9, whose Network takes the virtual router's devices; give the link a Network` | Give the link a `Network` document. |
 | `VRRP/lan: spec.interface: tenant is the device of VRF tenant, which holds no virtual router; give a link of the VRF` | Name a link of the VRF. |
 | `Network/30-lan0: spec.match: Network 30-lan0 may match other links than lan0, the link of VRRP lan, and networkd would put the virtual router's devices on each; give lan0 a Network of its own` | Give the link a `Network` that names it alone. |
+| `Network/30-lan0: spec.link.unmanaged: Network 30-lan0 leaves lan0, the link of VRRP lan, unmanaged, so networkd creates none of the virtual router's devices; give the link a Network that networkd manages` | Drop `unmanaged` from the link's `Network`. |
+| `VRRP/lan: spec.addresses: Network 30-lan0 gives lan0, the link of VRRP lan, no IPv4 address, which vrrpd sends the virtual router's IPv4 advertisements from; give the link an IPv4 address of its own, or DHCP: ipv4` | Give the link an IPv4 address in its `Network`, or take one by DHCP. |
 | `VRRP/lan: spec.addresses[0]: Network 30-lan0 gives a link the address 192.0.2.2, which the virtual router holds; drop it from the Network` | Give the virtual router an address of no link. |
 | `VRRP/guest: spec.addresses[0]: VRRP lan holds 192.0.2.1 already; give each virtual address to one virtual router` | Drop the address from one of them. |
 | `Network/00-all: metadata.name: Network 00-all matches the device vrrp4-1 of a virtual router before 00-vrrp4-1; rename it to sort after 00-vrrp4-1` | Rename the `Network`, or narrow its `Name=`. |
@@ -126,10 +131,23 @@ The renderers check the link and the addresses:
   and those translated to the old master's own address.
 - The router's other services, such as its DHCP servers and resolvers, run on both routers,
   whichever holds the addresses.
-- No VRRPv2, no tracking of a link or route that lowers the priority, and no authentication, which
-  VRRPv3 does not know.
+- No tracking: FRR's vrrpd watches neither the router's uplinks nor its BGP or OSPF sessions. A
+  master that loses its uplink or its sessions keeps the virtual addresses, and the LAN's traffic
+  to the outside is lost until the router fails or loses its LAN link, or an operator lowers its
+  priority. [Issue #97](https://github.com/chalkos-dev/chalkos-router/issues/97) tracks lowering
+  the priority while the uplink or routing is down.
+- No VRRPv2, and no authentication, which VRRPv3 does not know.
 - A backup still takes the frames to the virtual MAC address that a switch floods to it, until the
   switch learns where the master is.
+- A router whose devices come up, at boot or when a virtual router is added, holds them up until
+  vrrpd takes them over and holds a backup's down. In that window the router may answer ARP and
+  neighbour solicitations from the virtual MAC address, and the switch may send the hosts' frames
+  to it, until the master's next advertisement, at most one interval later.
+- Removing a virtual router, one of its families, or changing its `vrid` deletes its devices before
+  FRR reloads. The master's vrrpd cannot send its last advertisement, of priority 0, through a
+  deleted device, so the backup takes over after about three intervals, not at once. To hand over
+  at once, lower the master's `priority` below the backup's and deliver that first; the backup,
+  with `preempt` on, takes over.
 - A link whose last virtual router goes keeps `arp_ignore=1` until the router reboots, as
   systemd-sysctl sets the keys it reads and resets none: the link answers ARP for its own
   addresses alone until then.
