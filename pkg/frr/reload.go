@@ -62,10 +62,11 @@ func Reload(ctx context.Context, r tool.Runner, vtysh, dir string, target *Confi
 			// The next pass reads what FRR took, and fails on what it did not.
 			logger.Printf("vtysh refused commands of pass %d: %v", pass, err)
 		}
+		// The running config shows no refresh, so no later pass would run one again.
 		if again := refresh(plan); !again.Empty() {
 			logger.Printf("pass %d refreshes:\n%s", pass, again)
 			if err := apply(ctx, r, vtysh, dir, again); err != nil {
-				logger.Printf("vtysh refused the refresh of pass %d: %v", pass, err)
+				return fmt.Errorf("vtysh refused the refresh of the sessions whose advertise-map pass %d removed, which keep withholding its routes: %v; %s", pass, err, restart)
 			}
 		}
 	}
