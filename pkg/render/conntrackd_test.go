@@ -25,10 +25,15 @@ func syncInput(t *testing.T, spec string) derive.Input {
 }
 
 // conntrackd synchronises over UDP from the link's address in the peer's network, writes the
-// peer's connections into the kernel's table at once and leaves out the router's own.
+// peer's connections into the kernel's table at once and leaves out the router's own, the virtual
+// routers', link-local, multicast and broadcast ones.
 func TestConntrackd(t *testing.T) {
 	out := t.TempDir()
-	if err := Conntrackd(syncInput(t, `{"interface": "sync0", "peer": "192.0.2.254"}`), out); err != nil {
+	in := syncInput(t, `{"interface": "sync0", "peer": "192.0.2.254"}`)
+	in.Documents["VRRP"] = docs(t, map[string]map[string]string{"VRRP": {
+		"lan": vrrpSpec("lan0", 1, 100, true, `"198.51.100.254/24", "2001:db8:1::fe/64"`),
+	}}).Documents["VRRP"]
+	if err := Conntrackd(in, out); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(out, ConntrackdFile))
@@ -40,8 +45,10 @@ func TestConntrackd(t *testing.T) {
 		"\tUDP {\n\t\tIPv4_address 192.0.2.253\n\t\tIPv4_Destination_Address 192.0.2.254\n\t\tPort 3780\n\t\tInterface sync0\n\t\tChecksum yes\n\t}\n}\n" +
 		"General {\n\tSystemd yes\n\tSyslog yes\n\tLockFile /run/conntrackd/lock\n\tUNIX {\n\t\tPath /run/conntrackd/ctl\n\t}\n" +
 		"\tFilter From Kernelspace {\n\t\tAddress Ignore {\n" +
-		"\t\t\tIPv4_address 127.0.0.1\n\t\t\tIPv4_address 192.0.2.253\n\t\t\tIPv4_address 198.51.100.1\n\t\t\tIPv4_address 203.0.113.1\n" +
-		"\t\t\tIPv6_address ::1\n\t\t\tIPv6_address 2001:db8:1::1\n\t\t}\n\t}\n}\n"
+		"\t\t\tIPv4_address 127.0.0.1\n\t\t\tIPv4_address 192.0.2.253\n\t\t\tIPv4_address 198.51.100.1\n\t\t\tIPv4_address 198.51.100.254\n" +
+		"\t\t\tIPv4_address 203.0.113.1\n\t\t\tIPv4_address 224.0.0.0/4\n\t\t\tIPv4_address 255.255.255.255\n" +
+		"\t\t\tIPv6_address ::1\n\t\t\tIPv6_address 2001:db8:1::1\n\t\t\tIPv6_address 2001:db8:1::fe\n\t\t\tIPv6_address fe80::/10\n" +
+		"\t\t\tIPv6_address ff00::/8\n\t\t}\n\t}\n}\n"
 	if string(got) != want {
 		t.Errorf("%s =\n%s\nwant\n%s", ConntrackdFile, got, want)
 	}
@@ -72,6 +79,32 @@ func TestConntrackdRefusals(t *testing.T) {
 		if err := Conntrackd(syncInput(t, spec), t.TempDir()); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: error %v, want %q", spec, err, want)
 		}
+	}
+}
+
+// A WireGuard between the routers carries the synchronisation from its own address, which, as the
+// other router's, the firewall's rule and the ignored addresses take.
+func TestConntrackdWireGuard(t *testing.T) {
+	in := docs(t, map[string]map[string]string{
+		"WireGuard":     {"wg-sync": `{"listenPort": 51821, "addresses": ["fd00:ff::1/64"], "privateKey": {"secretRef": {"name": "wg", "key": "private"}}}`},
+		"ConntrackSync": {"sync": `{"interface": "wg-sync", "peer": "fd00:ff::2"}`},
+	})
+	out := t.TempDir()
+	if err := Conntrackd(in, out); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(out, ConntrackdFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"\t\tIPv6_address fd00:ff::1\n\t\tIPv6_Destination_Address fd00:ff::2\n", "\t\tInterface wg-sync\n", "\t\t\tIPv6_address fd00:ff::1\n"} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("%s lacks %q:\n%s", ConntrackdFile, want, got)
+		}
+	}
+	in.Documents["ConntrackSync"] = docs(t, map[string]map[string]string{"ConntrackSync": {"sync": `{"interface": "wg-sync", "peer": "fd00:fe::2"}`}}).Documents["ConntrackSync"]
+	if err := Conntrackd(in, t.TempDir()); err == nil || !strings.Contains(err.Error(), "WireGuard wg-sync has no address in the network of fd00:fe::2") {
+		t.Errorf("error %v", err)
 	}
 }
 

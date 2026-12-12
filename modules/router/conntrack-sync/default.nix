@@ -30,11 +30,16 @@ in
     chalkos.kinds = kinds;
 
     chalkos.outputs.conntrackd = {
-      # The VRFs and the Networks give the link its VRF and its address.
-      inputs = lib.attrNames kinds ++ [
-        "VRF"
-        "Network"
-      ];
+      # The VRFs, the Networks and the WireGuards give the link its VRF and its address, and they
+      # and the virtual routers the addresses whose connections stay out.
+      inputs =
+        lib.attrNames kinds
+        ++ [
+          "VRF"
+          "Network"
+        ]
+        ++ lib.optional (config.chalkos.router.bgp.enable && config.chalkos.router.vrrp.enable) "VRRP"
+        ++ lib.optional config.chalkos.router.wireguard.enable "WireGuard";
       render = "${lib.getExe chalkos-router} render conntrackd";
     };
     # The firewall opens conntrackd's port.
