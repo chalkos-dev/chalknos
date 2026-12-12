@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/chalkos-dev/chalkos-router/compare/v0.13.0...v0.14.0) (2026-12-12)
+
+
+### Features
+
+* report and release a VRRP hold that an abandoned run left ([#98](https://github.com/chalkos-dev/chalkos-router/issues/98)) ([53bf4d3](https://github.com/chalkos-dev/chalkos-router/commit/53bf4d3cbcc3af586ea44135825f3971c5ed27ab))
+
 ## [0.13.0](https://github.com/chalkos-dev/chalkos-router/compare/v0.12.1...v0.13.0) (2026-12-12)
 
 
