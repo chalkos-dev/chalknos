@@ -1,0 +1,425 @@
+diff --git a/vrrpd/vrrp.c b/vrrpd/vrrp.c
+index b8e0c99..898a564 100644
+--- a/vrrpd/vrrp.c
++++ b/vrrpd/vrrp.c
+@@ -29,6 +29,7 @@
+ 
+ DEFINE_MTYPE_STATIC(VRRPD, VRRP_IP, "VRRP IP address");
+ DEFINE_MTYPE_STATIC(VRRPD, VRRP_RTR, "VRRP Router");
++DEFINE_MTYPE_STATIC(VRRPD, VRRP_TRACK, "VRRP tracked interface");
+ 
+ /* statics */
+ struct hash *vrrp_vrouters_hash;
+@@ -367,11 +368,109 @@ void vrrp_check_start(struct vrrp_vrouter *vr)
+ 			  vr->vrid, family2str(r->family), whynot);
+ }
+ 
++/*
++ * Whether a tracked interface of the Virtual Router is missing or not
++ * operative. A tracked interface may be in any VRF, such as an uplink in the
++ * default VRF of a Virtual Router in another.
++ */
++static bool vrrp_track_down(const struct vrrp_vrouter *vr)
++{
++	struct listnode *ln;
++	const char *name;
++	struct vrf *vrf;
++	struct interface *ifp;
++
++	for (ALL_LIST_ELEMENTS_RO(vr->track_ifs, ln, name)) {
++		ifp = NULL;
++		RB_FOREACH (vrf, vrf_id_head, &vrfs_by_id) {
++			ifp = if_lookup_by_name_vrf(name, vrf);
++			if (ifp)
++				break;
++		}
++		if (!ifp || !if_is_operative(ifp))
++			return true;
++	}
++	return false;
++}
++
++/*
++ * Apply the priority the Virtual Router runs at: its configured one, or
++ * track_priority while a tracked interface is down. A changed priority goes
++ * into the next advertisement; a Backup of a higher priority that preempts
++ * then takes over from a Master.
++ */
++static void vrrp_update_priority(struct vrrp_vrouter *vr)
++{
++	uint8_t priority = vrrp_track_down(vr) ? vr->track_priority
++					       : vr->priority;
++	struct vrrp_router *r[] = {vr->v4, vr->v6};
++
++	for (size_t i = 0; i < array_size(r); i++) {
++		if (r[i]->priority == priority)
++			continue;
++		zlog_info(VRRP_LOGPFX VRRP_LOGPFX_VRID VRRP_LOGPFX_FAM
++			  "Priority %u -> %u", vr->vrid,
++			  family2str(r[i]->family), r[i]->priority, priority);
++		r[i]->priority = priority;
++	}
++}
++
+ void vrrp_set_priority(struct vrrp_vrouter *vr, uint8_t priority)
+ {
+ 	vr->priority = priority;
+-	vr->v4->priority = priority;
+-	vr->v6->priority = priority;
++	vrrp_update_priority(vr);
++}
++
++void vrrp_track_add(struct vrrp_vrouter *vr, const char *ifname)
++{
++	struct listnode *ln;
++	const char *name;
++
++	for (ALL_LIST_ELEMENTS_RO(vr->track_ifs, ln, name))
++		if (strmatch(name, ifname))
++			return;
++	listnode_add(vr->track_ifs, XSTRDUP(MTYPE_VRRP_TRACK, ifname));
++	vrrp_update_priority(vr);
++}
++
++void vrrp_track_del(struct vrrp_vrouter *vr, const char *ifname)
++{
++	struct listnode *ln, *nn;
++	char *name;
++
++	for (ALL_LIST_ELEMENTS(vr->track_ifs, ln, nn, name)) {
++		if (!strmatch(name, ifname))
++			continue;
++		list_delete_node(vr->track_ifs, ln);
++		XFREE(MTYPE_VRRP_TRACK, name);
++	}
++	vrrp_update_priority(vr);
++}
++
++void vrrp_set_track_priority(struct vrrp_vrouter *vr, uint8_t priority)
++{
++	vr->track_priority = priority;
++	vrrp_update_priority(vr);
++}
++
++/*
++ * Apply the priorities of the Virtual Routers that track the interface, which
++ * went up or down.
++ */
++static void vrrp_track_if_changed(struct interface *ifp)
++{
++	struct list *vrs = hash_to_list(vrrp_vrouters_hash);
++	struct listnode *ln, *tn;
++	struct vrrp_vrouter *vr;
++	const char *name;
++
++	for (ALL_LIST_ELEMENTS_RO(vrs, ln, vr))
++		for (ALL_LIST_ELEMENTS_RO(vr->track_ifs, tn, name))
++			if (strmatch(name, ifp->name)) {
++				vrrp_update_priority(vr);
++				break;
++			}
++	list_delete(&vrs);
+ }
+ 
+ void vrrp_set_advertisement_interval(struct vrrp_vrouter *vr,
+@@ -637,6 +736,8 @@ struct vrrp_vrouter *vrrp_vrouter_create(struct interface *ifp, uint8_t vrid,
+ 	vr->checksum_with_ipv4_pseudoheader =
+ 		vd.checksum_with_ipv4_pseudoheader;
+ 	vr->shutdown = vd.shutdown;
++	vr->track_ifs = list_new();
++	vr->track_priority = VRRP_DEFAULT_TRACK_PRIORITY;
+ 
+ 	vr->v4 = vrrp_router_create(vr, AF_INET);
+ 	vr->v6 = vrrp_router_create(vr, AF_INET6);
+@@ -650,6 +751,12 @@ struct vrrp_vrouter *vrrp_vrouter_create(struct interface *ifp, uint8_t vrid,
+ 
+ void vrrp_vrouter_destroy(struct vrrp_vrouter *vr)
+ {
++	char *name;
++	struct listnode *ln, *nn;
++
++	for (ALL_LIST_ELEMENTS(vr->track_ifs, ln, nn, name))
++		XFREE(MTYPE_VRRP_TRACK, name);
++	list_delete(&vr->track_ifs);
+ 	vrrp_router_destroy(vr->v4);
+ 	vrrp_router_destroy(vr->v6);
+ 	hash_release(vrrp_vrouters_hash, vr);
+@@ -2178,6 +2285,7 @@ void vrrp_if_up(struct interface *ifp)
+ 
+ 	list_delete(&vrs);
+ 
++	vrrp_track_if_changed(ifp);
+ 	vrrp_autoconfig_if_up(ifp);
+ }
+ 
+@@ -2204,6 +2312,7 @@ void vrrp_if_down(struct interface *ifp)
+ 
+ 	list_delete(&vrs);
+ 
++	vrrp_track_if_changed(ifp);
+ 	vrrp_autoconfig_if_down(ifp);
+ }
+ 
+diff --git a/vrrpd/vrrp.h b/vrrpd/vrrp.h
+index 0ac9b1f..2c4db2e 100644
+--- a/vrrpd/vrrp.h
++++ b/vrrpd/vrrp.h
+@@ -42,6 +42,7 @@
+ #define VRRP_DEFAULT_ACCEPT true
+ #define VRRP_DEFAULT_CHECKSUM_WITH_IPV4_PSEUDOHEADER true
+ #define VRRP_DEFAULT_SHUTDOWN false
++#define VRRP_DEFAULT_TRACK_PRIORITY 1
+ 
+ /* User compatibility constant */
+ #define CS2MS 10
+@@ -263,6 +264,14 @@ struct vrrp_vrouter {
+ 	 */
+ 	bool checksum_with_ipv4_pseudoheader;
+ 
++	/*
++	 * Names of the interfaces this Virtual Router tracks. While one of
++	 * them is missing or not operative, the Virtual Router runs at
++	 * track_priority instead of its configured priority.
++	 */
++	struct list *track_ifs;
++	uint8_t track_priority;
++
+ 	struct vrrp_router *v4;
+ 	struct vrrp_router *v6;
+ };
+@@ -329,6 +338,19 @@ void vrrp_check_start(struct vrrp_vrouter *vr);
+  */
+ void vrrp_set_priority(struct vrrp_vrouter *vr, uint8_t priority);
+ 
++/*
++ * Track an interface, or stop tracking it. While a tracked interface is
++ * missing or not operative, the Virtual Router advertises track_priority.
++ */
++void vrrp_track_add(struct vrrp_vrouter *vr, const char *ifname);
++void vrrp_track_del(struct vrrp_vrouter *vr, const char *ifname);
++
++/*
++ * Set the priority the Virtual Router runs at while a tracked interface is
++ * down.
++ */
++void vrrp_set_track_priority(struct vrrp_vrouter *vr, uint8_t priority);
++
+ /*
+  * Set Advertisement Interval on this Virtual Router.
+  *
+diff --git a/vrrpd/vrrp_northbound.c b/vrrpd/vrrp_northbound.c
+index 2947a41..55fb24a 100644
+--- a/vrrpd/vrrp_northbound.c
++++ b/vrrpd/vrrp_northbound.c
+@@ -562,6 +562,51 @@ static int lib_interface_vrrp_vrrp_group_advertisement_interval_modify(
+ 	return NB_OK;
+ }
+ 
++/*
++ * XPath: /frr-interface:lib/interface/frr-vrrpd:vrrp/vrrp-group/track-interface
++ */
++static int lib_interface_vrrp_vrrp_group_track_interface_create(
++	struct nb_cb_create_args *args)
++{
++	if (args->event != NB_EV_APPLY)
++		return NB_OK;
++
++	struct vrrp_vrouter *vr = nb_running_get_entry(args->dnode, NULL, true);
++
++	vrrp_track_add(vr, yang_dnode_get_string(args->dnode, NULL));
++
++	return NB_OK;
++}
++
++static int lib_interface_vrrp_vrrp_group_track_interface_destroy(
++	struct nb_cb_destroy_args *args)
++{
++	if (args->event != NB_EV_APPLY)
++		return NB_OK;
++
++	struct vrrp_vrouter *vr = nb_running_get_entry(args->dnode, NULL, true);
++
++	vrrp_track_del(vr, yang_dnode_get_string(args->dnode, NULL));
++
++	return NB_OK;
++}
++
++/*
++ * XPath: /frr-interface:lib/interface/frr-vrrpd:vrrp/vrrp-group/track-priority
++ */
++static int lib_interface_vrrp_vrrp_group_track_priority_modify(
++	struct nb_cb_modify_args *args)
++{
++	if (args->event != NB_EV_APPLY)
++		return NB_OK;
++
++	struct vrrp_vrouter *vr = nb_running_get_entry(args->dnode, NULL, true);
++
++	vrrp_set_track_priority(vr, yang_dnode_get_uint8(args->dnode, NULL));
++
++	return NB_OK;
++}
++
+ /*
+  * XPath: /frr-interface:lib/interface/frr-vrrpd:vrrp/vrrp-group/shutdown
+  */
+@@ -671,6 +716,21 @@ const struct frr_yang_module_info frr_vrrpd_info = {
+ 				.cli_show = cli_show_shutdown,
+ 			}
+ 		},
++		{
++			.xpath = "/frr-interface:lib/interface/frr-vrrpd:vrrp/vrrp-group/track-interface",
++			.cbs = {
++				.create = lib_interface_vrrp_vrrp_group_track_interface_create,
++				.destroy = lib_interface_vrrp_vrrp_group_track_interface_destroy,
++				.cli_show = cli_show_track_interface,
++			}
++		},
++		{
++			.xpath = "/frr-interface:lib/interface/frr-vrrpd:vrrp/vrrp-group/track-priority",
++			.cbs = {
++				.modify = lib_interface_vrrp_vrrp_group_track_priority_modify,
++				.cli_show = cli_show_track_priority,
++			}
++		},
+ 		{
+ 			.xpath = "/frr-interface:lib/interface/frr-vrrpd:vrrp/vrrp-group/v4/virtual-address",
+ 			.cbs = {
+diff --git a/vrrpd/vrrp_vty.c b/vrrpd/vrrp_vty.c
+index cbd066b..67eb892 100644
+--- a/vrrpd/vrrp_vty.c
++++ b/vrrpd/vrrp_vty.c
+@@ -96,6 +96,79 @@ void cli_show_shutdown(struct vty *vty, const struct lyd_node *dnode,
+ 	vty_out(vty, " %svrrp %s shutdown\n", shut ? "" : "no ", vrid);
+ }
+ 
++/*
++ * XPath: /frr-interface:lib/interface/frr-vrrpd:vrrp/vrrp-group/track-interface
++ */
++DEFPY_YANG(vrrp_track_interface,
++      vrrp_track_interface_cmd,
++      "[no] vrrp (1-255)$vrid track interface IFNAME$ifname",
++      NO_STR
++      VRRP_STR
++      VRRP_VRID_STR
++      "Track an object\n"
++      "Track an interface, in any VRF\n"
++      "Interface name\n")
++{
++	char xpath[XPATH_MAXLEN];
++
++	snprintf(xpath, sizeof(xpath), "./track-interface[.='%s']", ifname);
++	nb_cli_enqueue_change(vty, xpath, no ? NB_OP_DESTROY : NB_OP_CREATE,
++			      NULL);
++
++	return nb_cli_apply_changes(vty, VRRP_XPATH_ENTRY, vrid);
++}
++
++void cli_show_track_interface(struct vty *vty, const struct lyd_node *dnode,
++			      bool show_defaults)
++{
++	const char *vrid = yang_dnode_get_string(dnode, "../virtual-router-id");
++	const char *ifname = yang_dnode_get_string(dnode, NULL);
++
++	vty_out(vty, " vrrp %s track interface %s\n", vrid, ifname);
++}
++
++/*
++ * XPath: /frr-interface:lib/interface/frr-vrrpd:vrrp/vrrp-group/track-priority
++ */
++DEFPY_YANG(vrrp_track_priority,
++      vrrp_track_priority_cmd,
++      "vrrp (1-255)$vrid track priority (1-254)",
++      VRRP_STR
++      VRRP_VRID_STR
++      "Track an object\n"
++      "Priority while a tracked interface is down\n"
++      "Priority value\n")
++{
++	nb_cli_enqueue_change(vty, "./track-priority", NB_OP_MODIFY,
++			      priority_str);
++
++	return nb_cli_apply_changes(vty, VRRP_XPATH_ENTRY, vrid);
++}
++
++DEFPY_YANG(no_vrrp_track_priority,
++      no_vrrp_track_priority_cmd,
++      "no vrrp (1-255)$vrid track priority [(1-254)]",
++      NO_STR
++      VRRP_STR
++      VRRP_VRID_STR
++      "Track an object\n"
++      "Priority while a tracked interface is down\n"
++      "Priority value\n")
++{
++	nb_cli_enqueue_change(vty, "./track-priority", NB_OP_MODIFY, NULL);
++
++	return nb_cli_apply_changes(vty, VRRP_XPATH_ENTRY, vrid);
++}
++
++void cli_show_track_priority(struct vty *vty, const struct lyd_node *dnode,
++			     bool show_defaults)
++{
++	const char *vrid = yang_dnode_get_string(dnode, "../virtual-router-id");
++	const char *prio = yang_dnode_get_string(dnode, NULL);
++
++	vty_out(vty, " vrrp %s track priority %s\n", vrid, prio);
++}
++
+ /*
+  * XPath: /frr-interface:lib/interface/frr-vrrpd:vrrp/vrrp-group/priority
+  */
+@@ -768,6 +841,9 @@ void vrrp_vty_init(void)
+ 	install_element(INTERFACE_NODE, &vrrp_shutdown_cmd);
+ 	install_element(INTERFACE_NODE, &vrrp_priority_cmd);
+ 	install_element(INTERFACE_NODE, &no_vrrp_priority_cmd);
++	install_element(INTERFACE_NODE, &vrrp_track_interface_cmd);
++	install_element(INTERFACE_NODE, &vrrp_track_priority_cmd);
++	install_element(INTERFACE_NODE, &no_vrrp_track_priority_cmd);
+ 	install_element(INTERFACE_NODE, &vrrp_advertisement_interval_cmd);
+ 	install_element(INTERFACE_NODE, &no_vrrp_advertisement_interval_cmd);
+ 	install_element(INTERFACE_NODE, &vrrp_ip_cmd);
+diff --git a/vrrpd/vrrp_vty.h b/vrrpd/vrrp_vty.h
+index 6feb8e8..04b34d6 100644
+--- a/vrrpd/vrrp_vty.h
++++ b/vrrpd/vrrp_vty.h
+@@ -18,6 +18,10 @@ void cli_show_shutdown(struct vty *vty, const struct lyd_node *dnode,
+ 		       bool show_defaults);
+ void cli_show_priority(struct vty *vty, const struct lyd_node *dnode,
+ 		       bool show_defaults);
++void cli_show_track_interface(struct vty *vty, const struct lyd_node *dnode,
++			      bool show_defaults);
++void cli_show_track_priority(struct vty *vty, const struct lyd_node *dnode,
++			     bool show_defaults);
+ void cli_show_advertisement_interval(struct vty *vty,
+ 				     const struct lyd_node *dnode,
+ 				     bool show_defaults);
+diff --git a/yang/frr-vrrpd.yang b/yang/frr-vrrpd.yang
+index ad9f139..349bf52 100644
+--- a/yang/frr-vrrpd.yang
++++ b/yang/frr-vrrpd.yang
+@@ -138,6 +138,24 @@ module frr-vrrpd {
+       description
+         "Administrative shutdown for this VRRP group.";
+     }
++
++    leaf-list track-interface {
++      type string;
++      description
++        "Interfaces this VRRP group tracks, in any VRF. While one of
++         them is missing or not operative, the group runs at
++         track-priority instead of its configured priority.";
++    }
++
++    leaf track-priority {
++      type uint8 {
++        range "1..254";
++      }
++      default "1";
++      description
++        "Priority of the VRRP group while a tracked interface is
++         down.";
++    }
+   }
+ 
+   grouping ip-vrrp-state {

@@ -13,14 +13,15 @@ import (
 
 // vrrpd's defaults of a virtual router, which FRR's running config leaves out.
 const (
-	vrrpPriority = 100
-	vrrpInterval = 1000
+	vrrpPriority      = 100
+	vrrpInterval      = 1000
+	vrrpTrackPriority = 1
 )
 
-// writeVRRP renders each virtual router on its link: VRRPv3, its priority, advertisement interval
-// and preemption where they are not vrrpd's defaults, and its addresses, as FRR's running config
-// shows them. vrrpd finds the addresses on the virtual router's devices, which router-networkd
-// creates.
+// writeVRRP renders each virtual router on its link: VRRPv3, its priority, advertisement interval,
+// tracked links and their priority and preemption where they are not vrrpd's defaults, and its
+// addresses, as FRR's running config shows them. vrrpd finds the addresses on the virtual router's
+// devices, which router-networkd creates.
 func writeVRRP(b *strings.Builder, routers []derive.VRRPRouter) {
 	for _, r := range routers {
 		s := r.Spec
@@ -31,6 +32,14 @@ func writeVRRP(b *strings.Builder, routers []derive.VRRPRouter) {
 		}
 		if s.AdvertisementIntervalMs != vrrpInterval {
 			fmt.Fprintf(b, " vrrp %d advertisement-interval %d\n", s.VRID, s.AdvertisementIntervalMs)
+		}
+		if t := s.Track; t != nil {
+			for _, l := range t.Links {
+				fmt.Fprintf(b, " vrrp %d track interface %s\n", s.VRID, l)
+			}
+			if t.Priority != vrrpTrackPriority {
+				fmt.Fprintf(b, " vrrp %d track priority %d\n", s.VRID, t.Priority)
+			}
 		}
 		for _, d := range r.Devices {
 			for _, a := range d.Addresses {

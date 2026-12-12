@@ -497,3 +497,14 @@ func TestDiffVRRP(t *testing.T) {
 		t.Errorf("plan without VRRP:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+// A tracked link is a line of its own, the tracked priority a slot.
+func TestDiffVRRPTrack(t *testing.T) {
+	running := mustParse(t, "interface lan0\n vrrp 1 version 3\n vrrp 1 track interface wan0\n vrrp 1 track interface wan1\n vrrp 1 track priority 50\n vrrp 1 ip 192.0.2.1\nexit\n")
+	target := mustParse(t, "interface lan0\n vrrp 1 version 3\n vrrp 1 track interface wan1\n vrrp 1 track interface wan2\n vrrp 1 track priority 20\n vrrp 1 ip 192.0.2.1\nexit\n")
+	got := Diff(running, target).Script()
+	want := "interface lan0\n no vrrp 1 track interface wan0\n vrrp 1 track interface wan2\n vrrp 1 track priority 20\nexit\n"
+	if got != want {
+		t.Errorf("plan:\n%s\nwant:\n%s", got, want)
+	}
+}

@@ -425,6 +425,24 @@ pkgs.testers.runNixOSTest {
         machine.succeed("rm /run/frr-test/shutdown && systemctl reload frr")
         machine.fail("vtysh -c 'show running-config' | grep -q 'vrrp 1 shutdown'")
         machine.wait_until_succeeds(f"test \"$({states})\" = 'Master Master'", timeout=30)
+        # The patched vrrpd runs a virtual router at its track priority while a tracked link, here in
+        # no VRF of the virtual router's, is down or missing, and at its own once the link is up; the
+        # reload of the rendered config drops the tracking again.
+        prio = "vtysh -c 'show vrrp json' | jq -r '.[] | select(.vrid == 1) | [.v4.effectivePriority, .v6.effectivePriority] | join(\" \")'"
+        machine.succeed("ip link add wan0 type dummy && ip link set wan0 up")
+        machine.succeed("vtysh -c 'configure terminal' -c 'interface lan0' -c 'vrrp 1 track interface wan0' -c 'vrrp 1 track interface wan9' -c 'vrrp 1 track priority 50'")
+        machine.succeed("vtysh -c 'show running-config' | grep -qx ' vrrp 1 track interface wan0'")
+        machine.wait_until_succeeds(f"test \"$({prio})\" = '50 50'", timeout=30)
+        machine.succeed("vtysh -c 'configure terminal' -c 'interface lan0' -c 'no vrrp 1 track interface wan9'")
+        machine.wait_until_succeeds(f"test \"$({prio})\" = '200 200'", timeout=30)
+        machine.succeed("ip link set wan0 down")
+        machine.wait_until_succeeds(f"test \"$({prio})\" = '50 50'", timeout=30)
+        machine.succeed("ip link set wan0 up")
+        machine.wait_until_succeeds(f"test \"$({prio})\" = '200 200'", timeout=30)
+        machine.succeed("ip link set wan0 down && systemctl reload frr")
+        machine.fail("vtysh -c 'show running-config' | grep -q 'track'")
+        machine.wait_until_succeeds(f"test \"$({prio})\" = '200 200'", timeout=30)
+        machine.succeed("ip link delete wan0")
         # The VRRP hold, which outlives a reboot, shuts the virtual router down alone.
         machine.succeed("touch /run/frr-test/vrrp-hold && systemctl reload frr")
         machine.succeed("vtysh -c 'show running-config' | grep -qx ' vrrp 1 shutdown'")

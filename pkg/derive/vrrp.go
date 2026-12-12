@@ -63,6 +63,13 @@ func (d Model) VRRPRouters() ([]VRRPRouter, error) {
 		if !PlainInterface.MatchString(link) {
 			return nil, render.InternalErrorf("VRRP %s: its interface %q is no interface name", v.Name, link)
 		}
+		if t := v.Spec.Track; t != nil {
+			for _, l := range t.Links {
+				if !PlainInterface.MatchString(l) {
+					return nil, render.InternalErrorf("VRRP %s: its tracked link %q is no interface name", v.Name, l)
+				}
+			}
+		}
 		switch {
 		case slices.Contains(devices, link):
 			errs = append(errs, refusals.Errorf("VRRP", v.Name, "spec.interface", "%s is the device of VRF %s, which holds no virtual router; give a link of the VRF", link, link))

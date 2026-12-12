@@ -5,6 +5,8 @@
 # Python, clippy or the -dev outputs, which they hold in the configure arguments `show version`
 # prints. The headers and pkg-config files, which name them too, go as well. Without SNMP and Lua,
 # net-snmp and Lua, which run commands through a shell, are gone.
+# A patch of vrrpd adds `vrrp <vrid> track interface <ifname>` and `vrrp <vrid> track priority <p>`:
+# while a tracked interface is missing or not operative, the virtual router runs at that priority.
 {
   frr,
   python3,
@@ -19,6 +21,7 @@
   watchfrrSupport = false;
 }).overrideAttrs
   (old: {
+    patches = (old.patches or [ ]) ++ [ ./frr-vrrp-track.patch ];
     nativeBuildInputs = old.nativeBuildInputs ++ [ removeReferencesTo ];
     postInstall = (old.postInstall or "") + ''
       rm $out/libexec/frr/{frr-reload,frr-reload.py,generate_support_bundle.py,frr_babeltrace.py,ospfclient.py}

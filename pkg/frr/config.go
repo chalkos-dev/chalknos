@@ -152,6 +152,8 @@ var (
 		r(`vrrp \d+ version 3`),
 		r(`vrrp (?P<v>\d+) priority \d+`).slotted("vrrp $v priority"),
 		r(`vrrp (?P<v>\d+) advertisement-interval \d+`).slotted("vrrp $v advertisement-interval"),
+		r(`vrrp \d+ track interface \S+`),
+		r(`vrrp (?P<v>\d+) track priority \d+`).slotted("vrrp $v track priority"),
 		r(`no vrrp \d+ preempt`),
 		r(`vrrp \d+ ip \S+`),
 		r(`vrrp \d+ ipv6 \S+`),

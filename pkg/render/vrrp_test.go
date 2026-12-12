@@ -280,3 +280,19 @@ func TestWithDevices(t *testing.T) {
 		t.Errorf("withDevices = %q", got)
 	}
 }
+
+// frr.conf has vrrpd track a virtual router's links, with their priority where it is not vrrpd's
+// default.
+func TestFRRVRRPTrack(t *testing.T) {
+	lan := strings.Replace(vrrpSpec("lan0", 1, 200, true, `"192.0.2.1/24"`), `"addresses"`, `"track": {"links": ["wan0", "wan1"], "priority": 50}, "addresses"`, 1)
+	tenant := strings.Replace(vrrpSpec("tenant0", 2, 100, true, `"198.51.100.1/24"`), `"addresses"`, `"track": {"links": ["wan0"], "priority": 1}, "addresses"`, 1)
+	got, err := renderInput(t, vrrpInput(t, map[string]string{"lan": lan, "tenant": tenant}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "interface lan0\n vrrp 1 version 3\n vrrp 1 priority 200\n vrrp 1 track interface wan0\n vrrp 1 track interface wan1\n vrrp 1 track priority 50\n vrrp 1 ip 192.0.2.1\nexit\n!\n" +
+		"interface tenant0\n vrrp 2 version 3\n vrrp 2 track interface wan0\n vrrp 2 ip 198.51.100.1\nexit\n!\nend\n"
+	if !strings.HasSuffix(got, want) {
+		t.Errorf("frr.conf =\n%s\nwant it to end in\n%s", got, want)
+	}
+}

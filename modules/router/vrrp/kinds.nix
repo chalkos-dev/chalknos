@@ -30,6 +30,13 @@ in
         messageExpression = ''cel.bind(o, oldDocuments.filter(o, !documents.all(n, ${keepsInterface "n" "o"}))[0], "the virtual router " + string(oldDocuments[o].spec.vrid) + " stays on " + oldDocuments[o].spec.interface + ", as networkd moves its devices to no other link; to move it, deliver the config without it and then with the new interface")'';
       }
     ];
+    specRules = [
+      {
+        description = "A tracked failure lowers the router's priority.";
+        rule = "self.track == null || self.track.priority < self.priority";
+        messageExpression = ''"track's priority " + string(self.track.priority) + " is not below the priority " + string(self.priority) + "; give track a lower one"'';
+      }
+    ];
     spec = {
       interface = mkOption {
         type = interfaceName;
@@ -51,6 +58,28 @@ in
         type = types.bool;
         default = true;
         description = "Whether the router takes the addresses over from a master of a lower priority; false leaves them with the master until it fails.";
+      };
+      track = chalkosLib.mkOption {
+        type = types.nullOr (
+          types.submodule {
+            options = {
+              links = chalkosLib.mkOption {
+                type = types.nonEmptyListOf interfaceName;
+                maxItems = 16;
+                example = [ "wan0" ];
+                description = "Links, by name and in any VRF, whose failure lowers the priority: while one is down, has no carrier or is missing.";
+              };
+              priority = mkOption {
+                type = types.ints.between 1 254;
+                default = 1;
+                example = 50;
+                description = "Priority of the router while a tracked link is down, below the other routers' of the link, which then take the addresses over if they preempt.";
+              };
+            };
+          }
+        );
+        default = null;
+        description = "Links the virtual router follows: while one of them is down, vrrpd runs the router at the lower priority of track, so a router that lost its uplink hands the addresses to another. null tracks nothing.";
       };
       dhcp = mkOption {
         type = types.bool;
