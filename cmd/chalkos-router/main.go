@@ -342,7 +342,12 @@ func trackVRRP(ctx context.Context, config string) error {
 	if err != nil || len(routers) == 0 {
 		return err
 	}
+	// The fill lowers nothing where it cannot ask the kernel, so a query that fails here counts as a
+	// failed reload, which the tracker tries again.
 	reload := func(ctx context.Context) error {
+		if _, _, err := track.Lowered(kernel.View{}, routers); err != nil {
+			return err
+		}
 		_, err := tool.Run(ctx, tool.ExecRunner{}, "systemctl", "try-reload-or-restart", "frr.service")
 		return err
 	}
@@ -404,6 +409,9 @@ func trackVRRP(ctx context.Context, config string) error {
 	}()
 	// Any link's carrier may decide a tracked route, whose next hop the kernel marks linkdown without
 	// announcing the route; the virtual routers' own devices, which vrrpd holds down and lets up on
-	// each transition, decide none.
-	return vrrp.Watch(ctx, changes, func(name string) bool { return !derive.IsVRRPDevice(name) }, vrrpSettle, retried)
+	// each transition, decide none, but a tracked link may take a name of theirs.
+	tracked := func(name string) bool {
+		return slices.ContainsFunc(routers, func(r track.Router) bool { return slices.Contains(r.Links, name) })
+	}
+	return vrrp.Watch(ctx, changes, func(name string) bool { return tracked(name) || !derive.IsVRRPDevice(name) }, vrrpSettle, retried)
 }

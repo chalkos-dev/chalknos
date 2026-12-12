@@ -63,9 +63,12 @@ in
             ];
           };
         };
+        # The tracker ends at once while nothing is tracked, so a delivery that brings tracking
+        # starts it.
         chalkos.effects.router-vrrp-track = {
           outputs = [ "frr" ];
           restart = [ "router-vrrp-track.service" ];
+          start = true;
           after = [ "frr" ];
         };
 
