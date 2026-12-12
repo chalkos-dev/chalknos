@@ -9,7 +9,7 @@ reviews:
   collapse_walkthrough: true
   auto_review:
     enabled: true
-    drafts: false
+    drafts: true
   path_filters:
     - "!flake.lock"
     - "!go.sum"
