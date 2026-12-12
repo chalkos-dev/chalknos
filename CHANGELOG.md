@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/chalkos-dev/chalkos-router/compare/v0.14.0...v0.15.0) (2026-12-12)
+
+
+### Features
+
+* **vrrp:** lower a virtual router's priority while a tracked link or route is down ([#100](https://github.com/chalkos-dev/chalkos-router/issues/100)) ([81e9133](https://github.com/chalkos-dev/chalkos-router/commit/81e9133cf3ac1ea8a6c64bc4c3eddcbfa7de4858))
+
 ## [0.14.0](https://github.com/chalkos-dev/chalkos-router/compare/v0.13.0...v0.14.0) (2026-12-12)
 
 
