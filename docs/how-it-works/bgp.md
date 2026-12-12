@@ -195,30 +195,42 @@ sends it again if the route exists.
 ## Routes while a route exists
 
 A peer family's `conditional` renders bgpd's `advertise-map` with `exist-map` for `when` and
-`non-exist-map` for `unless`. Both route-maps are `do-<list>`, which match their lists. The fabric
-peer of
+`non-exist-map` for `unless`, through two route-maps of the peer's family. The fabric peer of
 [Route with BGP](../configure/bgp.md#send-routes-only-while-another-route-exists) renders, in part:
 
 ```text
-route-map do-dns-anycast permit 10
- match ipv6 address prefix-list pl-dns-anycast
-exit
-route-map do-dns-block permit 10
+route-map am-fabric-ipv6 permit 10
  match ipv6 address prefix-list pl-dns-block
+ call rp-to-fabric
+exit
+route-map cm-fabric-ipv6 deny 5
+ match large-community router-tracked
+exit
+route-map cm-fabric-ipv6 permit 10
+ match ipv6 address prefix-list pl-dns-anycast
 exit
 !
 router bgp 64512
  address-family ipv6 unicast
-  neighbor peer-fabric advertise-map do-dns-block exist-map do-dns-anycast
+  neighbor peer-fabric advertise-map am-fabric-ipv6 exist-map cm-fabric-ipv6
  exit-address-family
 exit
 ```
 
-bgpd withdraws the routes of `do-dns-block` from the peer while no path of its BGP table passes
-`do-dns-anycast`, and sends them again once one does. It checks every 60 seconds, FRR's `bgp
-conditional-advertisement timer`, and only after the BGP table changed. The instance redistributes
-nothing for the condition: bgpd takes no notice when a redistributed path of `no-advertise` goes,
-so a condition on the kernel's routes would keep its last state.
+bgpd withdraws the routes that pass `am-<peer>-<family>` while no path of its BGP table passes
+`cm-<peer>-<family>`, and sends them again once one does. Its scanner sends them past the peer's
+`route-map out`, so `am-<peer>-<family>` calls the export policy itself: a route the policy
+rejects stays back, and one it changes goes out changed. A peer family without `export` has no
+`call`.
+
+The condition counts BGP's paths alone. `cm-<peer>-<family>` denies the paths that a family's
+`defaultOriginateWhen` tracks, of the large community `4200000000:0:1`, while the instance tracks
+routes of the family: bgpd takes no notice when such a path of `no-advertise` goes, so the
+condition would keep its last state. For the same reason, the instance redistributes nothing for
+the condition.
+
+bgpd checks the condition every 60 seconds, FRR's `bgp conditional-advertisement timer`, and only
+after the BGP table changed.
 
 ## The check parses the config, and the renderer checks the rest
 
@@ -432,9 +444,9 @@ simulates it. [Upgrade routers](../operate/upgrade.md) shows a run from the oper
   session went down. Each check, up to every 5 seconds, walks the family's whole BGP table. That
   costs CPU when the instance holds a full Internet table in that family.
 - Blackhole, unreachable and prohibit routes never satisfy `defaultOriginateWhen`.
-- A `conditional` counts the paths that a family's `defaultOriginateWhen` tracks too. bgpd does
-  not notice when such a path goes, so the condition keeps counting it until the BGP table changes
-  otherwise.
+- bgpd sends a peer the routes of a `conditional` when the session comes up or the delivery adds
+  the `conditional`, before its first check. Until that check, up to a minute later, the peer gets
+  them whatever the condition says.
 
 ## Related pages
 

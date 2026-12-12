@@ -419,7 +419,8 @@ of them, and the peer's other routes go out as before. `when` sends them while t
 the peer's VRF holds a route of its list, and `unless` while it holds none. The condition counts
 BGP's paths alone: the routes that peers send and the instance's `networks`. Kernel routes and
 links' prefixes, which `defaultOriginateWhen` tracks, do not count. bgpd checks the condition
-once a minute, so the routes follow it within about a minute.
+once a minute, so the routes follow it within about a minute. Until its first check after the
+session comes up, the peer gets the routes whatever the condition says.
 
 The lists are of the family of the block that names them. The rules refuse a list of the other
 family, a list the config lacks and a `conditional` with both `when` and `unless`, or neither:
