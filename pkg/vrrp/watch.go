@@ -11,18 +11,17 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 	"github.com/chalkos-dev/chalkos-router/pkg/services"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
 
-// Watch calls reload once, and again settle after changes, the names of the devices the kernel
-// announces, named a virtual router's device, so that the two devices of a transition cost one
-// reload; announcements within settle add none. A reload reads the devices itself, and
+// Watch calls reload once, and again settle after changes, the names the kernel announces, names
+// that wanted takes, such as a virtual router's devices, so that the two devices of a transition
+// cost one reload; announcements within settle add none. A reload reads the devices itself, and
 // announcements during a reload wait for it, so the last reload sees the last change. It logs
 // reload's errors and goes on watching, as the next change may need the reload that failed. It
 // returns errClosed once changes closes, and nil once ctx ends.
-func Watch(ctx context.Context, changes <-chan string, settle time.Duration, reload func(context.Context) error) error {
+func Watch(ctx context.Context, changes <-chan string, wanted func(string) bool, settle time.Duration, reload func(context.Context) error) error {
 	logged := func() {
 		if err := reload(ctx); err != nil && ctx.Err() == nil {
 			log.Print(err)
@@ -30,7 +29,7 @@ func Watch(ctx context.Context, changes <-chan string, settle time.Duration, rel
 	}
 	logged()
 	for {
-		if err := await(ctx, changes); err != nil {
+		if err := await(ctx, changes, wanted); err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
@@ -58,9 +57,9 @@ func Watch(ctx context.Context, changes <-chan string, settle time.Duration, rel
 // errClosed is Watch's error once the kernel's announcements end.
 var errClosed = errors.New("the announcements of the network devices ended")
 
-// await returns nil once changes names a virtual router's device, ctx's error once it ends, and
+// await returns nil once changes names a name wanted takes, ctx's error once it ends, and
 // errClosed once changes closes.
-func await(ctx context.Context, changes <-chan string) error {
+func await(ctx context.Context, changes <-chan string, wanted func(string) bool) error {
 	for {
 		select {
 		case <-ctx.Done():
@@ -69,7 +68,7 @@ func await(ctx context.Context, changes <-chan string) error {
 			if !ok {
 				return errClosed
 			}
-			if derive.IsVRRPDevice(name) {
+			if wanted(name) {
 				return nil
 			}
 		}

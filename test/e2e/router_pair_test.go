@@ -130,23 +130,45 @@ func (p *routerPair) status(t *testing.T) {
 
 // vrrp delivers vrrp.yaml to r1, whose virtual router on the fabric becomes master alone in both
 // families, then to r2, whose higher priority takes the virtual addresses over: r1 becomes backup.
-// Each router's section of chalkctl status shows the state, which the status hook reads from vrrpd.
+// vrrp-track.yaml has r2 track the link track0, which it lacks, so it runs at a priority below r1's
+// and hands the addresses back; vrrp-tracked.yaml creates the link, and r2 takes them over again.
+// Each router's section of chalkctl status shows the state and the priority, which the status hook
+// reads from vrrpd.
 func (p *routerPair) vrrp(t *testing.T) {
-	for _, step := range []struct{ node, r1, r2 string }{{"r1", "Master", ""}, {"r2", "Backup", "Master"}} {
-		out, err := labtest.Chalkctl(t, "config", "apply", step.node, "--file", filepath.Join(fixtures, "vrrp.yaml"),
+	// A failure logs each router's status and the journals of the tracker and FRR.
+	defer func() {
+		if !t.Failed() {
+			return
+		}
+		for _, name := range []string{"r1", "r2"} {
+			_, _ = p.ctl(t, "status", name)
+			for _, unit := range []string{"router-vrrp-track.service", "frr.service"} {
+				_, _ = p.ctl(t, "logs", name, "--unit", unit, "--lines", "40")
+			}
+		}
+	}()
+	for _, step := range []struct {
+		node, file string
+		// want is each router's state and priority.
+		want map[string]string
+	}{
+		{"r1", "vrrp.yaml", map[string]string{"r1": "Master 100"}},
+		{"r2", "vrrp.yaml", map[string]string{"r1": "Backup 100", "r2": "Master 200"}},
+		{"r2", "vrrp-track.yaml", map[string]string{"r1": "Master 100", "r2": "Backup 50"}},
+		{"r2", "vrrp-tracked.yaml", map[string]string{"r1": "Backup 100", "r2": "Master 200"}},
+	} {
+		out, err := labtest.Chalkctl(t, "config", "apply", step.node, "--file", filepath.Join(fixtures, step.file),
 			"--secrets", os.Getenv("CHALKLAB_SECRETS"), "--address", step.node+"="+p.Nodes[step.node].Addr)
 		if err != nil {
-			t.Fatalf("config apply of vrrp.yaml to %s: %v\n%s", step.node, err, out)
+			t.Fatalf("config apply of %s to %s: %v\n%s", step.file, step.node, err, out)
 		}
-		for name, state := range map[string]string{"r1": step.r1, "r2": step.r2} {
-			if state == "" {
-				continue
-			}
+		for name, want := range step.want {
+			state, priority, _ := strings.Cut(want, " ")
 			rows := []*regexp.Regexp{
-				regexp.MustCompile(`(?m)^\s*enp0s3\s+1\s+ipv4\s+` + state + `\s`),
-				regexp.MustCompile(`(?m)^\s*enp0s3\s+1\s+ipv6\s+` + state + `\s`),
+				regexp.MustCompile(`(?m)^\s*enp0s3\s+1\s+ipv4\s+` + state + `\s+` + priority + `\b`),
+				regexp.MustCompile(`(?m)^\s*enp0s3\s+1\s+ipv6\s+` + state + `\s+` + priority + `\b`),
 			}
-			labtest.WaitFor(t, 3*time.Minute, name+"'s virtual router "+state, func() error {
+			labtest.WaitFor(t, 3*time.Minute, name+"'s virtual router "+want+" after "+step.file, func() error {
 				out, err := p.ctl(t, "status", name)
 				if err != nil {
 					return err

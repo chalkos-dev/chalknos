@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 	"github.com/chalkos-dev/chalkos/pkg/testwait"
 	"github.com/chalkos-dev/chalkos/pkg/tool/tooltest"
 )
@@ -22,7 +23,7 @@ func TestWatch(t *testing.T) {
 		reloads := make(chan struct{}, 10)
 		done := make(chan error)
 		go func() {
-			done <- Watch(context.Background(), changes, 50*time.Millisecond, func(context.Context) error {
+			done <- Watch(context.Background(), changes, derive.IsVRRPDevice, 50*time.Millisecond, func(context.Context) error {
 				reloads <- struct{}{}
 				return nil
 			})
@@ -58,7 +59,7 @@ func TestWatchEnds(t *testing.T) {
 		reloads := 0
 		done := make(chan error)
 		go func() {
-			done <- Watch(context.Background(), changes, time.Millisecond, func(context.Context) error {
+			done <- Watch(context.Background(), changes, derive.IsVRRPDevice, time.Millisecond, func(context.Context) error {
 				reloads++
 				return errors.New("router-dhcp.service is not loaded")
 			})
@@ -73,7 +74,7 @@ func TestWatchEnds(t *testing.T) {
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := Watch(ctx, make(chan string), time.Millisecond, func(context.Context) error { return nil }); err != nil {
+	if err := Watch(ctx, make(chan string), derive.IsVRRPDevice, time.Millisecond, func(context.Context) error { return nil }); err != nil {
 		t.Errorf("Watch of an ended context = %v", err)
 	}
 }

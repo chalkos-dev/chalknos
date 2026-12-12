@@ -160,6 +160,67 @@
           "message": "VRRP/guest, VRRP/lan: spec.vrid 1 is not unique; give each virtual router of the router an ID of its own"
         }
       ]
+    },
+    "track-priority-100": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "VRRP",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "interface": "lan0",
+            "vrid": 1,
+            "track": {
+              "links": [
+                "wan0"
+              ],
+              "priority": 100
+            },
+            "addresses": [
+              "192.0.2.1/24"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "VRRP",
+          "name": "lan",
+          "path": "spec",
+          "message": "track's priority 100 is not below the priority 100; give track a lower one"
+        }
+      ]
+    },
+    "track-nothing": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "VRRP",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "interface": "lan0",
+            "vrid": 1,
+            "track": {
+              "priority": 50
+            },
+            "addresses": [
+              "192.0.2.1/24"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "VRRP",
+          "name": "lan",
+          "path": "spec.track",
+          "message": "track names no link and no route; name one, or drop track"
+        }
+      ]
     }
   }
 }

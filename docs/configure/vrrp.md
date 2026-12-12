@@ -125,6 +125,43 @@ VRRP authenticates no router: a host on the link that advertises the virtual rou
 priority becomes its master, and both routers stop the VRF's DHCP servers, also those of its other
 links.
 
+## Hand over when the uplink fails
+
+FRR's vrrpd watches neither the router's uplinks nor its routes. `track` lowers a router's
+priority while a link or a route it names is down, so a master that lost its uplink or its routes
+hands the addresses to the other router:
+
+```yaml
+apiVersion: router.chalkos.dev/v1alpha1
+kind: VRRP
+metadata: {name: lan}
+spec:
+  interface: lan0
+  vrid: 1
+  priority: 200
+  track:
+    links: [wan0]
+    routes: ["0.0.0.0/0", "::/0"]
+    priority: 50
+  addresses: ["192.0.2.1/24", "2001:db8:1::1/64"]
+```
+
+- `links` are down while they are down, have no carrier or are missing.
+- `routes` are down while the virtual router's VRF holds no route of the prefix, from BGP, OSPF,
+  the kernel or a `Network`, through a next hop whose link has a carrier. Blackhole, unreachable
+  and prohibit routes do not count. A default route covers a lost uplink and lost BGP or OSPF
+  sessions alike.
+- `priority`, below the router's own, is its priority while one of them is down. Give it below the
+  other router's: the other router takes the addresses over about three advertisement intervals
+  later, as long as it has `preempt`, the default. The master keeps the addresses when both
+  routers lost their uplinks.
+
+frr.service asks the kernel for the links and routes whenever it starts or reloads, and writes the
+lowered priorities into FRR's config: a delivery keeps them, and a router that boots with its uplink
+down starts at the lowered priority. `router-vrrp-track.service` follows the links and routes over
+netlink and reloads frr.service whenever a link or a tracked route changes. `chalkctl status` shows
+the priority vrrpd runs, and frr.service's journal what is down.
+
 ## Keep connections across a failover
 
 A router that takes the addresses over knows none of the other's connections, so its firewall
@@ -288,11 +325,9 @@ The renderers check the link and the addresses:
   translated to the old master's own address still end.
 - The router's resolvers and DHCP relays run on both routers, whichever holds the addresses, and
   so do its DHCP servers but where a virtual router has `dhcp`.
-- No tracking: FRR's vrrpd watches neither the router's uplinks nor its BGP or OSPF sessions. A
-  master that loses its uplink or its sessions keeps the virtual addresses, and the LAN's traffic
-  to the outside is lost until the router fails or loses its LAN link, or an operator lowers its
-  priority. [Issue #97](https://github.com/chalkos-dev/chalkos-router/issues/97) tracks lowering
-  the priority while the uplink or routing is down.
+- A virtual router without `track` keeps its addresses on a master that lost its uplink or its
+  routes, and the LAN's traffic to the outside is lost until the router fails or loses its LAN
+  link.
 - No VRRPv2, and no authentication, which VRRPv3 does not know.
 - A backup still takes the frames to the virtual MAC address that a switch floods to it, until the
   switch learns where the master is.

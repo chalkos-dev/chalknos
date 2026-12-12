@@ -24,9 +24,11 @@ type VRRPDevice struct {
 // VRRPRouter is a VRRP document with the VRF of its link and its devices, IPv4's first, one per
 // family of its addresses.
 type VRRPRouter struct {
-	Name    string
-	Spec    VRRPSpec
-	VRF     string
+	Name string
+	Spec VRRPSpec
+	VRF  string
+	// Table is the routing table of the VRF, the main table's 254 for the default VRF.
+	Table   uint32
 	Devices []VRRPDevice
 }
 
@@ -57,6 +59,7 @@ func (d Model) VRRPRouters() ([]VRRPRouter, error) {
 	devices := d.Devices()
 	held := map[netip.Addr]string{}
 	var errs []error
+	tables := d.vrfTables()
 	out := make([]VRRPRouter, 0, len(d.VRRP))
 	for _, v := range d.VRRP {
 		link := v.Spec.Interface
@@ -81,7 +84,7 @@ func (d Model) VRRPRouters() ([]VRRPRouter, error) {
 		if err != nil {
 			return nil, err
 		}
-		r := VRRPRouter{Name: v.Name, Spec: v.Spec, VRF: vrf}
+		r := VRRPRouter{Name: v.Name, Spec: v.Spec, VRF: vrf, Table: tables[vrf]}
 		for i, a := range v.Spec.Addresses {
 			field := fmt.Sprintf("spec.addresses[%d]", i)
 			for _, n := range d.Addresses {

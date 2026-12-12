@@ -1,8 +1,10 @@
 package render
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 	frrrender "github.com/chalkos-dev/chalkos-router/pkg/frr/render"
+	"github.com/chalkos-dev/chalkos-router/pkg/vrrp/track"
 	"github.com/chalkos-dev/chalkos/pkg/outputs/render"
 	"github.com/chalkos-dev/chalkos/pkg/refusals"
 )
@@ -61,7 +64,43 @@ func FRR(in derive.Input, out string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(out, frrrender.File), []byte(text), 0o644)
+	if err := os.WriteFile(filepath.Join(out, frrrender.File), []byte(text), 0o644); err != nil {
+		return err
+	}
+	tracked, err := trackedRouters(m)
+	if err != nil || len(tracked) == 0 {
+		return err
+	}
+	data, err := json.MarshalIndent(tracked, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(out, track.File), append(data, '\n'), 0o644)
+}
+
+// trackedRouters are the virtual routers that track links or routes, as chalkos-router vrrp track
+// reads them from track.File beside frr.conf.
+func trackedRouters(m derive.Model) ([]track.Router, error) {
+	if len(m.VRRP) == 0 {
+		return nil, nil
+	}
+	routers, err := m.VRRPRouters()
+	if err != nil {
+		return nil, err
+	}
+	var out []track.Router
+	for _, r := range routers {
+		t := r.Spec.Track
+		if t == nil {
+			continue
+		}
+		routes := make([]netip.Prefix, len(t.Routes))
+		for i, p := range t.Routes {
+			routes[i] = p.Masked()
+		}
+		out = append(out, track.Router{VRID: r.Spec.VRID, Table: r.Table, Links: t.Links, Routes: routes, Priority: t.Priority})
+	}
+	return out, nil
 }
 
 func frrConfig(m derive.Model, node string) (string, error) {

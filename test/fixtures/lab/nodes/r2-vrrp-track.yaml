@@ -1,0 +1,11 @@
+# r2's virtual router on the fabric, enp0s3, at a higher priority than r1's while the link track0
+# is up, and below it while track0 is down or missing.
+apiVersion: router.chalkos.dev/v1alpha1
+kind: VRRP
+metadata: {name: fabric}
+spec:
+  interface: enp0s3
+  vrid: 1
+  priority: 200
+  track: {links: [track0], priority: 50}
+  addresses: [192.168.200.254/24, "fd00:200::254/64"]

@@ -30,6 +30,13 @@ in
         messageExpression = ''cel.bind(o, oldDocuments.filter(o, !documents.all(n, ${keepsInterface "n" "o"}))[0], "the virtual router " + string(oldDocuments[o].spec.vrid) + " stays on " + oldDocuments[o].spec.interface + ", as networkd moves its devices to no other link; to move it, deliver the config without it and then with the new interface")'';
       }
     ];
+    specRules = [
+      {
+        description = "A tracked failure lowers the router's priority.";
+        rule = "self.track == null || self.track.priority < self.priority";
+        messageExpression = ''"track's priority " + string(self.track.priority) + " is not below the priority " + string(self.priority) + "; give track a lower one"'';
+      }
+    ];
     spec = {
       interface = mkOption {
         type = interfaceName;
@@ -51,6 +58,45 @@ in
         type = types.bool;
         default = true;
         description = "Whether the router takes the addresses over from a master of a lower priority; false leaves them with the master until it fails.";
+      };
+      track = chalkosLib.mkOption {
+        type = types.nullOr (
+          types.submodule {
+            options = {
+              links = chalkosLib.mkOption {
+                type = types.listOf interfaceName;
+                default = [ ];
+                maxItems = 16;
+                example = [ "wan0" ];
+                description = "Links, by name, whose failure lowers the priority: while one is down, has no carrier or is missing.";
+              };
+              routes = chalkosLib.mkOption {
+                type = types.listOf prefix;
+                default = [ ];
+                maxItems = 16;
+                example = [
+                  "0.0.0.0/0"
+                  "::/0"
+                ];
+                description = "Routes whose loss lowers the priority: while the virtual router's VRF holds no route of one of these prefixes, from BGP, OSPF, the kernel or a Network, through a next hop whose link is up. Blackhole, unreachable and prohibit routes do not count.";
+              };
+              priority = mkOption {
+                type = types.ints.between 1 254;
+                example = 50;
+                description = "Priority of the router while a tracked link or route is down, below the other routers' of the link, which then take the addresses over if they preempt.";
+              };
+            };
+          }
+        );
+        default = null;
+        description = "Links and routes the virtual router follows: while one of them is down, the router takes the lower priority of track, so a router that lost its uplink or its routes hands the addresses to another. null tracks nothing.";
+        rules = [
+          {
+            description = "track names a link or a route.";
+            rule = "self == null || self.links.size() + self.routes.size() > 0";
+            message = "track names no link and no route; name one, or drop track";
+          }
+        ];
       };
       dhcp = mkOption {
         type = types.bool;
