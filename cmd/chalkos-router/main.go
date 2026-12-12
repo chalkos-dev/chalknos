@@ -14,6 +14,7 @@
 //	chalkos-router vrf record-device SERVICE VRF
 //	chalkos-router services NAME DIR [stop]
 //	chalkos-router vrrp watch DIR UNIT...
+//	chalkos-router vrrp track CONFIG STATE
 //	chalkos-router resolver vrfs-ready RESOLVERDIR NETWORKDDIR
 //	chalkos-router render jool
 //	chalkos-router nat64 apply DIR [stop]
@@ -37,7 +38,8 @@
 // into DIR, and stops them all with stop. vrrp watch reloads the reconcilers UNIT... at start and
 // whenever vrrpd holds a virtual router's devices down or lets them up, while their output
 // directory DIR holds a gate, so that the instances whose gate names them follow the virtual
-// router's master. resolver vrfs-ready exits with 75 while a VRF of a
+// router's master. vrrp track lowers the priority of each virtual router of CONFIG while a link
+// or route it tracks is down, through the state file STATE that frr.service fills in. resolver vrfs-ready exits with 75 while a VRF of a
 // resolver of RESOLVERDIR lacks the table its .netdev of NETWORKDDIR gives. nat64 apply brings
 // Jool's instances, their namespaces and links and the routes to them to the output jool's files in
 // DIR, and removes them all with stop. diag nat64-sessions prints a NAT64 instance's sessions.
@@ -55,12 +57,16 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/chalkos-dev/chalkos-router/pkg/derive"
@@ -74,6 +80,7 @@ import (
 	"github.com/chalkos-dev/chalkos-router/pkg/services"
 	"github.com/chalkos-dev/chalkos-router/pkg/vrf"
 	"github.com/chalkos-dev/chalkos-router/pkg/vrrp"
+	"github.com/chalkos-dev/chalkos-router/pkg/vrrp/track"
 	"github.com/chalkos-dev/chalkos/pkg/refusals"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
@@ -93,6 +100,7 @@ const usage = `usage:
   chalkos-router vrf record-device SERVICE VRF
   chalkos-router services NAME DIR [stop]
   chalkos-router vrrp watch DIR UNIT...
+  chalkos-router vrrp track CONFIG STATE
   chalkos-router resolver vrfs-ready RESOLVERDIR NETWORKDDIR
   chalkos-router render jool
   chalkos-router nat64 apply DIR [stop]
@@ -195,7 +203,7 @@ func watchVRRP(ctx context.Context, dir string, units []string) error {
 	if err != nil {
 		return err
 	}
-	return vrrp.Watch(ctx, changes, vrrpSettle, vrrp.Reloader(tool.ExecRunner{}, dir, units))
+	return vrrp.Watch(ctx, changes, derive.IsVRRPDevice, vrrpSettle, vrrp.Reloader(tool.ExecRunner{}, dir, units))
 }
 
 // main prints the refusals of a refused config as a report on standard output, which chalkd reads,
@@ -276,6 +284,8 @@ func run(args []string) error {
 		return h.RunServices(context.Background(), s, len(args) == 4)
 	case len(args) >= 4 && args[0] == "vrrp" && args[1] == "watch":
 		return watchVRRP(context.Background(), args[2], args[3:])
+	case len(args) == 4 && args[0] == "vrrp" && args[1] == "track":
+		return trackVRRP(context.Background(), args[2], args[3])
 	case len(args) == 4 && args[0] == "check" && args[1] == "kea":
 		out := os.Getenv("OUT")
 		if out == "" {
@@ -318,4 +328,75 @@ func leases(args []string) error {
 		return fmt.Errorf("%s", usage)
 	}
 	return dhcp.Leases("/run/kea", *subnet, *mac, dhcp.AskTimeout, time.Now().Add(dhcp.Budget), os.Stdout, os.Stderr)
+}
+
+// trackVRRP lowers the priorities of the virtual routers of the file config whose tracked links or
+// routes are down, through the state file state, which frr.service fills into FRR's config: at
+// start, and whenever the kernel announces a link or a tracked route. Without a tracked virtual
+// router it clears the state and ends.
+func trackVRRP(ctx context.Context, config, state string) error {
+	var routers []track.Router
+	data, err := os.ReadFile(config)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return err
+	default:
+		if err := json.Unmarshal(data, &routers); err != nil {
+			return fmt.Errorf("%s: %w", config, err)
+		}
+	}
+	reload := vrrp.Tracker(tool.ExecRunner{}, kernelView{}, routers, state)
+	if len(routers) == 0 {
+		return reload(ctx)
+	}
+	onError := func(err error) {
+		fmt.Fprintf(os.Stderr, "chalkos-router: the kernel's announcements: %v\n", err)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	links, err := kernel.LinkChanges(ctx, onError)
+	if err != nil {
+		return err
+	}
+	routes, err := kernel.RouteChanges(ctx, func(table uint32, dst netip.Prefix) bool {
+		return slices.ContainsFunc(routers, func(r track.Router) bool {
+			return r.Table == table && slices.Contains(r.Routes, dst)
+		})
+	}, onError)
+	if err != nil {
+		return err
+	}
+	changes := make(chan string)
+	go func() {
+		defer close(changes)
+		for {
+			var name string
+			var ok bool
+			select {
+			case name, ok = <-links:
+			case name, ok = <-routes:
+			}
+			if !ok {
+				return
+			}
+			select {
+			case changes <- name:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	// Any link's carrier may decide a tracked route, whose next hop the kernel marks linkdown without
+	// announcing the route.
+	return vrrp.Watch(ctx, changes, func(string) bool { return true }, vrrpSettle, reload)
+}
+
+// kernelView answers the tracker's questions from the kernel.
+type kernelView struct{}
+
+func (kernelView) LinkUp(name string) (bool, error) { return kernel.LinkUp(name) }
+
+func (kernelView) HasRoute(table uint32, p netip.Prefix) (bool, error) {
+	return kernel.HasRoute(table, p)
 }

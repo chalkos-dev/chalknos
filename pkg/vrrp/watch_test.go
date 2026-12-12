@@ -3,6 +3,7 @@ package vrrp
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/vrrp/track"
 	"github.com/chalkos-dev/chalkos/pkg/testwait"
 	"github.com/chalkos-dev/chalkos/pkg/tool/tooltest"
 )
@@ -22,7 +25,7 @@ func TestWatch(t *testing.T) {
 		reloads := make(chan struct{}, 10)
 		done := make(chan error)
 		go func() {
-			done <- Watch(context.Background(), changes, 50*time.Millisecond, func(context.Context) error {
+			done <- Watch(context.Background(), changes, derive.IsVRRPDevice, 50*time.Millisecond, func(context.Context) error {
 				reloads <- struct{}{}
 				return nil
 			})
@@ -58,7 +61,7 @@ func TestWatchEnds(t *testing.T) {
 		reloads := 0
 		done := make(chan error)
 		go func() {
-			done <- Watch(context.Background(), changes, time.Millisecond, func(context.Context) error {
+			done <- Watch(context.Background(), changes, derive.IsVRRPDevice, time.Millisecond, func(context.Context) error {
 				reloads++
 				return errors.New("router-dhcp.service is not loaded")
 			})
@@ -73,7 +76,7 @@ func TestWatchEnds(t *testing.T) {
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := Watch(ctx, make(chan string), time.Millisecond, func(context.Context) error { return nil }); err != nil {
+	if err := Watch(ctx, make(chan string), derive.IsVRRPDevice, time.Millisecond, func(context.Context) error { return nil }); err != nil {
 		t.Errorf("Watch of an ended context = %v", err)
 	}
 }
@@ -106,5 +109,41 @@ func TestReloader(t *testing.T) {
 	}
 	if err == nil || !strings.Contains(err.Error(), "try-reload-or-restart router-dhcp.service") {
 		t.Errorf("error %v", err)
+	}
+}
+
+// downKernel has every link down and no route.
+type downKernel struct{ down *bool }
+
+func (k downKernel) LinkUp(string) (bool, error) { return !*k.down, nil }
+
+func (k downKernel) HasRoute(uint32, netip.Prefix) (bool, error) { return !*k.down, nil }
+
+// The tracker writes the lowered priorities and reloads frr.service on its first call, again only
+// once they changed, and again after a failed reload.
+func TestTracker(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "vrrp-track")
+	down := false
+	r := &tooltest.Runner{}
+	reload := Tracker(r, downKernel{&down}, []track.Router{{VRID: 1, Links: []string{"wan0"}, Priority: 50}}, state)
+	read := func() string {
+		data, _ := os.ReadFile(state)
+		return string(data)
+	}
+	const frr = "systemctl try-reload-or-restart frr.service"
+	if err := reload(context.Background()); err != nil || read() != "" || !slices.Equal(r.Calls, []string{frr}) {
+		t.Fatalf("first call: %v, state %q, calls %q", err, read(), r.Calls)
+	}
+	if err := reload(context.Background()); err != nil || len(r.Calls) != 1 {
+		t.Fatalf("unchanged: %v, calls %q", err, r.Calls)
+	}
+	down = true
+	r.Rules = []tooltest.Rule{{Prefix: frr, Err: errors.New("exit status 1")}}
+	if err := reload(context.Background()); err == nil || read() != "1 50\n" || len(r.Calls) != 2 {
+		t.Fatalf("failed reload: %v, state %q, calls %q", err, read(), r.Calls)
+	}
+	r.Rules = nil
+	if err := reload(context.Background()); err != nil || len(r.Calls) != 3 {
+		t.Fatalf("after a failed reload: %v, calls %q", err, r.Calls)
 	}
 }

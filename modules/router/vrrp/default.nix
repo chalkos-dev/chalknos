@@ -40,6 +40,34 @@ in
         chalkos.outputs.router-nftables.inputs = lib.attrNames kinds;
         chalkos.outputs.router-sysctl.inputs = lib.attrNames kinds;
 
+        # router-vrrp-track writes the lowered priorities of the virtual routers whose tracked links
+        # or routes are down, which frr.service fills into FRR's config. It reads the virtual
+        # routers that track from the output frr when it starts, and restarts when the output
+        # changes.
+        chalkos.router.frr.vrrpTrack = "/run/router-vrrp-track/state";
+        systemd.services.router-vrrp-track = {
+          description = "Lower the priority of the virtual routers whose tracked links or routes are down";
+          after = [ "frr.service" ];
+          wantedBy = [ "multi-user.target" ];
+          path = [ config.systemd.package ];
+          serviceConfig = chalkosLib.sandbox.hardened // {
+            ExecStart = "${lib.getExe chalkos-router} vrrp track ${config.chalkos.outputs.frr.dir}/vrrp-track.json /run/router-vrrp-track/state";
+            RuntimeDirectory = "router-vrrp-track";
+            RuntimeDirectoryPreserve = true;
+            Restart = "on-failure";
+            RestartSec = 5;
+            RestrictAddressFamilies = [
+              "AF_UNIX"
+              "AF_NETLINK"
+            ];
+          };
+        };
+        chalkos.effects.router-vrrp-track = {
+          outputs = [ "frr" ];
+          restart = [ "router-vrrp-track.service" ];
+          after = [ "frr" ];
+        };
+
         # networkd brings a device up once udev initialized it, so a virtual router's device starts
         # held down: no router holds the virtual addresses, and no gated server runs, before vrrpd
         # made it master.

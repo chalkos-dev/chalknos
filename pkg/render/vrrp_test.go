@@ -1,6 +1,10 @@
 package render
 
 import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -9,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/chalkos-dev/chalkos-router/pkg/derive"
+	"github.com/chalkos-dev/chalkos-router/pkg/vrrp/track"
 )
 
 // vrrpSpec is a VRRP document's spec on the link of the VRID, with the defaults written out but
@@ -278,5 +283,39 @@ func TestWithDevices(t *testing.T) {
 	}}
 	if got := f.withDevices([]string{"lan*", "eth0"}); !reflect.DeepEqual(got, []string{"lan*", "eth0", "vrrp4-1", "vrrp6-1"}) {
 		t.Errorf("withDevices = %q", got)
+	}
+}
+
+// The frr output lists the virtual routers that track links or routes beside frr.conf, each with
+// the table of its VRF and its routes masked, and has no such file without one.
+func TestFRRVRRPTrack(t *testing.T) {
+	lan := strings.Replace(vrrpSpec("lan0", 1, 200, true, `"192.0.2.1/24"`), `"addresses"`, `"track": {"links": ["wan0"], "routes": [], "priority": 50}, "addresses"`, 1)
+	tenant := strings.Replace(vrrpSpec("tenant0", 2, 100, true, `"198.51.100.1/24"`), `"addresses"`, `"track": {"links": [], "routes": ["10.1.2.3/0"], "priority": 20}, "addresses"`, 1)
+	out := t.TempDir()
+	if err := FRR(vrrpInput(t, map[string]string{"lan": lan, "tenant": tenant}), out); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, track.File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []track.Router
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []track.Router{
+		{VRID: 1, Table: 254, Links: []string{"wan0"}, Routes: []netip.Prefix{}, Priority: 50},
+		{VRID: 2, Table: 100, Links: []string{}, Routes: []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")}, Priority: 20},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%s = %+v, want %+v", track.File, got, want)
+	}
+
+	out = t.TempDir()
+	if err := FRR(vrrpInput(t, map[string]string{"lan": vrrpSpec("lan0", 1, 200, true, `"192.0.2.1/24"`)}), out); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(out, track.File)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("%s without tracking: %v", track.File, err)
 	}
 }

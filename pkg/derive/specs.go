@@ -319,6 +319,15 @@ type VRRPSpec struct {
 	DHCP                    bool           `json:"dhcp"`
 	AdvertisementIntervalMs int            `json:"advertisementIntervalMs"`
 	Addresses               []netip.Prefix `json:"addresses"`
+	Track                   *VRRPTrack     `json:"track"`
+}
+
+// VRRPTrack names the links and routes a virtual router follows: while one of them is down, the
+// router runs the virtual router at Priority.
+type VRRPTrack struct {
+	Links    []string       `json:"links"`
+	Routes   []netip.Prefix `json:"routes"`
+	Priority int            `json:"priority"`
 }
 
 // ConntrackSyncSpec is a ConntrackSync document's spec.

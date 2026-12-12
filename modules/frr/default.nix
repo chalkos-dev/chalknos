@@ -47,6 +47,10 @@ let
       "-vrrp-hold"
       cfg.vrrpHold
     ]
+    ++ lib.optionals (cfg.vrrpTrack != null) [
+      "-vrrp-track"
+      cfg.vrrpTrack
+    ]
     ++ [
       cfg.rendered
       "${cfg.fallback}"
@@ -178,6 +182,12 @@ in
       default = null;
       example = "/var/lib/router/vrrp-hold";
       description = "Path of a file on storage that outlives a reboot, while which exists the fill adds `vrrp <vrid> shutdown` to each virtual router: a hook writes it with the shutdown marker before the node reboots and removes it once the node routes again, so the node takes no virtual addresses back before then. null holds no virtual router through a reboot.";
+    };
+    vrrpTrack = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "/run/router-vrrp-track/state";
+      description = "Path of a file of lines `<vrid> <priority>`, which the fill writes into the config as `vrrp <vrid> priority <priority>` in place of the virtual router's own: chalkos-router vrrp track writes it while a link or route the virtual router tracks is down, and reloads frr.service. null lowers no priority.";
     };
     ospf = lib.mkOption {
       type = lib.types.bool;

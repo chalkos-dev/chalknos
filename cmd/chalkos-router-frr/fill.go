@@ -2,11 +2,14 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/chalkos-dev/chalkos-router/pkg/frr/credentials"
+	"github.com/chalkos-dev/chalkos-router/pkg/vrrp/track"
 )
 
 // filled is the config frr.service fills in, which /etc/frr/frr.conf links to and the daemons
@@ -17,8 +20,9 @@ const filled = "/run/frr/frr.conf"
 // maintenance mode, with the peers' passwords filled in from the credentials directory dir, as
 // credentials.Fill does. While the file marker exists, each BGP instance announces a graceful
 // shutdown, as a router does before it reboots. While the file vrrpHold exists, which outlives the
-// reboot, each virtual router stays shut down. An empty path names no file.
-func fill(rendered, fallback, out, dir, marker, vrrpHold string) error {
+// reboot, each virtual router stays shut down. Each virtual router the file vrrpTrack lists runs
+// at its lowered priority there. An empty path names no file.
+func fill(rendered, fallback, out, dir, marker, vrrpHold, vrrpTrack string) error {
 	src := rendered
 	if _, err := os.Stat(rendered); errors.Is(err, fs.ErrNotExist) {
 		src = fallback
@@ -38,6 +42,13 @@ func fill(rendered, fallback, out, dir, marker, vrrpHold string) error {
 	}
 	if shutdown || held {
 		text = gracefulShutdown(text, shutdown)
+	}
+	lowered, err := readLowered(vrrpTrack)
+	if err != nil {
+		return err
+	}
+	if len(lowered) > 0 {
+		text = lowerPriorities(text, lowered)
 	}
 	return credentials.FillText(text, out, dir)
 }
@@ -90,6 +101,55 @@ func gracefulShutdown(text string, routing bool) string {
 			b.WriteString("\n")
 		}
 		b.WriteString(hold)
+	}
+	return b.String()
+}
+
+// readLowered reads the lowered priorities of the file at path, by VRID; none without a path or
+// file.
+func readLowered(path string) (map[int]int, error) {
+	if path == "" {
+		return nil, nil
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	lowered, err := track.ParseState(string(data))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return lowered, nil
+}
+
+// lowerPriorities is the config with each virtual router of lowered at its lowered priority in
+// place of its own, which the renderer leaves out at vrrpd's default.
+func lowerPriorities(text string, lowered map[int]int) string {
+	var b strings.Builder
+	for line := range strings.Lines(text) {
+		f := strings.Fields(line)
+		if len(f) < 3 || f[0] != "vrrp" {
+			b.WriteString(line)
+			continue
+		}
+		vrid, err := strconv.Atoi(f[1])
+		prio, ok := lowered[vrid]
+		switch {
+		case err != nil || !ok:
+			b.WriteString(line)
+		case f[2] == "priority":
+		case len(f) == 4 && f[2] == "version":
+			b.WriteString(line)
+			if !strings.HasSuffix(line, "\n") {
+				b.WriteString("\n")
+			}
+			fmt.Fprintf(&b, " vrrp %d priority %d\n", vrid, prio)
+		default:
+			b.WriteString(line)
+		}
 	}
 	return b.String()
 }
