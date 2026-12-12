@@ -549,7 +549,7 @@ func TestPlanAdvertiseMap(t *testing.T) {
 			if tc.target == base {
 				wantRefresh = "router bgp 64512\n address-family ipv4 unicast\n  no neighbor peer-a route-map am-a-ipv4 out\n exit-address-family\nexit\n"
 			}
-			if got := refresh(p).Script(); got != wantRefresh {
+			if got := Refresh(p).Script(); got != wantRefresh {
 				t.Errorf("refresh\n%s\nwant\n%s", got, wantRefresh)
 			}
 		})
