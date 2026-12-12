@@ -70,7 +70,7 @@ func (d Model) ospfLinks(o Named[OSPFSpec], devices []string) ([]OSPFLink, error
 		} else {
 			other := 0
 			for _, link := range d.Links {
-				if !matchesGlob(in.Name, link) {
+				if !MatchesGlob(in.Name, link) {
 					continue
 				}
 				linkIn, err := d.Membership.LinkVRF(link)

@@ -1,0 +1,8 @@
+[MACVLAN]
+Mode=bridge
+
+[NetDev]
+Kind=macvlan
+MACAddress=00:00:5e:00:01:01
+Name=vrrp4-1
+

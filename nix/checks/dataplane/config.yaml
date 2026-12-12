@@ -2,7 +2,13 @@
 # LAN on v6c0, whose NAT64 edge translates the well-known prefix out of the WAN, and the WireGuard
 # wg0, whose peer, a site, reaches it over site0, and lldp1, which learns the LLDP neighbour that
 # its veth peer lldp0 stands in for. The firewall forwards from the LAN, the tenant, the IPv6-only
-# LAN and the tunnel to the WAN, and nothing back.
+# LAN and the tunnel to the WAN, and nothing back, behind the strict reverse-path filter. The
+# virtual routers lan, on lan0, and tenant, on ten0, give the LAN and the tenant a second gateway.
+apiVersion: router.chalkos.dev/v1alpha1
+kind: Router
+metadata: {name: router}
+spec: {rpFilter: strict}
+---
 apiVersion: networkd.chalkos.dev/v1alpha1
 kind: Network
 metadata: {name: 10-lan}
@@ -121,6 +127,16 @@ apiVersion: router.chalkos.dev/v1alpha1
 kind: FirewallPolicy
 metadata: {name: vpn-wan}
 spec: {from: vpn, to: wan, default: accept}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: VRRP
+metadata: {name: lan}
+spec: {interface: lan0, vrid: 1, addresses: [192.0.2.254/24]}
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: VRRP
+metadata: {name: tenant}
+spec: {interface: ten0, vrid: 2, addresses: [198.51.100.254/24]}
 ---
 # The router's key, for this check alone; default.nix gives it to networkd as chalkd would.
 apiVersion: chalkos.dev/v1alpha1

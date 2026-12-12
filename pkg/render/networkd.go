@@ -15,8 +15,8 @@ import (
 
 // RouterNetworkd renders the networkd documents of in to out as chalkos's own networkd output does,
 // with chalkos's renderer and the networkd schemas of the directory schemas, plus the units of the
-// VRFs, of the NAT64s' links, of the WireGuards and of policy routing: it adds them to the
-// documents before they are rendered.
+// VRFs, of the NAT64s' links, of the WireGuards, of the virtual routers' devices and of policy
+// routing: it adds them to the documents before they are rendered.
 func RouterNetworkd(schemas string, in derive.Input, out string) error {
 	d, err := derive.Build(in)
 	if err != nil {
@@ -34,6 +34,9 @@ func RouterNetworkd(schemas string, in derive.Input, out string) error {
 		return err
 	}
 	if docs, err = withWireGuardUnits(d, byKind, docs); err != nil {
+		return err
+	}
+	if docs, err = withVRRPUnits(d, byKind, docs); err != nil {
 		return err
 	}
 	if docs, err = withPolicyRoutes(d, docs); err != nil {
@@ -85,7 +88,7 @@ func withVRFUnits(vrfs []derive.Named[derive.VRFSpec], networks map[string]strin
 		spec, _ := doc["spec"].(map[string]any)
 		own, _, _ := derive.NetworkVRF(name, spec)
 		if vrf, ok := networks[name]; ok && own != vrf {
-			docs[i] = withNetworkVRF(doc, vrf)
+			docs[i] = withNetworkValues(doc, "vrf", vrf)
 		}
 	}
 	for _, v := range vrfs {
@@ -178,10 +181,11 @@ func unreachableDefaults(table uint32) []any {
 	return routes
 }
 
-// withNetworkVRF is a copy of the Network document doc that gives its links VRF=vrf: as the last
-// VRF= of the last [Network] section that has one, else in its first [Network] section, which
-// it gains when it has none.
-func withNetworkVRF(doc map[string]any, vrf string) map[string]any {
+// withNetworkValues is a copy of the Network document doc with values appended to the key of its
+// [Network] sections, such as VRF= or MACVLAN=: after those of the last [Network] section that
+// sets the key, else in its first [Network] section, which it gains when it has none. Of VRF=,
+// the last value counts.
+func withNetworkValues(doc map[string]any, key string, values ...string) map[string]any {
 	spec, _ := doc["spec"].(map[string]any)
 	spec = maps.Clone(spec)
 	if spec == nil {
@@ -197,7 +201,7 @@ func withNetworkVRF(doc map[string]any, vrf string) map[string]any {
 	}
 	at := 0
 	for i, s := range sections {
-		if section, _ := s.(map[string]any); section["vrf"] != nil {
+		if section, _ := s.(map[string]any); section[key] != nil {
 			at = i
 		}
 	}
@@ -206,10 +210,17 @@ func withNetworkVRF(doc map[string]any, vrf string) map[string]any {
 	if section == nil {
 		section = map[string]any{}
 	}
-	if old := section["vrf"]; old != nil {
-		section["vrf"] = append(slices.Clone(render.OneOrMany(old)), vrf)
+	var all []any
+	if old := section[key]; old != nil {
+		all = slices.Clone(render.OneOrMany(old))
+	}
+	for _, v := range values {
+		all = append(all, v)
+	}
+	if len(all) == 1 {
+		section[key] = all[0]
 	} else {
-		section["vrf"] = vrf
+		section[key] = all
 	}
 	sections[at] = section
 	if isList {

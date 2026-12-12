@@ -1,0 +1,8 @@
+[Match]
+Name=guest0
+
+[Network]
+Address=198.51.100.2/24
+MACVLAN=vrrp4-2
+VRF=guest
+

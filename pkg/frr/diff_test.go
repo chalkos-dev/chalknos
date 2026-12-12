@@ -118,6 +118,10 @@ func simulate(t *testing.T, c *Config, p Plan) {
 			if r, _ := ctx.kind.match(o.Cmd); r == nil {
 				text, del = cmd, true
 			}
+		} else if r, _ := ctx.kind.match(o.Cmd); r == nil {
+			// A command whose no form is the line, as vrrp <vrid> preempt is no vrrp <vrid>
+			// preempt's.
+			text, del = "no "+o.Cmd, true
 		}
 		rl, m := ctx.kind.match(text)
 		if rl == nil || rl.opens != nil {
@@ -478,5 +482,18 @@ func TestDiffOSPFInterface(t *testing.T) {
 	}
 	if got, want := Diff(iface("0.0.0.0", "10", "one"), mustParse(t, "")).Script(), "interface eth1\n no ipv6 ospf6 area 0.0.0.0\n no ip ospf message-digest-key 1 md5 one\n no ip ospf cost 10\n no ip ospf area 0.0.0.0\nexit\nno router ospf\n"; got != want {
 		t.Errorf("plan without OSPF:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestDiffVRRP(t *testing.T) {
+	running := mustParse(t, "interface lan0\n vrrp 1 version 3\n vrrp 1 priority 200\n vrrp 1 ip 192.0.2.1\n vrrp 1 ipv6 2001:db8::1\n no vrrp 1 preempt\nexit\n")
+	target := mustParse(t, "interface lan0\n vrrp 1 version 3\n vrrp 1 priority 150\n vrrp 1 ip 192.0.2.1\nexit\n")
+	got := Diff(running, target).Script()
+	want := "interface lan0\n vrrp 1 preempt\n no vrrp 1 ipv6 2001:db8::1\n vrrp 1 priority 150\nexit\n"
+	if got != want {
+		t.Errorf("plan:\n%s\nwant:\n%s", got, want)
+	}
+	if got, want := Diff(running, mustParse(t, "")).Script(), "interface lan0\n vrrp 1 preempt\n no vrrp 1 ipv6 2001:db8::1\n no vrrp 1 ip 192.0.2.1\n no vrrp 1 priority 200\n no vrrp 1 version 3\nexit\n"; got != want {
+		t.Errorf("plan without VRRP:\n%s\nwant:\n%s", got, want)
 	}
 }

@@ -2,9 +2,9 @@
 
 chalkos-router is the router flavor of [chalkos](https://chalkos.dev/), which builds API-driven,
 immutable Linux distributions from NixOS modules. Its nodes are routers: a zone firewall with NAT,
-BGP with BFD, OSPF, VRFs and policy routing, NAT64 and DNS64, DHCP servers and relays, WireGuard
-and a time server, each configured through chalkd's API as kinds of `router.chalkos.dev/v1alpha1`.
-Upgrades hold BGP around each router's reboot.
+BGP with BFD, OSPF, VRRP, VRFs and policy routing, NAT64 and DNS64, DHCP servers and relays,
+WireGuard and a time server, each configured through chalkd's API as kinds of
+`router.chalkos.dev/v1alpha1`. Upgrades hold BGP around each router's reboot.
 
 Documentation: https://router.chalkos.dev/
 

@@ -1,0 +1,165 @@
+{
+  "about": "A valid VRRP document, and per case one that its schema or rules refuse.",
+  "base": [
+    {
+      "apiVersion": "router.chalkos.dev/v1alpha1",
+      "kind": "VRRP",
+      "metadata": {
+        "name": "lan"
+      },
+      "spec": {
+        "interface": "lan0",
+        "vrid": 1,
+        "addresses": [
+          "192.0.2.1/24"
+        ]
+      }
+    },
+    {
+      "apiVersion": "networkd.chalkos.dev/v1alpha1",
+      "kind": "Network",
+      "metadata": {
+        "name": "30-lan0"
+      },
+      "spec": {
+        "match": {
+          "name": "lan0"
+        },
+        "network": {
+          "address": [
+            "192.0.2.2/24"
+          ]
+        }
+      }
+    }
+  ],
+  "cases": {
+    "vrid-256": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "VRRP",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "interface": "lan0",
+            "vrid": 256,
+            "addresses": [
+              "192.0.2.1/24"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "VRRP \"lan\": - at '/spec/vrid': maximum: got 256, want 255"
+        }
+      ]
+    },
+    "interval-1005": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "VRRP",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "interface": "lan0",
+            "vrid": 1,
+            "advertisementIntervalMs": 1005,
+            "addresses": [
+              "192.0.2.1/24"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "VRRP",
+          "name": "lan",
+          "path": "spec.advertisementIntervalMs",
+          "message": "VRRP counts the advertisement interval in centiseconds; give a multiple of 10"
+        }
+      ]
+    },
+    "address-224.0.0.18": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "VRRP",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "interface": "lan0",
+            "vrid": 1,
+            "addresses": [
+              "192.0.2.1/24",
+              "224.0.0.18/24"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "VRRP",
+          "name": "lan",
+          "path": "spec.addresses",
+          "message": "the address 224.0.0.18/24 is no unicast address a virtual router can hold"
+        }
+      ]
+    },
+    "address-twice": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "VRRP",
+          "metadata": {
+            "name": "lan"
+          },
+          "spec": {
+            "interface": "lan0",
+            "vrid": 1,
+            "addresses": [
+              "192.0.2.1/24",
+              "192.0.2.1/25"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "kind": "VRRP",
+          "name": "lan",
+          "path": "spec.addresses",
+          "message": "the virtual router names 192.0.2.1/24 more than once; name each address once"
+        }
+      ]
+    },
+    "vrid-twice": {
+      "documents": [
+        {
+          "apiVersion": "router.chalkos.dev/v1alpha1",
+          "kind": "VRRP",
+          "metadata": {
+            "name": "guest"
+          },
+          "spec": {
+            "interface": "lan0",
+            "vrid": 1,
+            "addresses": [
+              "192.0.2.254/24"
+            ]
+          }
+        }
+      ],
+      "refusals": [
+        {
+          "message": "VRRP/guest, VRRP/lan: spec.vrid 1 is not unique; give each virtual router of the router an ID of its own"
+        }
+      ]
+    }
+  }
+}

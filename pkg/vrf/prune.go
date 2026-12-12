@@ -1,6 +1,6 @@
-// Package vrf removes the VRFs and WireGuard devices that no networkd unit declares, which
-// networkd itself keeps: chalkos-router vrf prune runs it in router-vrf.service before networkd
-// reloads.
+// Package vrf removes the VRFs, WireGuard devices and virtual routers' devices that no networkd
+// unit declares, which networkd itself keeps: chalkos-router vrf prune runs it in router-vrf.service
+// before networkd reloads.
 package vrf
 
 import (
@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/chalkos-dev/chalkos-router/pkg/derive"
 	"github.com/chalkos-dev/chalkos-router/pkg/kernel"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
@@ -20,15 +21,15 @@ import (
 // ErrPrune is the error of Prune when a device could not be removed; it names each on stderr.
 var ErrPrune = errors.New("a device could not be removed")
 
-// netdev is what a .netdev unit declares of a VRF or WireGuard device: its kind, name and, for a
-// VRF, its table.
+// netdev is what a .netdev unit declares of a VRF, a WireGuard or a virtual router's device: its
+// kind, name and, for a VRF, its table.
 type netdev struct {
 	kind, name, table string
 }
 
 // readNetdev reads the [NetDev] section's Kind and Name and the [VRF] section's Table of a
-// .netdev unit, the last of each that it sets, and whether it declares a VRF or WireGuard device
-// by name. A line whose first character other than a space or tab is # or ; is a comment.
+// .netdev unit, the last of each that it sets, and whether it declares a VRF, a WireGuard or a
+// virtual router's macvlan device by name. A line whose first character other than a space or tab is # or ; is a comment.
 func readNetdev(data []byte) (netdev, bool) {
 	trim := func(s string) string { return strings.Trim(s, " \t") }
 	var d netdev
@@ -57,18 +58,19 @@ func readNetdev(data []byte) (netdev, bool) {
 			d.table = value
 		}
 	}
-	return d, (d.kind == "vrf" || d.kind == "wireguard") && d.name != ""
+	return d, pruned(d.kind, d.name)
 }
 
 // Prune removes each kernel VRF that no .netdev declares with its table, after flushing
-// the unreachable defaults networkd put in the table, and each WireGuard device no .netdev
-// declares. networkd creates a VRF on reload but neither changes an existing VRF's table nor
-// removes a VRF whose unit went, and keeps a WireGuard device whose unit went, with its keys and
-// peers, which would keep the tunnel up. networkd takes a unit of a name from the first of
-// netdevDirs that holds one; an empty unit or a link to /dev/null masks those of the later ones.
-// links lists the kernel's devices, and run runs ip.
+// the unreachable defaults networkd put in the table, and each WireGuard device and virtual
+// router's device no .netdev declares. networkd creates a VRF on reload but neither changes an
+// existing VRF's table nor removes a VRF whose unit went, and keeps a WireGuard device whose unit
+// went, with its keys and peers, which would keep the tunnel up, and a virtual router's device,
+// with its addresses. networkd takes a unit of a name from the first of netdevDirs that holds one;
+// an empty unit or a link to /dev/null masks those of the later ones. links lists the kernel's
+// devices, and run runs ip.
 func Prune(ctx context.Context, run tool.Runner, links func() ([]kernel.Link, error), netdevDirs []string, stderr io.Writer) error {
-	vrfs, wireguards, seen := map[string]string{}, map[string]bool{}, map[string]bool{}
+	vrfs, others, seen := map[string]string{}, map[string]bool{}, map[string]bool{}
 	for _, dir := range netdevDirs {
 		files, _ := filepath.Glob(filepath.Join(dir, "*.netdev"))
 		for _, f := range files {
@@ -84,7 +86,7 @@ func Prune(ctx context.Context, run tool.Runner, links func() ([]kernel.Link, er
 			case d.kind == "vrf":
 				vrfs[d.name] = d.table
 			default:
-				wireguards[d.name] = true
+				others[d.kind+" "+d.name] = true
 			}
 		}
 	}
@@ -116,7 +118,7 @@ func Prune(ctx context.Context, run tool.Runner, links func() ([]kernel.Link, er
 		}
 	}
 	for _, l := range devices {
-		if l.Kind != "wireguard" || wireguards[l.Name] {
+		if l.Kind == "vrf" || !pruned(l.Kind, l.Name) || others[l.Kind+" "+l.Name] {
 			continue
 		}
 		if _, err := tool.Run(ctx, run, "ip", "link", "delete", l.Name); err != nil {
@@ -130,4 +132,16 @@ func Prune(ctx context.Context, run tool.Runner, links func() ([]kernel.Link, er
 		return ErrPrune
 	}
 	return nil
+}
+
+// pruned reports whether Prune removes a device of the kind and name that no unit declares: a VRF,
+// a WireGuard device, or a macvlan of a virtual router, by the name router-networkd gives it.
+func pruned(kind, name string) bool {
+	switch kind {
+	case "vrf", "wireguard":
+		return name != ""
+	case "macvlan":
+		return derive.IsVRRPDevice(name)
+	}
+	return false
 }

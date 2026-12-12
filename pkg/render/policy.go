@@ -142,7 +142,7 @@ func (f *firewall) policyHead(p derive.Named[derive.PolicyRouteSpec]) (string, e
 		if err := checkInterfaces(what, in.Interfaces); err != nil {
 			return "", err
 		}
-		return "iifname " + interfaceSet(in.Interfaces), nil
+		return "iifname " + interfaceSet(f.withDevices(in.Interfaces)), nil
 	}
 }
 

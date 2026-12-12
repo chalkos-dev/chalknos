@@ -12,9 +12,9 @@ and recovers like any chalkos node, as [Operate nodes](https://chalkos.dev/opera
 its interfaces and addresses are networkd's `Network` documents as on any node.
 
 A router's own documents set how it forwards, what its firewall lets through, whom it exchanges
-routes with over BGP and OSPF, which links share a routing table, how it translates IPv6 to IPv4
-and resolves names, which addresses it leases, which peers reach it through WireGuard, and whom it
-serves time.
+routes with over BGP and OSPF, which gateway addresses it shares with another router, which links
+share a routing table, how it translates IPv6 to IPv4 and resolves names, which addresses it
+leases, which peers reach it through WireGuard, and whom it serves time.
 
 To see a router run first, the [quick start](get-started/quick-start.md) runs one with a client
 on its LAN as virtual machines, from the template `router-lab`. The
@@ -35,6 +35,7 @@ The other pages cover one feature each:
 | Page | What it configures |
 | --- | --- |
 | [Route with OSPF](configure/ospf.md) | OSPFv2 and OSPFv3 on the router's links, their areas and keys |
+| [Share a gateway with VRRP](configure/vrrp.md) | A LAN's gateway addresses, shared by two routers |
 | [Separate routing with VRFs](configure/vrfs.md) | links in VRFs, a BGP instance per VRF and routes imported between them |
 | [Route traffic by policy](configure/policy-routing.md) | traffic sent by source, port or DSCP into a VRF, a table or a next hop |
 | [Translate to IPv4 and resolve names](configure/nat64-and-dns.md) | NAT64, DNS64 and local zones, also per VRF |

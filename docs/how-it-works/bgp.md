@@ -298,11 +298,12 @@ has config: the unit's condition is the directory `/run/chalkos/credentials/frr`
 ## systemd runs FRR's daemons
 
 FRR runs as five daemons: mgmtd, zebra, staticd, bfdd and bgpd, and on a router image ospfd and
-ospf6d for [OSPF](../configure/ospf.md) besides. Each has a unit of its own,
-`frr-mgmtd.service`, `frr-zebra.service` and so on, which starts after `frr.service` has filled in
-the config. FRR's watchfrr and its start scripts are not in the image: they start daemons through
-`/bin/sh`, which the images lack. `frr.service` is a oneshot unit that writes the config, wants the
-daemons and upholds them. A stop or restart of `frr.service` stops or restarts the daemons with it.
+ospf6d for [OSPF](../configure/ospf.md) and vrrpd for [VRRP](../configure/vrrp.md) besides. Each
+has a unit of its own, `frr-mgmtd.service`, `frr-zebra.service` and so on, which starts after
+`frr.service` has filled in the config. FRR's watchfrr and its start scripts are not in the image:
+they start daemons through `/bin/sh`, which the images lack. `frr.service` is a oneshot unit that
+writes the config, wants the daemons and upholds them. A stop or restart of `frr.service` stops or
+restarts the daemons with it.
 
 A daemon starts as FRR's scripts start it, with `-d`, and forks once its VTY socket listens. The
 unit then runs `vtysh -b -d <daemon>`, which loads the daemon's commands of `/etc/frr/frr.conf`

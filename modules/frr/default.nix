@@ -1,8 +1,8 @@
 # FRR as a NixOS module of its own, nixosModules.frr, for any chalkos image that runs BGP: the
 # router flavor's BGP feature imports it, and so may another flavor, such as chalkos-k8s for Kubernetes
-# BGP. It runs mgmtd, zebra, staticd, bfdd and bgpd, and with ospf ospfd and ospf6d, whose whole
-# config an output of the image renders as frr.conf. frr.service fills the peers' passwords and the
-# OSPF keys in from its credentials into
+# BGP. It runs mgmtd, zebra, staticd, bfdd and bgpd, with ospf ospfd and ospf6d, and with vrrp
+# vrrpd, whose whole config an output of the image renders as frr.conf. frr.service fills the
+# peers' passwords and the OSPF keys in from its credentials into
 # /run/frr/frr.conf with chalkos-router-frr fill before the daemons start, and again on each reload,
 # which applies the changes with chalkos-router-frr reload and keeps the sessions they leave alone.
 # Each daemon runs as a unit of its own, frr-<daemon>.service, which loads the daemon's part of the
@@ -133,6 +133,15 @@ let
         "CAP_SYS_ADMIN"
       ];
     };
+  }
+  // lib.optionalAttrs cfg.vrrp {
+    # vrrpd sends gratuitous ARPs and unsolicited neighbour advertisements through packet sockets.
+    vrrpd = {
+      after = [ "zebra" ];
+      options = "-A 127.0.0.1";
+      capabilities = [ "CAP_NET_RAW" ];
+      families = [ "AF_PACKET" ];
+    };
   };
   unit = name: "frr-${name}.service";
   units = map unit (lib.attrNames daemons);
@@ -164,6 +173,11 @@ in
       type = lib.types.bool;
       default = false;
       description = "Whether FRR runs ospfd and ospf6d besides, for OSPFv2 and OSPFv3.";
+    };
+    vrrp = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Whether FRR runs vrrpd besides, for VRRP.";
     };
     marker = lib.mkOption {
       type = lib.types.nullOr lib.types.str;

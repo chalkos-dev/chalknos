@@ -1,12 +1,14 @@
 # The VM check dataplane: the router's forwarding plane on one VM, with network namespaces as its
 # clients and server. The router image's own renderers render config.yaml, as the image's tests
 # render an example, and the VM runs what they rendered: networkd's units, with a VRF of its own,
-# the firewall's ruleset, which chalkos-router firewall load loads, and Jool's NAT64 instance, which
+# the kernel settings, the firewall's ruleset, which chalkos-router firewall load loads, and Jool's NAT64 instance, which
 # chalkos-router nat64 apply brings up with Jool's kernel module. The check shows:
 #   - forwarding through the zone firewall: the LAN reaches the WAN, the WAN not the LAN;
 #   - VRF separation: the tenant's client reaches the WAN only once routes leak between the VRF's
 #     table and the main one;
 #   - NAT64: an IPv6-only client reaches an IPv4 server at 64:ff9b::/96, masqueraded;
+#   - VRRP: a virtual router's address as a client's gateway, through the device of its virtual MAC
+#     address, in the default VRF and in a VRF, behind the strict reverse-path filter;
 #   - WireGuard: networkd creates wg0 with its key from its credential, the firewall accepts the
 #     tunnel's port, and a site in a namespace, with a WireGuard link of its own, reaches the WAN
 #     through the tunnel;
@@ -185,6 +187,12 @@ pkgs.testers.runNixOSTest {
         machine.wait_until_succeeds("ip -br addr show v6c0 | grep -q 2001:db8:64::1")
         machine.wait_until_succeeds("ip -d link show ten0 | grep -q 'vrf_slave'")
         machine.wait_until_succeeds("ip -br addr show wg0 | grep -q 10.99.0.1")
+        machine.wait_until_succeeds("ip -br addr show vrrp4-1 | grep -q 192.0.2.254")
+        machine.wait_until_succeeds("ip -br addr show vrrp4-2 | grep -q 198.51.100.254")
+        machine.succeed(
+            "mkdir -p /run/sysctl.d && cp ${outputs}/router-sysctl/* /run/sysctl.d/",
+            "systemctl restart systemd-sysctl",
+        )
         machine.succeed("PATH=${pkgs.jool-cli}/bin:$PATH ${chalkos-router} nat64 apply ${joolDir}")
 
     with subtest("forwarding through the zone firewall"):
@@ -200,6 +208,19 @@ pkgs.testers.runNixOSTest {
             "ip route add 198.51.100.0/24 dev ten0",
         )
         assert connects("tenant", "203.0.113.2:8080"), "the tenant does not reach the WAN through the leak"
+
+    # No vrrpd runs here, so the virtual routers' devices are up, as a master's are: a client that
+    # routes through a virtual address reaches the WAN through the device, which is in its link's
+    # zone, whose packets the strict reverse-path filter judges by the link's routes, and which
+    # alone answers ARP for the virtual address.
+    with subtest("a virtual router's address as the gateway"):
+        machine.succeed("ip -n lan route replace default via 192.0.2.254", "ip -n tenant route replace default via 198.51.100.254")
+        assert connects("lan", "203.0.113.2:8080"), "the LAN does not reach the WAN through its virtual router"
+        assert connects("tenant", "203.0.113.2:8080"), "the tenant does not reach the WAN through its virtual router"
+        replies = machine.succeed("ip netns exec lan ${pkgs.iputils}/bin/arping -c 3 -I eth0 192.0.2.254")
+        lan0 = machine.succeed("cat /sys/class/net/lan0/address").strip().upper()
+        assert "00:00:5E:00:01:01" in replies.upper() and lan0 not in replies.upper(), replies
+        machine.succeed("ip -n lan route replace default via 192.0.2.1", "ip -n tenant route replace default via 198.51.100.1")
 
     with subtest("NAT64 from an IPv6 client to an IPv4 server"):
         machine.wait_until_succeeds("ip netns exec v6 timeout 5 socat -u /dev/null 'TCP:[64:ff9b::203.0.113.2]:8080'")

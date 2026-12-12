@@ -54,6 +54,9 @@ type firewall struct {
 	ctZones []ctZone
 	// nat64 are the NAT64 instances, whose links the forward chain and source NAT treat apart.
 	nat64 []derive.NAT64Instance
+	// vrrp are the virtual routers, whose devices the strict reverse-path filter judges by their
+	// links.
+	vrrp []derive.VRRPRouter
 	// vrfDevices are the VRFs' devices, on which the strict reverse-path filter accepts
 	// neighbour discovery from link-local sources, and the filter a marked packet's second pass.
 	vrfDevices []string
@@ -89,11 +92,16 @@ func newFirewall(d derive.Model, port int, closed bool) (*firewall, error) {
 			return nil, err
 		}
 	}
-	zones, err := zoneLinksOf(d)
+	vrrp, err := d.VRRPRouters()
+	if err != nil {
+		return nil, err
+	}
+	zones, err := zoneLinksOf(d, vrrp)
 	if err != nil {
 		return nil, err
 	}
 	f.zones = zones
+	f.vrrp = vrrp
 	if f.openings, err = bgpOpenings(d.Peers); err != nil {
 		return nil, err
 	}
@@ -102,6 +110,7 @@ func newFirewall(d derive.Model, port int, closed bool) (*firewall, error) {
 		return nil, err
 	}
 	f.openings = append(f.openings, adjacencies...)
+	f.openings = append(f.openings, vrrpOpenings(vrrp)...)
 	dns, err := resolverOpenings(d.Resolvers)
 	if err != nil {
 		return nil, err
@@ -133,6 +142,14 @@ func newFirewall(d derive.Model, port int, closed bool) (*firewall, error) {
 		for _, n := range f.nat64 {
 			if n.VRF == v.Name {
 				links = appendNew(links, derive.NAT64LinkPrefix+n.Name)
+			}
+		}
+		// A virtual router's devices take the connections to its addresses.
+		for _, r := range vrrp {
+			if r.VRF == v.Name {
+				for _, dev := range r.Devices {
+					links = appendNew(links, dev.Name)
+				}
 			}
 		}
 		if len(links) > 0 {
@@ -219,7 +236,9 @@ func (z zoneLinks) entries() []string {
 
 // zoneLinksOf finds where the hooks see each zone's connections. Without VRFs a zone's interfaces
 // are its in and its links. A VRF a zone holds is the zone's own, whose device covers its links.
-func zoneLinksOf(d derive.Model) (map[string]zoneLinks, error) {
+// The devices of the virtual routers vrrp serves the zone's interfaces or VRFs with are the
+// zone's too, as the connections to their addresses come in through them.
+func zoneLinksOf(d derive.Model, vrrp []derive.VRRPRouter) (map[string]zoneLinks, error) {
 	declared := map[string]bool{}
 	for _, v := range d.VRFs {
 		declared[v.Name] = true
@@ -256,6 +275,20 @@ func zoneLinksOf(d derive.Model) (map[string]zoneLinks, error) {
 				}
 			}
 			zl.links = appendNew(zl.links, i)
+			for _, r := range vrrp {
+				if !derive.MatchesGlob(i, r.Spec.Interface) {
+					continue
+				}
+				for _, dev := range r.Devices {
+					switch {
+					case r.VRF == derive.DefaultVRF:
+						zl.in = appendNew(zl.in, dev.Name)
+					case !held[r.VRF]:
+						zl.sdif = appendNew(zl.sdif, dev.Name)
+					}
+					zl.links = appendNew(zl.links, dev.Name)
+				}
+			}
 		}
 		for _, v := range z.Spec.VRFs {
 			links, err := d.Membership.Links(v)
@@ -266,10 +299,32 @@ func zoneLinksOf(d derive.Model) (map[string]zoneLinks, error) {
 			for _, l := range links {
 				zl.links = appendNew(zl.links, l)
 			}
+			for _, r := range vrrp {
+				if r.VRF == v {
+					for _, dev := range r.Devices {
+						zl.links = appendNew(zl.links, dev.Name)
+					}
+				}
+			}
 		}
 		out[z.Name] = zl
 	}
 	return out, nil
+}
+
+// withDevices is the interfaces and globs names with the devices of the virtual routers whose link
+// one of them matches, as a host's packets to a virtual MAC address come in through the device,
+// and the router's to the link's prefix may leave through it.
+func (f *firewall) withDevices(names []string) []string {
+	out := slices.Clone(names)
+	for _, r := range f.vrrp {
+		if slices.ContainsFunc(names, func(n string) bool { return derive.MatchesGlob(n, r.Spec.Interface) }) {
+			for _, d := range r.Devices {
+				out = appendNew(out, d.Name)
+			}
+		}
+	}
+	return out
 }
 
 // appendNew appends s to l unless l holds it.
@@ -383,6 +438,16 @@ func (f *firewall) prerouting(b *strings.Builder) {
 	if f.router.RPFilter == "strict" && len(f.vrfDevices) > 0 {
 		lines = append(lines, "iifname "+interfaceSet(f.vrfDevices)+" ip6 saddr fe80::/10 ip6 hoplimit 255 "+
 			"icmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept")
+	}
+	// A virtual router's device takes the packets to its virtual MAC address, from sources its link
+	// reaches, which the strict filter would refuse: a lookup finds the link's route, not the
+	// device's. Sources the device reaches itself, as its link-local ones, pass below.
+	if f.router.RPFilter == "strict" {
+		for _, r := range f.vrrp {
+			for _, d := range r.Devices {
+				lines = append(lines, fmt.Sprintf("iifname %q fib saddr . mark oifname %q accept", d.Name, r.Spec.Interface))
+			}
+		}
 	}
 	writeChain(b, "prerouting", "type filter hook prerouting priority mangle + 10; policy drop;", append(lines, fib))
 }
@@ -580,7 +645,7 @@ func (f *firewall) natLine(doc derive.Named[derive.NATSpec]) (string, error) {
 		}
 		parts = append(parts, dir+" "+interfaceSet(z.links))
 	case place.Interface != nil:
-		parts = append(parts, dir+" "+interfaceSet([]string{*place.Interface}))
+		parts = append(parts, dir+" "+interfaceSet(f.withDevices([]string{*place.Interface})))
 	default:
 		return "", render.InternalErrorf("a place names neither a zone nor an interface")
 	}
@@ -752,7 +817,7 @@ func prefixes(l []netip.Prefix) []string {
 
 // protocolNumbers are the protocols nftables names by number, as it reads the others' names
 // without /etc/protocols.
-var protocolNumbers = map[derive.Protocol]string{"gre": "47", "esp": "50", "ah": "51", "ospf": "89"}
+var protocolNumbers = map[derive.Protocol]string{"gre": "47", "esp": "50", "ah": "51", "ospf": "89", "vrrp": "112"}
 
 // protocolMatch matches the protocol with its ports or ICMP types. The rules of FirewallPolicy,
 // PolicyRoute and NATRule check that ports go with tcp, udp or sctp, ICMP types with icmp or
@@ -923,6 +988,20 @@ func ospfOpenings(docs []derive.Named[derive.OSPFSpec]) ([]opening, error) {
 		}
 	}
 	return out, nil
+}
+
+// vrrpOpenings are VRRP's advertisements, IP protocol 112, on each virtual router's link, in the
+// link's VRF and the families of its addresses, where vrrpd receives them.
+func vrrpOpenings(routers []derive.VRRPRouter) []opening {
+	out := make([]opening, 0, len(routers))
+	for _, r := range routers {
+		o := opening{comment: "VRRP " + r.Name, protocol: "vrrp", interfaces: []string{r.Spec.Interface}, vrf: derive.VRFDevice(r.VRF)}
+		if len(r.Devices) == 1 {
+			o.family = r.Devices[0].Family
+		}
+		out = append(out, o)
+	}
+	return out
 }
 
 // wireGuardOpenings are the UDP ports of the WireGuards, from anywhere: a peer may send from any

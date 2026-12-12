@@ -19,7 +19,12 @@ const SysctlFile = "90-router.conf"
 // each family, both multipath hashes, the connection table's size, and that the default VRF's
 // sockets take no connections of a VRF's links. The firewall's reverse-path filter covers both
 // families, so the kernel's IPv4 filter is off on every interface, also those that appear after
-// systemd-sysctl ran.
+// systemd-sysctl ran. A virtual router's link and devices answer ARP for their own addresses alone,
+// so the hosts learn the virtual MAC address of a virtual address, which only the master's device
+// answers for, and the link's MAC address of the link's, and the routes of a device that vrrpd
+// holds down on a backup go unused, so the backup reaches the link through the link's own. The
+// keys of the devices, which networkd creates after systemd-sysctl ran, take hold once udev
+// applies them to a new device; systemd-sysctl itself skips them while the devices are missing.
 func RouterSysctl(in derive.Input, out string) error {
 	m, err := derive.Build(in)
 	if err != nil {
@@ -44,8 +49,26 @@ func RouterSysctl(in derive.Input, out string) error {
 	if r.ConntrackMax != nil {
 		fmt.Fprintf(&b, "net.netfilter.nf_conntrack_max = %d\n", *r.ConntrackMax)
 	}
+	vrrp, err := m.VRRPRouters()
+	if err != nil {
+		return err
+	}
+	links := map[string]bool{}
+	for _, v := range vrrp {
+		if !links[v.Spec.Interface] {
+			links[v.Spec.Interface] = true
+			fmt.Fprintf(&b, "-net.ipv4.conf.%s.arp_ignore = 1\n", sysctlName(v.Spec.Interface))
+		}
+		for _, d := range v.Devices {
+			fmt.Fprintf(&b, "-net.ipv4.conf.%s.arp_ignore = 1\n", d.Name)
+			fmt.Fprintf(&b, "-net.%s.conf.%s.ignore_routes_with_linkdown = 1\n", d.Family, d.Name)
+		}
+	}
 	return os.WriteFile(filepath.Join(out, SysctlFile), []byte(b.String()), 0o644)
 }
+
+// sysctlName is an interface's name as a key of sysctl.d names it, with a slash for each dot.
+func sysctlName(link string) string { return strings.ReplaceAll(link, ".", "/") }
 
 func boolInt(v bool) int {
 	if v {

@@ -69,6 +69,8 @@ type Model struct {
 	WireGuardPeers []Named[WireGuardPeerSpec]
 	// OSPF are the OSPF documents, one per VRF at most.
 	OSPF []Named[OSPFSpec]
+	// VRRP are the VRRP documents, one per virtual router.
+	VRRP []Named[VRRPSpec]
 	// Links are the interface names the Network documents' [Match] sections name and the
 	// WireGuards' links, sorted.
 	Links []string
@@ -147,6 +149,9 @@ func Build(in Input) (Model, error) {
 		return m, err
 	}
 	if m.OSPF, err = decodeKind[OSPFSpec](in, "OSPF"); err != nil {
+		return m, err
+	}
+	if m.VRRP, err = decodeKind[VRRPSpec](in, "VRRP"); err != nil {
 		return m, err
 	}
 	if m.networkDocs, err = networkDocs(in); err != nil {

@@ -11,12 +11,13 @@ refuses its kinds.
 
 | Option | What images carry | Kinds an image accepts only with it |
 | --- | --- | --- |
-| `chalkos.router.bgp.enable` | FRR, which runs BGP, BFD and OSPF | `BGP`, `BGPPeer`, `CommunityList`, `OSPF`, `PrefixList`, `RoutingPolicy` |
+| `chalkos.router.bgp.enable` | FRR, which runs BGP, BFD, OSPF and VRRP | `BGP`, `BGPPeer`, `CommunityList`, `OSPF`, `PrefixList`, `RoutingPolicy`, `VRRP` |
 | `chalkos.router.dhcp.enable` | the DHCP server, Kea, which chalkos-router builds from source | `DHCPSubnet` |
 | `chalkos.router.dhcpRelay.enable` | the DHCP relay, dnsmasq | `DHCPRelay` |
 | `chalkos.router.nat64.enable` | Jool, the kernel module and tool of the NAT64 instances | `NAT64` |
 | `chalkos.router.ntp.enable` | an NTP server, the node's chrony | `TimeServer` |
 | `chalkos.router.resolver.enable` | Unbound, the DNS resolvers of the router's VRFs | `Resolver` |
+| `chalkos.router.vrrp.enable` | vrrpd, which FRR runs only with `chalkos.router.bgp.enable` | `VRRP` |
 | `chalkos.router.wireguard.enable` | WireGuard, whose interfaces networkd runs, with wg from wireguard-tools for its diagnostic | `WireGuard`, `WireGuardPeer` |
 
 An image sets them beside its modules. This router runs no DHCP server and no WireGuard:
