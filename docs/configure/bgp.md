@@ -384,8 +384,10 @@ your policies' `addCommunities`. When a peer sends it, remove it in the import p
 A router that announces a service's block should stop once no server of the service is left.
 Here the hosts of `hosts` announce the anycast address `2001:db8:ffff:53::1/128`. The edge sends
 the fabric the block `2001:db8:ffff:53::/64` only while one of them does. Add the block to the
-edge's `networks`; `to-fabric` permits it, as `edge-originated` holds `2001:db8:ffff::/48` up to
-`/128`:
+edge's `networks`, and give it a route, such as a blackhole route in a `Network`'s `[Route]`:
+FRR announces a network only while the router's table holds a route to it. `to-fabric` permits
+the block, as `edge-originated` holds `2001:db8:ffff::/48` up to `/128`. The fabric peer gets
+`conditional` in its IPv6 family and keeps the rest:
 
 ```yaml
 apiVersion: router.chalkos.dev/v1alpha1
@@ -408,8 +410,14 @@ metadata: {name: fabric}
 spec:
   interfaces: [eth1, eth2]
   remoteAS: external
+  bfd: true
+  extendedNextHop: true
+  password: {secretRef: {name: bgp, key: fabric}}
+  description: the fabric's leaves
   families:
     ipv6:
+      defaultOriginate: true
+      defaultOriginateWhen: wan-default
       import: from-fabric
       export: to-fabric
       conditional: {routes: dns-block, when: dns-anycast}

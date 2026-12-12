@@ -916,8 +916,12 @@ func (c *frr) router(b *strings.Builder, in *instance) {
 			case f.DefaultOriginate:
 				fmt.Fprintf(b, "  neighbor %s default-originate\n", group)
 			}
+			// Each session takes its own advertise-map: one of the peer group, which later sessions
+			// inherit uncounted, can drop bgpd's count to 0 when it goes and stop its scanner.
 			if cd := conditionOf(f); cd != nil {
-				fmt.Fprintf(b, "  neighbor %s advertise-map %s %s %s\n", group, conditionalMap(advertisePrefix, p.Name, fam), cd.word, conditionalMap(conditionPrefix, p.Name, fam))
+				for _, n := range c.neighbours[p.Name] {
+					fmt.Fprintf(b, "  neighbor %s advertise-map %s %s %s\n", n.Neighbour, conditionalMap(advertisePrefix, p.Name, fam), cd.word, conditionalMap(conditionPrefix, p.Name, fam))
+				}
 			}
 			for _, dir := range []struct {
 				policy *string

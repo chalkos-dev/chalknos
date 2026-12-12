@@ -110,9 +110,9 @@ func TestFRRDefaultOriginateWhen(t *testing.T) {
 	}
 }
 
-// A peer family's conditional sends the routes of its list through its advertise-map
-// am-<peer>-<family>, which calls the export policy, with exist-map for when and non-exist-map for
-// unless through cm-<peer>-<family>. That condition denies the paths a default of the family
+// A peer family's conditional sends the routes of its list through the advertise-map
+// am-<peer>-<family> of each session, which calls the export policy, with exist-map for when and
+// non-exist-map for unless through cm-<peer>-<family>. That condition denies the paths a default of the family
 // tracks, and the conditional itself tracks nothing.
 func TestFRRConditional(t *testing.T) {
 	list := func(prefix string) string {
@@ -139,8 +139,8 @@ func TestFRRConditional(t *testing.T) {
 			"route-map cm-a-ipv4 permit 10\n match ip address prefix-list pl-primary\nexit\n" +
 			"route-map am-b-ipv4 permit 10\n match ip address prefix-list pl-backup\nexit\n" +
 			"route-map cm-b-ipv4 permit 10\n match ip address prefix-list pl-primary\nexit\n",
-		"  neighbor peer-a advertise-map am-a-ipv4 exist-map cm-a-ipv4\n",
-		"  neighbor peer-b advertise-map am-b-ipv4 non-exist-map cm-b-ipv4\n",
+		"  neighbor 192.0.2.9 advertise-map am-a-ipv4 exist-map cm-a-ipv4\n",
+		"  neighbor 192.0.2.10 advertise-map am-b-ipv4 non-exist-map cm-b-ipv4\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("frr.conf lacks %q:\n%s", want, got)

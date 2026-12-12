@@ -212,7 +212,8 @@ exit
 !
 router bgp 64512
  address-family ipv6 unicast
-  neighbor peer-fabric advertise-map am-fabric-ipv6 exist-map cm-fabric-ipv6
+  neighbor eth1 advertise-map am-fabric-ipv6 exist-map cm-fabric-ipv6
+  neighbor eth2 advertise-map am-fabric-ipv6 exist-map cm-fabric-ipv6
  exit-address-family
 exit
 ```
@@ -230,7 +231,12 @@ condition would keep its last state. For the same reason, the instance redistrib
 the condition.
 
 bgpd checks the condition every 60 seconds, FRR's `bgp conditional-advertisement timer`, and only
-after the BGP table changed.
+after the BGP table changed. It keeps that scanner while it counts an advertise-map. Each session
+takes its own advertise-map, not the peer group: a session that joins the group later inherits
+the group's uncounted, and removing the group's map then uncounts it all the same, which can drop
+the count to 0 and stop the scanner for every other peer of the instance. The rules refuse a
+`conditional` of a peer with `listen`, whose sessions bgpd accepts later and which have no
+config of their own.
 
 ## The check parses the config, and the renderer checks the rest
 
@@ -451,11 +457,6 @@ simulates it. [Upgrade routers](../operate/upgrade.md) shows a run from the oper
   eBGP peer. Its scanner strips it after `am-<peer>-<family>` ran the export policy, so a `med` of
   that policy stays off the learned routes of a `conditional` that the scanner sends to an eBGP
   peer. The routes of the instance's `networks` keep it.
-- bgpd counts the advertise-maps of a peer group's sessions to know whether it still needs its
-  scanner, but it misses the sessions that join the group after its `conditional`. The rules
-  refuse a `conditional` of a peer with `listen`, whose sessions all join later. A delivery that
-  adds a session to a peer with a `conditional`, and a later one that removes that `conditional`,
-  can still stop the checks of the instance's other conditionals until FRR restarts.
 - The default route of `defaultOriginate` follows `defaultOriginateWhen` alone. bgpd never
   withdraws it for a `conditional` whose routes include the default.
 
