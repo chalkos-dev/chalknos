@@ -40,6 +40,9 @@ let
   # The image's conntrackd.service, whose config the test copies into the output's directory.
   conntrackd = tested.config.systemd.services.conntrackd;
   conntrackdDir = tested.config.chalkos.outputs.conntrackd.dir;
+  # The image's router-shaper.service, whose file the test copies into the output's directory.
+  shaper = tested.config.systemd.services.router-shaper;
+  shaperDir = tested.config.chalkos.outputs.router-shaper.dir;
   # The peer's conntrackd in the namespace peer, the other end of the router's sync0.
   peerConntrackd = pkgs.writeText "peer-conntrackd.conf" ''
     Sync {
@@ -136,6 +139,9 @@ pkgs.testers.runNixOSTest {
       # The image's unit, with its sandbox and its readiness notification, which the test starts.
       systemd.services.conntrackd = {
         inherit (conntrackd) description unitConfig serviceConfig;
+      };
+      systemd.services.router-shaper = {
+        inherit (shaper) description serviceConfig;
       };
       boot.extraModulePackages = [ config.boot.kernelPackages.jool ];
       boot.kernelModules = [
@@ -237,10 +243,14 @@ pkgs.testers.runNixOSTest {
         )
         machine.succeed("PATH=${pkgs.jool-cli}/bin:$PATH ${chalkos-router} nat64 apply ${joolDir}")
 
-    # router-shaper redirects what arrives on wan0 to ifb-wan, which networkd created with CAKE, as
-    # wan0 has CAKE for what it sends; the subtests after this one forward through both.
+    # The image's router-shaper.service, with its sandbox, redirects what arrives on wan0 to ifb-wan,
+    # which networkd created with CAKE, as wan0 has CAKE for what it sends; the subtests after this
+    # one forward through both.
     with subtest("CAKE on wan0 both ways, the download through its IFB device"):
-        machine.succeed("systemd-run --unit router-shaper ${chalkos-router} shaper watch ${outputs}/router-shaper/shaper.json")
+        machine.succeed(
+            "mkdir -p ${shaperDir} && cp ${outputs}/router-shaper/shaper.json ${shaperDir}/",
+            "systemctl start router-shaper",
+        )
         machine.wait_until_succeeds("tc filter show dev wan0 ingress | grep -q 'mirred (Egress Redirect to device ifb-wan)'", timeout=30)
         machine.succeed("tc qdisc show dev wan0 | grep -q 'qdisc cake .* root .*bandwidth 100Mbit'")
         machine.succeed("tc qdisc show dev ifb-wan | grep -q 'qdisc cake .* root .*bandwidth 100Mbit'")
@@ -248,7 +258,7 @@ pkgs.testers.runNixOSTest {
         before = sent()
         machine.execute("ip netns exec wan ping -c 20 -i 0.05 -W 1 203.0.113.1")
         assert sent() - before >= 20, f"ifb-wan sent {sent() - before} of 20 packets from the WAN"
-        print(machine.succeed("${chalkos-router} diag shaper ${outputs}/router-shaper/shaper.json"))
+        print(machine.succeed("${chalkos-router} diag shaper ${shaperDir}/shaper.json"))
 
     with subtest("forwarding through the zone firewall"):
         assert connects("lan", "203.0.113.2:8080"), "the LAN does not reach the WAN"
@@ -327,7 +337,7 @@ pkgs.testers.runNixOSTest {
 
     # Without a Shaper, router-shaper removes the redirect it left on wan0.
     with subtest("router-shaper removes the redirect of a link no longer shaped"):
-        machine.succeed("systemctl stop router-shaper", "${chalkos-router} shaper watch /nonexistent")
-        machine.fail("tc filter show dev wan0 ingress | grep -q mirred")
+        machine.succeed("rm ${shaperDir}/shaper.json", "systemctl restart router-shaper")
+        machine.wait_until_fails("tc filter show dev wan0 ingress | grep -q mirred", timeout=30)
   '';
 }
