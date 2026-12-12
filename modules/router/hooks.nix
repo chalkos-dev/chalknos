@@ -6,7 +6,8 @@
 # group of FRR's sockets, the kernel through netlink and networkd's LLDP neighbours through
 # networkctl, whose varlink socket admits every user. bgp-shutdown and bgp-restore write the
 # marker of the shutdown in /run/router and the VRRP hold in /var/lib/router, which
-# chalkos-router-frr fill reads, and reload frr.service.
+# chalkos-router-frr fill reads, and reload frr.service. release-hold ends the hold as bgp-restore
+# does, for an operator whose run was abandoned: chalkctl router release-hold --node r1.
 {
   chalkosLib,
   config,
@@ -122,6 +123,7 @@ in
     peer-carries = reader;
     bgp-shutdown = writer;
     bgp-restore = writer;
+    release-hold = writer;
   };
   systemd.tmpfiles.rules = [
     "d /run/router 0755 root root -"
@@ -133,6 +135,37 @@ in
     commands.names = [ "router" ];
     # chalkctl router routes --node r1: the kernel's routes of the main table, then the paths BGP
     # selected and the routes OSPF gave zebra, each a table.
+    # chalkctl router release-hold --node r1: ends the hold of a run that was abandoned, which
+    # keeps the router's virtual routers shut down through every later reboot.
+    # chalkctl router release-hold --node r1: ends the hold of a run that was abandoned, which
+    # keeps the router's virtual routers shut down through every later reboot, once the router
+    # routes, or at once with --force.
+    operations.release-hold = chalkosLib.operation {
+      help = "End a router's hold of an abandoned upgrade, so its virtual routers run again";
+      args = {
+        node = lib.mkOption {
+          type = lib.types.str;
+          description = "The router, by its name.";
+        };
+        force = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Release the hold while the router does not route yet, as with an upstream that stays down.";
+        };
+      };
+      steps = [
+        (config.chalkos.hooks.release-hold.on
+          (chalkosLib.on.anyOf (chalkosLib.cel "node.name == args.node"))
+          {
+            args.force = chalkosLib.cel "args.force";
+            output = {
+              name = "released";
+              type = "text";
+            };
+          }
+        )
+      ];
+    };
     operations.routes = chalkosLib.operation {
       help = "List a router's routes: the kernel's, the paths BGP selected and OSPF's";
       args = {

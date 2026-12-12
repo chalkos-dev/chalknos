@@ -234,7 +234,23 @@ ahead only while another router runs each virtual router the rebooting one is ma
 The hold outlasts the reboot: the virtual routers stay shut down until the router's BGP sessions
 and OSPF adjacencies are up again and the run's `bgp-restore` ends the hold. Only then does a
 router of a higher priority with `preempt` take its addresses back. The hold lives in
-`/var/lib/router/vrrp-hold`.
+`/var/lib/router/vrrp-hold`, and while it lasts `chalkctl status r1` heads the virtual routers with
+`vrrp: held for an upgrade since <time>`.
+
+A run that is abandoned after the hold began never ends it, so the virtual routers stay shut down
+through every later reboot. Once the router has rebooted and routes, the status marks the hold as
+a problem:
+
+```text
+vrrp: held since 2026-12-12T09:30:00Z though r1 rebooted and routes; if no upgrade run is under way release it with chalkctl router release-hold --node r1
+```
+
+If no upgrade run is under way, `chalkctl router release-hold --node r1` ends the hold as the
+run's `bgp-restore` would, once the router routes, and the virtual routers start again. `--force`
+releases it while the router does not route yet. A hold that a chalkos-router 0.13.0 image
+wrote has no time and shows as `vrrp: held for an upgrade` without a problem; the operation
+removes it too. [Upgrade routers](../operate/upgrade.md#a-routers-virtual-routers-stay-shut-down-after-an-abandoned-run)
+shows the command, its output and the controller's Operation.
 
 ## Move a virtual router to another link
 
