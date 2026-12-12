@@ -6,4 +6,4 @@ spec:
   interface: enp0s3
   vrid: 1
   priority: 200
-  addresses: [192.168.200.254/24]
+  addresses: [192.168.200.254/24, "fd00:200::254/64"]

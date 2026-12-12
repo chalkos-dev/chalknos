@@ -128,9 +128,9 @@ func (p *routerPair) status(t *testing.T) {
 	}
 }
 
-// vrrp delivers vrrp.yaml to r1, whose virtual router on the fabric becomes master alone, then to
-// r2, whose higher priority takes the virtual address over: r1 becomes backup. Each router's
-// section of chalkctl status shows the state, which the status hook reads from vrrpd.
+// vrrp delivers vrrp.yaml to r1, whose virtual router on the fabric becomes master alone in both
+// families, then to r2, whose higher priority takes the virtual addresses over: r1 becomes backup.
+// Each router's section of chalkctl status shows the state, which the status hook reads from vrrpd.
 func (p *routerPair) vrrp(t *testing.T) {
 	for _, step := range []struct{ node, r1, r2 string }{{"r1", "Master", ""}, {"r2", "Backup", "Master"}} {
 		out, err := labtest.Chalkctl(t, "config", "apply", step.node, "--file", filepath.Join(fixtures, "vrrp.yaml"),
@@ -142,14 +142,19 @@ func (p *routerPair) vrrp(t *testing.T) {
 			if state == "" {
 				continue
 			}
-			row := regexp.MustCompile(`(?m)^\s*enp0s3\s+1\s+ipv4\s+` + state + `\s`)
+			rows := []*regexp.Regexp{
+				regexp.MustCompile(`(?m)^\s*enp0s3\s+1\s+ipv4\s+` + state + `\s`),
+				regexp.MustCompile(`(?m)^\s*enp0s3\s+1\s+ipv6\s+` + state + `\s`),
+			}
 			labtest.WaitFor(t, 3*time.Minute, name+"'s virtual router "+state, func() error {
 				out, err := p.ctl(t, "status", name)
 				if err != nil {
 					return err
 				}
-				if !row.MatchString(out) {
-					return errors.New(out)
+				for _, row := range rows {
+					if !row.MatchString(out) {
+						return errors.New(out)
+					}
 				}
 				return nil
 			})
