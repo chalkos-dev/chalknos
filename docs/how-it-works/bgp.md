@@ -192,6 +192,34 @@ therefore follows a tracked route within about 5 seconds. A delivery that adds, 
 a peer family's `defaultOriginateWhen` withdraws the default route at once, and the next check
 sends it again if the route exists.
 
+## Routes while a route exists
+
+A peer family's `conditional` renders bgpd's `advertise-map` with `exist-map` for `when` and
+`non-exist-map` for `unless`. Both route-maps are `do-<list>`, which match their lists. The fabric
+peer of
+[Route with BGP](../configure/bgp.md#send-routes-only-while-another-route-exists) renders, in part:
+
+```text
+route-map do-dns-anycast permit 10
+ match ipv6 address prefix-list pl-dns-anycast
+exit
+route-map do-dns-block permit 10
+ match ipv6 address prefix-list pl-dns-block
+exit
+!
+router bgp 64512
+ address-family ipv6 unicast
+  neighbor peer-fabric advertise-map do-dns-block exist-map do-dns-anycast
+ exit-address-family
+exit
+```
+
+bgpd withdraws the routes of `do-dns-block` from the peer while no path of its BGP table passes
+`do-dns-anycast`, and sends them again once one does. It checks every 60 seconds, FRR's `bgp
+conditional-advertisement timer`, and only after the BGP table changed. The instance redistributes
+nothing for the condition: bgpd takes no notice when a redistributed path of `no-advertise` goes,
+so a condition on the kernel's routes would keep its last state.
+
 ## The check parses the config, and the renderer checks the rest
 
 A delivery renders `frr.conf` and checks it with `vtysh --dryrun` before it changes anything.
@@ -404,6 +432,9 @@ simulates it. [Upgrade routers](../operate/upgrade.md) shows a run from the oper
   session went down. Each check, up to every 5 seconds, walks the family's whole BGP table. That
   costs CPU when the instance holds a full Internet table in that family.
 - Blackhole, unreachable and prohibit routes never satisfy `defaultOriginateWhen`.
+- A `conditional` counts the paths that a family's `defaultOriginateWhen` tracks too. bgpd does
+  not notice when such a path goes, so the condition keeps counting it until the BGP table changes
+  otherwise.
 
 ## Related pages
 

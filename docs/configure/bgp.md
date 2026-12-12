@@ -379,6 +379,55 @@ the VRF's routes into another VRF drops every route that carries it. Leave that 
 your policies' `addCommunities`. When a peer sends it, remove it in the import policy with
 `removeCommunities`.
 
+## Send routes only while another route exists
+
+A router that announces a service's block should stop once no server of the service is left.
+Here the hosts of `hosts` announce the anycast address `2001:db8:53::1/128`, and the edge sends
+the fabric the block `2001:db8:53::/48`, a network of its `BGP` document, only while one of them
+does:
+
+```yaml
+apiVersion: router.chalkos.dev/v1alpha1
+kind: PrefixList
+metadata: {name: dns-block}
+spec:
+  family: ipv6
+  entries: [{prefix: "2001:db8:53::/48"}]
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: PrefixList
+metadata: {name: dns-anycast}
+spec:
+  family: ipv6
+  entries: [{prefix: "2001:db8:53::1/128"}]
+---
+apiVersion: router.chalkos.dev/v1alpha1
+kind: BGPPeer
+metadata: {name: fabric}
+spec:
+  interfaces: [eth1, eth2]
+  remoteAS: external
+  families:
+    ipv6:
+      import: from-fabric
+      export: to-fabric
+      conditional: {routes: dns-block, when: dns-anycast}
+```
+
+`routes` names the routes that the condition holds back. The peer's `export` still decides each
+of them, and the peer's other routes go out as before. `when` sends them while the BGP table of
+the peer's VRF holds a route of its list, and `unless` while it holds none. The condition counts
+BGP's paths alone: the routes that peers send and the instance's `networks`. Kernel routes and
+links' prefixes, which `defaultOriginateWhen` tracks, do not count. bgpd checks the condition
+once a minute, so the routes follow it within about a minute.
+
+The lists are of the family of the block that names them. The rules refuse a list of the other
+family, a list the config lacks and a `conditional` with both `when` and `unless`, or neither:
+
+```text
+chalkctl: r1: the config is refused: BGPPeer/fabric: spec.families.ipv6.conditional: the conditional names when and unless, or neither; give when to send the routes while a route of its list exists, or unless to send them while none does
+```
+
 ## Deliver and check the sessions
 
 Validate the files and deliver them:

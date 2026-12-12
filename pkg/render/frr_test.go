@@ -110,6 +110,43 @@ func TestFRRDefaultOriginateWhen(t *testing.T) {
 	}
 }
 
+// A peer family's conditional sends the routes of its list through advertise-map, with exist-map
+// for when and non-exist-map for unless, both through route-maps do-<list>, and tracks nothing.
+func TestFRRConditional(t *testing.T) {
+	list := func(prefix string) string {
+		return `{"family": "ipv4", "entries": [{"prefix": "` + prefix + `", "action": "permit"}]}`
+	}
+	peer := func(address, conditional string) string {
+		return `{"address": "` + address + `", "remoteAS": "external", "families": {"ipv4": {"conditional": ` + conditional + `}}}`
+	}
+	got, err := renderFRR(t, map[string]map[string]string{
+		"BGP":        {"bgp": bgpSpec("")},
+		"PrefixList": {"backup": list("203.0.113.0/24"), "primary": list("198.51.100.0/24")},
+		"BGPPeer": {
+			"a": peer("192.0.2.9", `{"routes": "backup", "when": "primary"}`),
+			"b": peer("192.0.2.10", `{"routes": "backup", "unless": "primary"}`),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"route-map do-backup permit 10\n match ip address prefix-list pl-backup\nexit\n" +
+			"route-map do-primary permit 10\n match ip address prefix-list pl-primary\nexit\n",
+		"  neighbor peer-a advertise-map do-backup exist-map do-primary\n",
+		"  neighbor peer-b advertise-map do-backup non-exist-map do-primary\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("frr.conf lacks %q:\n%s", want, got)
+		}
+	}
+	for _, gone := range []string{"track-", "redistribute"} {
+		if strings.Contains(got, gone) {
+			t.Errorf("frr.conf holds %q:\n%s", gone, got)
+		}
+	}
+}
+
 // A prepend repeats the instance's AS number as often as it says.
 func TestFRRPrepend(t *testing.T) {
 	got, err := renderFRR(t, map[string]map[string]string{
