@@ -42,14 +42,14 @@ in
 
         # frr.service's fill lowers the priority of each virtual router of the output frr's
         # vrrp-track.json one of whose tracked links or routes is down, and router-vrrp-track
-        # reloads frr.service whenever that changes. It reads the file when it starts, and restarts
+        # reloads frr.service whenever a link or a tracked route changes. It reads the file when it starts, and restarts
         # when the output changes.
         chalkos.router.frr.vrrpTrack = "${config.chalkos.outputs.frr.dir}/vrrp-track.json";
         # The fill judges a route by its next hops' flags, which the kernel's dumps of zebra's
         # routes of nexthop objects carry only in this mode, the kernel's default.
         boot.kernel.sysctl."net.ipv4.nexthop_compat_mode" = 1;
         systemd.services.router-vrrp-track = {
-          description = "Reload FRR whenever a virtual router's tracked link or route goes down or up";
+          description = "Reload FRR whenever a link or a virtual router's tracked route changes";
           after = [ "frr.service" ];
           wantedBy = [ "multi-user.target" ];
           path = [ config.systemd.package ];

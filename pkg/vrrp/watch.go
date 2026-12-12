@@ -8,12 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"maps"
 	"path/filepath"
 	"time"
 
 	"github.com/chalkos-dev/chalkos-router/pkg/services"
-	"github.com/chalkos-dev/chalkos-router/pkg/vrrp/track"
 	"github.com/chalkos-dev/chalkos/pkg/tool"
 )
 
@@ -98,33 +96,5 @@ func Reloader(run tool.Runner, dir string, units []string) func(context.Context)
 			}
 		}
 		return errors.Join(errs...)
-	}
-}
-
-// Tracker is Watch's reload of chalkos-router vrrp track: it reloads frr.service, whose fill asks
-// the kernel for the routers' links and routes itself, on its first call and whenever the
-// priorities of the routers one of whose links or routes is down changed since, and logs why.
-func Tracker(run tool.Runner, k track.Kernel, routers []track.Router) func(context.Context) error {
-	var applied map[int]int
-	return func(ctx context.Context) error {
-		lowered, why, err := track.Lowered(k, routers)
-		if err != nil {
-			return err
-		}
-		if applied != nil && maps.Equal(lowered, applied) {
-			return nil
-		}
-		applied = nil
-		if _, err := tool.Run(ctx, run, "systemctl", "try-reload-or-restart", "frr.service"); err != nil {
-			return fmt.Errorf("reload frr.service: %w", err)
-		}
-		applied = lowered
-		if len(why) == 0 {
-			why = []string{"every virtual router at its own priority"}
-		}
-		for _, w := range why {
-			log.Print(w)
-		}
-		return nil
 	}
 }

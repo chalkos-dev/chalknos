@@ -3,7 +3,6 @@ package vrrp
 import (
 	"context"
 	"errors"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,7 +11,6 @@ import (
 	"time"
 
 	"github.com/chalkos-dev/chalkos-router/pkg/derive"
-	"github.com/chalkos-dev/chalkos-router/pkg/vrrp/track"
 	"github.com/chalkos-dev/chalkos/pkg/testwait"
 	"github.com/chalkos-dev/chalkos/pkg/tool/tooltest"
 )
@@ -109,36 +107,5 @@ func TestReloader(t *testing.T) {
 	}
 	if err == nil || !strings.Contains(err.Error(), "try-reload-or-restart router-dhcp.service") {
 		t.Errorf("error %v", err)
-	}
-}
-
-// downKernel has every link down and no route.
-type downKernel struct{ down *bool }
-
-func (k downKernel) LinkUp(string) (bool, error) { return !*k.down, nil }
-
-func (k downKernel) HasRoute(uint32, netip.Prefix) (bool, error) { return !*k.down, nil }
-
-// The tracker reloads frr.service on its first call, again only once the lowered priorities
-// changed, and again after a failed reload.
-func TestTracker(t *testing.T) {
-	down := false
-	r := &tooltest.Runner{}
-	reload := Tracker(r, downKernel{&down}, []track.Router{{VRID: 1, Links: []string{"wan0"}, Priority: 50}})
-	const frr = "systemctl try-reload-or-restart frr.service"
-	if err := reload(context.Background()); err != nil || !slices.Equal(r.Calls, []string{frr}) {
-		t.Fatalf("first call: %v, calls %q", err, r.Calls)
-	}
-	if err := reload(context.Background()); err != nil || len(r.Calls) != 1 {
-		t.Fatalf("unchanged: %v, calls %q", err, r.Calls)
-	}
-	down = true
-	r.Rules = []tooltest.Rule{{Prefix: frr, Err: errors.New("exit status 1")}}
-	if err := reload(context.Background()); err == nil || len(r.Calls) != 2 {
-		t.Fatalf("failed reload: %v, calls %q", err, r.Calls)
-	}
-	r.Rules = nil
-	if err := reload(context.Background()); err != nil || len(r.Calls) != 3 {
-		t.Fatalf("after a failed reload: %v, calls %q", err, r.Calls)
 	}
 }

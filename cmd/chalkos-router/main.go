@@ -39,10 +39,11 @@
 // whenever vrrpd holds a virtual router's devices down or lets them up, while their output
 // directory DIR holds a gate, so that the instances whose gate names them follow the virtual
 // router's master. vrrp track reloads frr.service, whose fill lowers the priority of each virtual
-// router of CONFIG while a link or route it tracks is down, whenever that changes. resolver vrfs-ready exits with 75 while a VRF of a
-// resolver of RESOLVERDIR lacks the table its .netdev of NETWORKDDIR gives. nat64 apply brings
-// Jool's instances, their namespaces and links and the routes to them to the output jool's files in
-// DIR, and removes them all with stop. diag nat64-sessions prints a NAT64 instance's sessions.
+// router of CONFIG while a link or route it tracks is down, whenever a link or a tracked route
+// changes. resolver vrfs-ready exits with 75 while a VRF of a resolver of RESOLVERDIR lacks the
+// table its .netdev of NETWORKDDIR gives. nat64 apply brings Jool's instances, their namespaces and
+// links and the routes to them to the output jool's files in DIR, and removes them all with stop.
+// diag nat64-sessions prints a NAT64 instance's sessions.
 //
 // render kea renders Kea's configs, whose DHCPv6 servers run PDHOOK for each delegated prefix, and
 // check kea checks them in $OUT with the programs KEA4 and KEA6. dhcp6 routes routes the prefixes
@@ -331,16 +332,20 @@ func leases(args []string) error {
 // trackRetry is how long vrrp track waits before it tries a failed reload of FRR again.
 const trackRetry = 5 * time.Second
 
-// trackVRRP reloads frr.service, whose fill lowers the priorities of the virtual routers of the
-// file config whose tracked links or routes are down: at start, and whenever that changes once the
-// kernel announced a link or a tracked route, and again after a failure. Without a tracked virtual
-// router it ends, as FRR's reload with the config left nothing to lower.
+// trackVRRP reloads frr.service, whose fill asks the kernel which virtual routers of the file config
+// have a tracked link or route down and lowers their priorities: at start, once the kernel
+// announced a link or a tracked route, and again after a failed reload. It judges nothing itself,
+// so FRR always runs the fill's latest view. Without a tracked virtual router it ends, as FRR's
+// reload with the config left nothing to lower.
 func trackVRRP(ctx context.Context, config string) error {
 	routers, err := track.Read(config)
 	if err != nil || len(routers) == 0 {
 		return err
 	}
-	reload := vrrp.Tracker(tool.ExecRunner{}, kernel.View{}, routers)
+	reload := func(ctx context.Context) error {
+		_, err := tool.Run(ctx, tool.ExecRunner{}, "systemctl", "try-reload-or-restart", "frr.service")
+		return err
+	}
 	onError := func(err error) {
 		fmt.Fprintf(os.Stderr, "chalkos-router: the kernel's announcements: %v\n", err)
 	}
@@ -398,6 +403,7 @@ func trackVRRP(ctx context.Context, config string) error {
 		}
 	}()
 	// Any link's carrier may decide a tracked route, whose next hop the kernel marks linkdown without
-	// announcing the route.
-	return vrrp.Watch(ctx, changes, func(string) bool { return true }, vrrpSettle, retried)
+	// announcing the route; the virtual routers' own devices, which vrrpd holds down and lets up on
+	// each transition, decide none.
+	return vrrp.Watch(ctx, changes, func(name string) bool { return !derive.IsVRRPDevice(name) }, vrrpSettle, retried)
 }

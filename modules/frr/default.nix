@@ -187,7 +187,7 @@ in
       type = lib.types.nullOr lib.types.str;
       default = null;
       example = "/var/lib/chalkos/outputs/frr/vrrp-track.json";
-      description = "Path of the virtual routers that track links and routes, an output's file: the fill asks the kernel for them over netlink and writes `vrrp <vrid> priority <priority>` of each virtual router one of whose links or routes is down in place of its own, and chalkos-router vrrp track reloads frr.service whenever that changes. null lowers no priority.";
+      description = "Path of the virtual routers that track links and routes, an output's file: the fill asks the kernel for them over netlink and writes `vrrp <vrid> priority <priority>` of each virtual router one of whose links or routes is down in place of its own, router images run chalkos-router vrrp track, which reloads frr.service whenever a link or a tracked route changes; without it, the priorities follow them at FRR's start and reloads alone. null lowers no priority.";
     };
     ospf = lib.mkOption {
       type = lib.types.bool;
